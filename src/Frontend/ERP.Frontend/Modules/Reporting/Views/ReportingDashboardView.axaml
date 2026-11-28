@@ -3,6 +3,7 @@
              xmlns:vm="using:ERP.Frontend.Modules.Reporting.ViewModels"
              xmlns:inv="using:ERP.Frontend.Modules.Inventory"
              xmlns:sales="using:ERP.Frontend.Modules.Sales"
+             xmlns:report="using:ERP.Frontend.Modules.Reporting"
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
              x:Class="ERP.Frontend.Modules.Reporting.Views.ReportingDashboardView"
              x:DataType="vm:ReportingDashboardViewModel">
@@ -14,6 +15,12 @@
                 Content="Actualizar"
                 Command="{Binding LoadCommand}"
                 AutomationProperties.Name="Actualizar reportes" />
+        <Button DockPanel.Dock="Right"
+                Classes="primary"
+                Content="Exportar Excel"
+                Click="ExportExcel"
+                IsEnabled="{Binding !IsBusy}"
+                AutomationProperties.Name="Exportar reportes a Excel" />
         <StackPanel>
           <TextBlock Classes="h1" Text="Resumen y reportes" />
           <TextBlock Classes="muted" Text="Indicadores de la empresa activa y consultas operativas." />
@@ -156,7 +163,7 @@
                     <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="2" Text="{Binding QuantityLabel}" TextAlignment="Right" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="3" Classes="muted" Text="{Binding MinimumLabel}" TextAlignment="Right" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="4" Text="{Binding TotalValue, StringFormat='{}{0:N2}'}" TextAlignment="Right" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="4" Text="{Binding TotalValueLabel}" TextAlignment="Right" VerticalAlignment="Center" />
                   </Grid>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
@@ -164,6 +171,100 @@
           </StackPanel>
         </Border>
       </Grid>
+
+      <Border Classes="card">
+        <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+          <StackPanel>
+            <TextBlock Classes="h2" Text="Libro diario" />
+            <TextBlock Classes="muted small"
+                       Text="Asientos de la empresa activa filtrados por fecha contable y paginados por el servidor." />
+          </StackPanel>
+          <TextBlock Classes="muted" Text="{Binding JournalMessage}"
+                     IsVisible="{Binding !JournalEndpointAvailable}" TextWrapping="Wrap" />
+          <controls:EmptyState IsVisible="{Binding IsJournalEmpty}"
+                               Title="Sin asientos para mostrar"
+                               Message="No existen asientos contabilizados en el periodo seleccionado." />
+          <ItemsControl ItemsSource="{Binding JournalRows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="report:JournalEntryReportItem">
+                <Border Classes="list-row">
+                  <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto"
+                          ColumnSpacing="{StaticResource ErpSpacingSmall}">
+                      <TextBlock Text="{Binding DateLabel}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Classes="h2" Text="{Binding Description}"
+                                 TextWrapping="Wrap" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Classes="muted" Text="{Binding SourceLabel}"
+                                 TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="3" Classes="muted" Text="{Binding StatusLabel}"
+                                 VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="4" Text="{Binding TotalLabel}"
+                                 TextAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Lines}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="report:JournalLineReportItem">
+                          <Grid ColumnDefinitions="Auto,*,Auto,Auto"
+                                ColumnSpacing="{StaticResource ErpSpacingSmall}">
+                            <TextBlock Text="{Binding LineNumber}" />
+                            <TextBlock Grid.Column="1" Text="{Binding AccountLabel}" TextWrapping="Wrap" />
+                            <TextBlock Grid.Column="2" Text="{Binding DebitLabel}" TextAlignment="Right" />
+                            <TextBlock Grid.Column="3" Text="{Binding CreditLabel}" TextAlignment="Right" />
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Left" Classes="muted" Text="{Binding JournalPageLabel}"
+                       VerticalAlignment="Center" />
+            <controls:PaginationBar CurrentPage="{Binding JournalPage}"
+                                    TotalPages="{Binding JournalTotalPages}"
+                                    CanGoPrevious="{Binding CanGoPreviousJournal}"
+                                    CanGoNext="{Binding CanGoNextJournal}"
+                                    PreviousCommand="{Binding PreviousJournalPageCommand}"
+                                    NextCommand="{Binding NextJournalPageCommand}" />
+          </DockPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+          <StackPanel>
+            <TextBlock Classes="h2" Text="Libro mayor" />
+            <TextBlock Classes="muted small"
+                       Text="Acumulado por cuenta a partir de las líneas del libro diario del periodo seleccionado." />
+          </StackPanel>
+          <controls:EmptyState IsVisible="{Binding IsLedgerEmpty}"
+                               Title="Sin movimientos para mostrar"
+                               Message="El mayor se calculará cuando existan asientos en el periodo." />
+          <Grid ColumnDefinitions="2*,*,*,*"
+                ColumnSpacing="{StaticResource ErpSpacingSmall}"
+                IsVisible="{Binding JournalEndpointAvailable}">
+            <TextBlock Classes="muted" Text="Cuenta" />
+            <TextBlock Grid.Column="1" Classes="muted" Text="Debe" TextAlignment="Right" />
+            <TextBlock Grid.Column="2" Classes="muted" Text="Haber" TextAlignment="Right" />
+            <TextBlock Grid.Column="3" Classes="muted" Text="Saldo" TextAlignment="Right" />
+          </Grid>
+          <ItemsControl ItemsSource="{Binding LedgerRows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="report:LedgerReportItem">
+                <Grid ColumnDefinitions="2*,*,*,*"
+                      ColumnSpacing="{StaticResource ErpSpacingSmall}">
+                  <TextBlock Text="{Binding AccountLabel}" TextWrapping="Wrap" />
+                  <TextBlock Grid.Column="1" Text="{Binding DebitLabel}" TextAlignment="Right" />
+                  <TextBlock Grid.Column="2" Text="{Binding CreditLabel}" TextAlignment="Right" />
+                  <TextBlock Grid.Column="3" Text="{Binding BalanceLabel}" TextAlignment="Right" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

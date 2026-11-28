@@ -5,6 +5,7 @@ using ERP.Frontend.Modules.Inventory.ViewModels;
 using ERP.Frontend.Modules.Platform.ViewModels;
 using ERP.Frontend.Modules.Purchases;
 using ERP.Frontend.Modules.Purchases.ViewModels;
+using ERP.Frontend.Modules.Reporting;
 using ERP.Frontend.Modules.Reporting.ViewModels;
 using ERP.Frontend.Modules.Sales;
 using ERP.Frontend.Modules.Sales.ViewModels;
@@ -30,7 +31,8 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, Frontend
 
     public ComponentGalleryViewModel UiGallery() => new();
 
-    public ReportingDashboardViewModel ReportingDashboard() => new(new SalesApi(api), new InventoryApi(api));
+    public ReportingDashboardViewModel ReportingDashboard() =>
+        new(new SalesApi(api), new InventoryApi(api), new JournalReportApi(api));
 
     public BranchesViewModel Branches() => new(api, session);
 

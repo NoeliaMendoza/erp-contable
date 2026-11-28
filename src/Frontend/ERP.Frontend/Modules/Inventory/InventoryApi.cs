@@ -1,3 +1,4 @@
+using System.Globalization;
 using ERP.Frontend.Shared.Api;
 
 namespace ERP.Frontend.Modules.Inventory;
@@ -103,9 +104,13 @@ public sealed record StockItem(
     decimal? MinStock,
     bool BelowMinimum)
 {
-    public string QuantityLabel => $"{QuantityOnHand:0.####} {UnitCode}";
+    private static readonly CultureInfo EcuadorCulture = CultureInfo.GetCultureInfo("es-EC");
 
-    public string MinimumLabel => MinStock is { } min ? $"{min:0.####}" : "—";
+    public string QuantityLabel => $"{QuantityOnHand.ToString("0.####", EcuadorCulture)} {UnitCode}";
+
+    public string MinimumLabel => MinStock is { } min ? min.ToString("0.####", EcuadorCulture) : "—";
+
+    public string TotalValueLabel => $"USD {TotalValue.ToString("N2", EcuadorCulture)}";
 
     public string Alert => BelowMinimum ? "Bajo el mínimo" : string.Empty;
 }
