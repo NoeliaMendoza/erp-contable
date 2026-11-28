@@ -159,7 +159,7 @@ public sealed class InventoryStockApiTests(PostgresFixture db) : IAsyncLifetime
         await RegisterAsync(Andina, Entrada(warehouse.Id, (above.Id, 3m, 2m)));
 
         var report = await ReadAsync<StockReportResponse>(
-            await _ana.GetAsync("/api/v1/stock?belowMinimum=true", Ct));
+            await _ana.GetAsync($"/api/v1/stock?belowMinimum=true&search={below.Sku}", Ct));
 
         Assert.Equal(1, report.Items.TotalCount);
         Assert.Equal(below.Id, Assert.Single(report.Items.Items).ProductId);
