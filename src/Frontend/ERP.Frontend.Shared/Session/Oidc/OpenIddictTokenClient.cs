@@ -116,6 +116,9 @@ public static class DesktopAuthenticationRegistration
 {
     public const string ClientId = "erp-desktop";
 
+    internal static Uri CreateRedirectUri(int redirectPort) =>
+        new($"http://localhost:{redirectPort}/callback/login/local", UriKind.Absolute);
+
     /// <summary>
     /// Cliente público (sin client_secret) contra el emisor <paramref name="issuer"/> (la propia API). La respuesta llega a
     /// <c>http://localhost:{redirectPort}/callback/login/local</c>, que debe estar registrado en la API.
@@ -147,7 +150,7 @@ public static class DesktopAuthenticationRegistration
             {
                 Issuer = issuer,
                 ClientId = ClientId,
-                RedirectUri = new Uri("callback/login/local", UriKind.Relative),
+                RedirectUri = CreateRedirectUri(redirectPort),
                 Scopes = { Scopes.Email, Scopes.Profile, Scopes.OfflineAccess },
             });
         });

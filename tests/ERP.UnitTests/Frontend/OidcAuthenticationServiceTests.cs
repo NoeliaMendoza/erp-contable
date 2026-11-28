@@ -10,6 +10,16 @@ public sealed class OidcAuthenticationServiceTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData(7890)]
+    [InlineData(4567)]
+    public void El_redirect_local_conserva_el_puerto_del_escritorio(int port)
+    {
+        var redirect = DesktopAuthenticationRegistration.CreateRedirectUri(port);
+
+        Assert.Equal($"http://localhost:{port}/callback/login/local", redirect.AbsoluteUri);
+    }
+
     [Fact]
     public async Task Inicio_exitoso_entrega_el_token_sin_renovar()
     {
