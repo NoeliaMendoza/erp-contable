@@ -20,7 +20,8 @@
 | `IAccountingPostingService.PostAsync` exige **códigos** del plan de la empresa activa | **EXISTE** (#17) |
 | Error `posting_account_not_available` (422) cuando una cuenta no existe, está inactiva o no admite movimientos | **EXISTE** (#17) |
 | Compras resuelve sus cuentas desde `Purchases:PostingAccounts:<tenantId>` (`Inventory`, `Cash`) | **EXISTE** (#47, provisional) |
-| Ventas envía nombres fijos («Caja», «Ventas», «IVA por pagar», «Costo de ventas», «Inventario») | **EXISTE y falla** con `posting_account_not_available` |
+| Ventas resuelve sus cuentas desde `Sales:PostingAccounts:<tenantId>` (`Cash`, `Revenue`, `VatPayable`, `CostOfGoodsSold`, `Inventory`) y valida antes de mover inventario | **EXISTE** (#51, provisional) |
+| Error `posting_account_not_configured` (422) cuando falta una cuenta del mapeo provisional | **EXISTE** en Ventas (#51); **PROPUESTO** para el contrato de este documento |
 | Tabla/servicio de configuración de cuentas por función | **PROPUESTO** (este documento) |
 | Períodos contables, asientos manuales, balance de comprobación | **PROPUESTO**, fuera de esta etapa (§8) |
 
@@ -341,7 +342,7 @@ No necesita `PaginationBar`: son ocho filas fijas.
 |---|---|---|---|
 | 0 | Romero | #17 integrada en `main` | PR de #17 aprobado |
 | 1 | Romero | Tabla + migración + `IPostingAccountMap` + pantalla + endpoints | Paso 0 |
-| 2 | Michael (Ventas) | Reemplazar los cinco nombres fijos por `ResolveAsync`; resolver **antes** de mover inventario y **después** de descartar el reintento (§4.5) | Paso 1 |
+| 2 | Michael (Ventas) | Reemplazar `Sales:PostingAccounts:<tenantId>` por `ResolveAsync`; borrar la sección de configuración y su uso en `SalesApiTests`. Conservar el orden existente: descartar primero el reintento y resolver las cuentas **antes** de mover inventario (§4.5) | Paso 1 |
 | 3 | Torres (Compras) | Reemplazar `Purchases:PostingAccounts:<tenantId>` por `ResolveAsync`; borrar la sección de configuración y su uso en `PurchasesApiTests` | Paso 1 |
 | 4 | Romero | Quitar del contrato la mención al mapeo provisional y actualizar docs/contratos-modulos.md | Pasos 2 y 3 |
 
@@ -349,10 +350,13 @@ Reglas de la transición:
 
 - Los pasos 2 y 3 son **independientes**: Compras puede quedarse con `IConfiguration` mientras Ventas ya usa el
   servicio, y al revés. No se exige un cambio simultáneo.
-- Ventas está **bloqueada hoy** y no puede esperar al paso 1. Mientras tanto existe la propuesta intermedia de
-  `Sales:PostingAccounts:<tenantId>` (mismo patrón que Compras), que el paso 2 después retira. Es deuda
-  reconocida, no la solución final.
-- **No se relaja la validación de #17** en ningún paso. Ventas falla hasta que envíe códigos reales.
+- Ventas **ya no está bloqueada**: el PR #51 aplicó `Sales:PostingAccounts:<tenantId>` (mismo patrón que
+  Compras), que el paso 2 después retira. Es deuda reconocida, no la solución final: sigue en configuración, no
+  se administra desde una pantalla y nadie valida que el código exista en el plan hasta contabilizar.
+- Ahora **los dos** consumidores tienen mapeo provisional, así que el paso 1 ya no desbloquea a nadie: sirve
+  para retirar dos secciones de configuración. Eso **baja su urgencia**, no su necesidad.
+- **No se relajó la validación de #17** en ningún paso, y el PR #51 no la tocó: Ventas envía códigos reales
+  que se validan contra el plan de la empresa activa.
 - El paso 2 **no** incluye la transacción compartida de Ventas: eso es **#35 de Reyes** y va por separado.
 
 ## 7. Plan de pruebas (PROPUESTO)
@@ -419,5 +423,5 @@ Las entregas 2 y 4 son paralelizables entre sí. La 3 es la única que necesita 
 ## 10. Referencias
 
 - docs/contratos-modulos.md — ACUERDO-02 (#12), «Cuentas y responsabilidad de cada operación», «Fallos y transacción».
-- docs/modulos/acc03-integracion-ventas.md — por qué los nombres de cuenta de Ventas se rechazan.
+- docs/modulos/acc03-integracion-ventas.md — por qué se rechazaban los nombres de cuenta y cómo Ventas pasó a códigos (#51).
 - docs/contribucion-git.md — §Migraciones (generar sobre `main` actualizado) y §Archivos compartidos.

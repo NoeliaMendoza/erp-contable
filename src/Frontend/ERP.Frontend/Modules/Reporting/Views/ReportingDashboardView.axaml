@@ -1,0 +1,169 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ERP.Frontend.Modules.Reporting.ViewModels"
+             xmlns:inv="using:ERP.Frontend.Modules.Inventory"
+             xmlns:sales="using:ERP.Frontend.Modules.Sales"
+             xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             x:Class="ERP.Frontend.Modules.Reporting.Views.ReportingDashboardView"
+             x:DataType="vm:ReportingDashboardViewModel">
+  <ScrollViewer>
+    <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+      <DockPanel>
+        <Button DockPanel.Dock="Right"
+                Classes="secondary"
+                Content="Actualizar"
+                Command="{Binding LoadCommand}"
+                AutomationProperties.Name="Actualizar reportes" />
+        <StackPanel>
+          <TextBlock Classes="h1" Text="Resumen y reportes" />
+          <TextBlock Classes="muted" Text="Indicadores de la empresa activa y consultas operativas." />
+        </StackPanel>
+      </DockPanel>
+
+      <controls:FeedbackBar IsBusy="{Binding IsBusy}"
+                            ErrorMessage="{Binding ErrorMessage}"
+                            SuccessMessage="{Binding SuccessMessage}"
+                            RetryCommand="{Binding LoadCommand}" />
+
+      <Border Classes="card">
+        <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+          <TextBlock Classes="h2" Text="Periodo de consulta" />
+          <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="{StaticResource ErpSpacingLarge}">
+            <controls:FormField Grid.Column="0" Label="Desde">
+              <controls:FormField.FieldContent>
+                <DatePicker SelectedDate="{Binding FromDate}"
+                            AutomationProperties.Name="Fecha inicial" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <controls:FormField Grid.Column="1" Label="Hasta">
+              <controls:FormField.FieldContent>
+                <DatePicker SelectedDate="{Binding ToDate}"
+                            AutomationProperties.Name="Fecha final" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <StackPanel Grid.Column="2"
+                        Orientation="Horizontal"
+                        Spacing="{StaticResource ErpSpacingSmall}"
+                        VerticalAlignment="Bottom">
+              <Button Classes="primary"
+                      Content="Aplicar"
+                      Command="{Binding ApplyFiltersCommand}"
+                      AutomationProperties.Name="Aplicar periodo" />
+              <Button Classes="secondary"
+                      Content="Limpiar"
+                      Command="{Binding ClearFiltersCommand}"
+                      AutomationProperties.Name="Limpiar periodo" />
+            </StackPanel>
+          </Grid>
+          <TextBlock Classes="muted small"
+                     Text="{Binding SelectedRangeLabel, StringFormat='Periodo seleccionado: {0}'}" />
+        </StackPanel>
+      </Border>
+
+      <Grid ColumnDefinitions="*,*,*" ColumnSpacing="{StaticResource ErpSpacingLarge}">
+        <Border Grid.Column="0" Classes="kpi-sky">
+          <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
+            <TextBlock Text="Ventas del día" />
+            <TextBlock Classes="kpi" Text="{Binding SalesTodayLabel}" />
+            <TextBlock Classes="muted" Text="Ventas confirmadas hoy" />
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="1" Classes="kpi-lavender">
+          <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
+            <TextBlock Text="Ventas del mes" />
+            <TextBlock Classes="kpi" Text="{Binding SalesMonthLabel}" />
+            <TextBlock Classes="muted" Text="Ventas confirmadas del mes" />
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="2" Classes="kpi-mint">
+          <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
+            <TextBlock Text="Stock bajo" />
+            <TextBlock Classes="kpi" Text="{Binding LowStockLabel}" />
+            <TextBlock Classes="muted" Text="Productos bajo el mínimo" />
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource ErpSpacingLarge}">
+        <Border Grid.Column="0" Classes="card">
+          <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="{StaticResource ErpSpacingMedium}">
+                <TextBlock Classes="muted small" Text="{Binding SelectedSalesCountLabel}" VerticalAlignment="Center" />
+                <TextBlock Classes="h2" Text="{Binding SelectedSalesTotalLabel}" />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Classes="h2" Text="Ventas por fecha" />
+                <TextBlock Classes="muted small" Text="Ventas confirmadas del periodo seleccionado." />
+              </StackPanel>
+            </DockPanel>
+
+            <Grid ColumnDefinitions="*,*,2*,*,Auto" ColumnSpacing="{StaticResource ErpSpacingSmall}">
+              <TextBlock Classes="muted" Text="Fecha" />
+              <TextBlock Grid.Column="1" Classes="muted" Text="Número" />
+              <TextBlock Grid.Column="2" Classes="muted" Text="Cliente" />
+              <TextBlock Grid.Column="3" Classes="muted" Text="Estado" />
+              <TextBlock Grid.Column="4" Classes="muted" Text="Total USD" TextAlignment="Right" />
+            </Grid>
+            <controls:EmptyState IsVisible="{Binding !SalesRows.Count}"
+                                 Title="Sin ventas confirmadas"
+                                 Message="No hay ventas confirmadas en el periodo seleccionado." />
+            <ItemsControl ItemsSource="{Binding SalesRows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="sales:SalesReportItem">
+                  <Grid ColumnDefinitions="*,*,2*,*,Auto"
+                        ColumnSpacing="{StaticResource ErpSpacingSmall}">
+                    <TextBlock Text="{Binding SaleDateLabel}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding Number}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Text="{Binding CustomerName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="3" Classes="muted" Text="{Binding StatusLabel}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="4" Text="{Binding TotalLabel}" TextAlignment="Right" VerticalAlignment="Center" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <controls:PaginationBar CurrentPage="{Binding Page}"
+                                    TotalPages="{Binding TotalPages}"
+                                    CanGoPrevious="{Binding CanGoPrevious}"
+                                    CanGoNext="{Binding CanGoNext}"
+                                    PreviousCommand="{Binding PreviousPageCommand}"
+                                    NextCommand="{Binding NextPageCommand}" />
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="1" Classes="card">
+          <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+            <StackPanel>
+              <TextBlock Classes="h2" Text="Existencias bajo mínimo" />
+              <TextBlock Classes="muted small" Text="Inventario publica el cálculo de existencia y mínimo." />
+            </StackPanel>
+            <Grid ColumnDefinitions="*,2*,*,*,Auto" ColumnSpacing="{StaticResource ErpSpacingSmall}">
+              <TextBlock Classes="muted" Text="SKU" />
+              <TextBlock Grid.Column="1" Classes="muted" Text="Artículo" />
+              <TextBlock Grid.Column="2" Classes="muted" Text="Existencia" TextAlignment="Right" />
+              <TextBlock Grid.Column="3" Classes="muted" Text="Mínimo" TextAlignment="Right" />
+              <TextBlock Grid.Column="4" Classes="muted" Text="Valor USD" TextAlignment="Right" />
+            </Grid>
+            <controls:EmptyState IsVisible="{Binding !LowStockItems.Count}"
+                                 Title="Sin alertas de stock"
+                                 Message="No hay productos activos por debajo de su stock mínimo." />
+            <ItemsControl ItemsSource="{Binding LowStockItems}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="inv:StockItem">
+                  <Grid ColumnDefinitions="*,2*,*,*,Auto"
+                        ColumnSpacing="{StaticResource ErpSpacingSmall}">
+                    <TextBlock Text="{Binding Sku}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Text="{Binding QuantityLabel}" TextAlignment="Right" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="3" Classes="muted" Text="{Binding MinimumLabel}" TextAlignment="Right" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="4" Text="{Binding TotalValue, StringFormat='{}{0:N2}'}" TextAlignment="Right" VerticalAlignment="Center" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

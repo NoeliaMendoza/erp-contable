@@ -6,8 +6,10 @@
 > Cada apartado marca **EXISTE** (ya está en la rama) o **PROPUESTO** (requiere acuerdo).
 >
 > **Requisito de arranque:** #36 no se implementa hasta que **#17 esté integrada en `main`**
-> (hoy en PR #50, borrador). Última verificación: **439 de 440 pruebas correctas**; el único fallo
-> es la confirmación de Ventas, que envía nombres de cuenta en vez de códigos.
+> (hoy en PR #50, borrador). Tras integrar `origin/main` con los PR #51 (Ventas usa códigos configurados) y
+> #52 (Reporting), la suite pasa **completa: 448 de 448, sin fallos ni pruebas omitidas**. El fallo conocido de
+> la confirmación de Ventas quedó resuelto por Michael en el PR #51. Ventas lee un mapeo **provisional** de `Sales:PostingAccounts:<tenantId>`; el contrato
+> `IPostingAccountMap` de #36 sigue siendo sólo una propuesta.
 >
 > Complemento de [acc04-diseno.md](acc04-diseno.md), que cubre la configuración de cuentas por empresa.
 > **Fuera de este documento:** transacción compartida (**#35, Reyes**) y anulaciones/reversos (**#34**).

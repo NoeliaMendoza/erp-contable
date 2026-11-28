@@ -108,6 +108,12 @@ Para confirmar una compra al contado sin IVA, configure en la API los códigos d
 `Purchases__PostingAccounts__<tenantId>__Inventory` y `Purchases__PostingAccounts__<tenantId>__Cash`.
 Ambos códigos deben corresponder a cuentas activas y distintas que admitan movimientos.
 
+De forma provisional, Ventas lee los códigos desde `Sales__PostingAccounts__<tenantId>__<Function>`: requiere
+`Cash` y `Revenue` en toda venta; `VatPayable` cuando calcula IVA; y `Inventory` y `CostOfGoodsSold` cuando
+hay líneas que controlan inventario. Son códigos de cuenta de la empresa activa, nunca nombres. La configuración
+se valida antes de registrar el movimiento de stock. ACC-04 reemplazará esta sección temporal por
+`IPostingAccountMap` en `ERP.Modules.Accounting.Contracts`.
+
 Ejemplos compilables de las solicitudes; definen datos, **no ejecutan el servicio todavía pendiente**:
 
 ```csharp
@@ -327,6 +333,14 @@ si una empresa tiene derecho al crédito tributario en Ecuador.
 Los códigos `journal_*` ya existían en el dominio y los nuevos (`posting_account_not_available`,
 `posting_source_invalid`, `posting_idempotency_conflict`) están implementados en ACC-03. `period_closed` sigue
 declarado pero **no se evalúa**: no hay catálogo ni política de períodos acordada (corresponde a #36).
+
+`posting_account_not_configured` (422) lo lanza **Ventas** (#51) al faltar una función en su mapeo provisional,
+**antes** de llamar a `PostAsync` y antes de mover inventario. Compras usa actualmente
+`purchase_posting_accounts_invalid` para su configuración ausente o inválida.
+Se distingue de `posting_account_not_available`, que es de
+Contabilidad y significa que el código **sí** llegó pero no sirve en el plan de la empresa activa: no existe,
+está inactivo o no admite movimientos. Cuando #36 publique `IPostingAccountMap`, el código pasará a emitirse
+desde ese contrato en lugar de cada consumidor.
 Las excepciones internas no son respuestas HTTP: el host las transforma a `ProblemDetails` con `code` y `traceId`
 usando el manejador común. Se mantienen 400/401/403 para empresa ausente, autenticación y autorización según
 los contratos existentes. No se convierte cualquier error de infraestructura en un rechazo de negocio 422.
@@ -525,7 +539,10 @@ Las validaciones de catálogo, precio y stock fallan antes de confirmar el docum
 
 PUR-02 guarda primero un borrador. Al confirmar la recepción, Compras abre la transacción y los contextos de
 Inventario y Contabilidad se incorporan a ella. Si falla la recepción o el asiento, el documento queda como borrador.
-El reintento de una compra confirmada devuelve los identificadores originales. Ventas aún debe adoptar la transacción compartida.
+El reintento de una compra confirmada devuelve los identificadores originales. **Ventas aún debe adoptar la
+transacción compartida:** `SaleService.ConfirmAsync` sigue abriendo una transacción **local**, así que que ya
+envíe códigos de cuenta válidos (#51) **no** demuestra rollback conjunto de documento, stock y asiento en
+Ventas. Eso depende de PLAT-03 (#35).
 Si en el futuro se separan las bases, se necesita otro acuerdo de compensación u *outbox*; no se acepta éxito parcial.
 
 ### Fuera de este acuerdo
@@ -556,7 +573,7 @@ Sigue pendiente, fuera de INV-03:
 | Tema | Hoy | Dónde se resuelve |
 |---|---|---|
 | Transacción compartida en Ventas | Compras ya comparte la transacción. Ventas aún abre transacciones independientes. | PLAT-03 (#35) |
-| Cuentas del asiento de venta | Nombres de cuenta («Costo de ventas», «Inventario») | Códigos del plan de la empresa (ACUERDO-02, SAL-02) |
+| Cuentas del asiento de venta | **Resuelto** (#51): códigos del plan leídos de `Sales:PostingAccounts:<tenantId>:<Function>`, validados antes de mover stock | Mapeo **provisional**; `IPostingAccountMap` en ACC-04 (#36) lo reemplaza |
 | Bodega de la venta | Ventas recibe `WarehouseId` en la solicitud | Usar `GetDefaultWarehouseAsync` y guardarla en el documento (SAL-02) |
 
 ## Tributario (`ERP.Tributario`)
@@ -577,6 +594,12 @@ Normalización común: eliminar espacios y guiones antes de validar o guardar. E
 
 ## Reporting ← módulos
 - Cada módulo publica consultas de lectura (proyecciones) en su `*.Contracts` cuando Reporting las necesite. Prohibido el acceso directo a tablas ajenas.
+
+Para el resumen REP-01, el escritorio consume estas proyecciones REST publicadas por los módulos:
+
+- Ventas expone `GET /api/v1/sales/report?from=YYYY-MM-DD&to=YYYY-MM-DD&page=&pageSize=` con el total de ventas confirmadas del periodo y sus filas paginadas. La suma y el filtro por estado se calculan en Ventas, no en el escritorio.
+- Inventario expone `GET /api/v1/stock?...&belowMinimum=true`; el filtro compara `OnHand` con `MinStock` en Inventario y devuelve `BelowMinimum` junto con la página de existencias.
+- Ambas consultas se ejecutan con la empresa activa de la sesión y sus permisos (`sales.invoices.read` e `inventory.kardex.read`). Reporting no consulta tablas de Ventas o Inventario directamente ni conserva datos de una empresa anterior.
 
 ## Convenciones CRUD comunes (v1)
 
@@ -600,10 +623,12 @@ Todo módulo nuevo sigue este patrón (implementado primero en Inventario):
 | GET/POST/PUT/PATCH | `/api/v1/units` · `/{id}` · `/{id}/status` | `inventory.units.read` / `.write` |
 | GET/POST/PUT/PATCH | `/api/v1/categories` · `/{id}` · `/{id}/status` | `inventory.categories.read` / `.write` |
 | GET/POST/PUT/PATCH | `/api/v1/products` · `/{id}` · `/{id}/status` | `inventory.products.read` / `.write` |
+| GET | `/api/v1/stock?warehouseId=&page=&pageSize=&search=&belowMinimum=` | `inventory.kardex.read` |
 | GET/POST/PUT/PATCH | `/api/v1/suppliers` · `/{id}` · `/{id}/status` | `purchases.suppliers.read` / `.write` |
 | GET | `/api/v1/suppliers/identification-types` | `purchases.suppliers.read` |
 | GET/POST/PUT/PATCH | `/api/v1/customers` · `/{id}` · `/{id}/status` | `sales.customers.read` / `.write` |
 | GET | `/api/v1/sales?page=&pageSize=&search=` | `sales.invoices.read` |
+| GET | `/api/v1/sales/report?from=&to=&page=&pageSize=` | `sales.invoices.read` |
 | POST | `/api/v1/sales/confirm` | `sales.invoices.issue` |
 | GET | `/api/v1/tenant/taxpayers` | `platform.taxpayers.read` |
 
@@ -615,5 +640,7 @@ Los modelos del escritorio (`ERP.Frontend.Shared/Api/ApiModels.cs`) se mantienen
 `productId` y `quantity`. `saleDate` y `discount` son opcionales. El nombre del cliente se obtiene del registro
 activo de la empresa autenticada; ya no se acepta `customerName` como dato de la solicitud. El historial devuelve
 `PagedResult<SaleResponse>` y permite buscar por número de venta o nombre del cliente.
+La fuente temporal de los códigos contables para confirmar una venta se documenta arriba; no se buscan cuentas
+por nombre ni se usan códigos universales.
 En `POST /api/v1/customers`, `identificationType`, `identificationNumber` y `name` son obligatorios; los datos
 de contacto son opcionales. Las pantallas del escritorio deben usar un cliente registrado y activo para confirmar.

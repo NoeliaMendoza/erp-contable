@@ -70,6 +70,11 @@ public sealed partial class ShellViewModel : ViewModelBase
             }
         }
 
+        if (session.EnabledFeatures.Contains("reporting") && session.Can("reporting.dashboard.read"))
+        {
+            MenuItems.Add(new MenuEntry("Reportes", pages.ReportingDashboard));
+        }
+
         if (session.EnabledFeatures.Contains("accounting") && session.Can("accounting.accounts.read"))
         {
             MenuItems.Add(new MenuEntry("Plan de cuentas", pages.AccountingAccounts));

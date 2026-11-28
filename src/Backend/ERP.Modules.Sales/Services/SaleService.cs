@@ -9,6 +9,7 @@ using ERP.Modules.Sales.Dtos;
 using ERP.Modules.Sales.Models;
 using ERP.Tributario.Tax;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace ERP.Modules.Sales.Services;
 
@@ -19,8 +20,15 @@ public sealed class SaleService(
     IAccountingPostingService accounting,
     ITaxRateCatalogProvider taxRates,
     ITenantContext tenant,
-    TimeProvider clock)
+    TimeProvider clock,
+    IConfiguration configuration)
 {
+    private const string CashAccount = "Cash";
+    private const string RevenueAccount = "Revenue";
+    private const string InventoryAccount = "Inventory";
+    private const string CostOfGoodsSoldAccount = "CostOfGoodsSold";
+    private const string VatPayableAccount = "VatPayable";
+
     public async Task<SaleResponse> ConfirmAsync(ConfirmSaleRequest request, CancellationToken ct)
     {
         var tenantId = tenant.RequireTenantId();
@@ -77,7 +85,6 @@ public sealed class SaleService(
             }
 
             sale.SetTotals(subtotal, taxTotal);
-            await db.SaveChangesAsync(transactionCt);
 
             // ACUERDO-01: solo artículos con control de inventario, una línea por artículo y sin costo
             // (Inventario aplica el costo promedio y lo devuelve en TotalCost).
@@ -86,6 +93,20 @@ public sealed class SaleService(
                 .GroupBy(l => l.ProductId)
                 .Select(g => new InventoryMovementLine(g.Key, g.Sum(l => l.Quantity), null))
                 .ToArray();
+
+            var requiredAccountFunctions = new List<string> { CashAccount, RevenueAccount };
+            if (taxTotal > 0m)
+                requiredAccountFunctions.Add(VatPayableAccount);
+            if (inventoryLines.Length > 0)
+            {
+                requiredAccountFunctions.Add(CostOfGoodsSoldAccount);
+                requiredAccountFunctions.Add(InventoryAccount);
+            }
+
+            // La configuración se valida antes de mover stock. La consulta es provisional hasta que
+            // ACC-04 publique IPostingAccountMap en Accounting.Contracts.
+            var postingAccounts = ResolvePostingAccounts(tenantId, requiredAccountFunctions);
+            await db.SaveChangesAsync(transactionCt);
 
             InventoryMovementResult stockResult = new(Guid.Empty, true, 0m);
             if (inventoryLines.Length > 0)
@@ -98,17 +119,17 @@ public sealed class SaleService(
 
             var postingLines = new List<PostingLine>
             {
-                new("Caja", sale.Total, 0m, "Caja por venta al contado"),
-                new("Ventas", 0m, subtotal, "Ingresos de venta"),
+                new(postingAccounts[CashAccount], sale.Total, 0m, "Caja por venta al contado"),
+                new(postingAccounts[RevenueAccount], 0m, subtotal, "Ingresos de venta"),
             };
             if (taxTotal > 0)
-                postingLines.Add(new PostingLine("IVA por pagar", 0m, taxTotal, "IVA calculado"));
+                postingLines.Add(new PostingLine(postingAccounts[VatPayableAccount], 0m, taxTotal, "IVA calculado"));
 
             var costOfGoodsSold = stockResult.TotalCost;
             if (costOfGoodsSold > 0)
             {
-                postingLines.Add(new PostingLine("Costo de ventas", costOfGoodsSold, 0m, "Costo de mercancía vendida"));
-                postingLines.Add(new PostingLine("Inventario", 0m, costOfGoodsSold, "Salida de inventario"));
+                postingLines.Add(new PostingLine(postingAccounts[CostOfGoodsSoldAccount], costOfGoodsSold, 0m, "Costo de mercancía vendida"));
+                postingLines.Add(new PostingLine(postingAccounts[InventoryAccount], 0m, costOfGoodsSold, "Salida de inventario"));
             }
 
             var posting = await accounting.PostAsync(new PostingRequest(
@@ -146,6 +167,20 @@ public sealed class SaleService(
             return new PagedResult<SaleResponse>(sales.Select(ToResponse).ToList(), total,
                 page.SafePage, page.SafePageSize);
         }, ct);
+
+    private Dictionary<string, string> ResolvePostingAccounts(Guid tenantId, IReadOnlyCollection<string> functions)
+    {
+        var accounts = configuration.GetSection($"Sales:PostingAccounts:{tenantId:D}");
+        var missing = functions.Where(function => string.IsNullOrWhiteSpace(accounts[function])).ToArray();
+        if (missing.Length > 0)
+        {
+            throw new DomainException("posting_account_not_configured",
+                $"Configure las cuentas contables requeridas para la empresa: {string.Join(", ", missing)}.");
+        }
+
+        return functions.ToDictionary(function => function,
+            function => accounts[function]!.Trim().ToUpperInvariant(), StringComparer.Ordinal);
+    }
 
     private static SaleResponse ToResponse(Sale sale) => new(
         sale.Id, sale.Number, sale.CustomerName, sale.CustomerId, sale.SaleDate, sale.Status.ToString(),

@@ -14,7 +14,7 @@ namespace ERP.Modules.Inventory.Services;
 public sealed class StockReportService(InventoryDbContext db, ITenantContext tenant, TimeProvider clock)
 {
     /// <summary>Artículos que controlan inventario con su existencia en la bodega (0 si nunca tuvieron movimientos).</summary>
-    public Task<StockReportResponse> GetStockAsync(Guid? warehouseId, PageRequest page, bool? isActive, CancellationToken cancellationToken) =>
+    public Task<StockReportResponse> GetStockAsync(Guid? warehouseId, PageRequest page, bool? isActive, bool? belowMinimum, CancellationToken cancellationToken) =>
         db.InTenantTransactionAsync(async ct =>
         {
             var warehouse = await ResolveWarehouseAsync(warehouseId, ct);
@@ -47,6 +47,11 @@ public sealed class StockReportService(InventoryDbContext db, ITenantContext ten
                     Reserved = s == null ? 0m : s.QuantityReserved,
                     Average = s == null ? 0m : s.AverageCost,
                 };
+
+            if (belowMinimum == true)
+            {
+                query = query.Where(row => row.MinStock.HasValue && row.OnHand < row.MinStock.Value);
+            }
 
             var total = await query.CountAsync(ct);
             var rows = await query.OrderBy(r => r.Sku).ThenBy(r => r.Id)
