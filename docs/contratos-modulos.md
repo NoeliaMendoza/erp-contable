@@ -104,6 +104,12 @@ Para confirmar una compra al contado sin IVA, configure en la API los códigos d
 `Purchases__PostingAccounts__<tenantId>__Inventory` y `Purchases__PostingAccounts__<tenantId>__Cash`.
 Ambos códigos deben corresponder a cuentas activas y distintas que admitan movimientos.
 
+De forma provisional, Ventas lee los códigos desde `Sales__PostingAccounts__<tenantId>__<Function>`: requiere
+`Cash` y `Revenue` en toda venta; `VatPayable` cuando calcula IVA; y `Inventory` y `CostOfGoodsSold` cuando
+hay líneas que controlan inventario. Son códigos de cuenta de la empresa activa, nunca nombres. La configuración
+se valida antes de registrar el movimiento de stock. ACC-04 reemplazará esta sección temporal por
+`IPostingAccountMap` en `ERP.Modules.Accounting.Contracts`.
+
 Ejemplos compilables de las solicitudes; definen datos, **no ejecutan el servicio todavía pendiente**:
 
 ```csharp
@@ -607,5 +613,7 @@ Los modelos del escritorio (`ERP.Frontend.Shared/Api/ApiModels.cs`) se mantienen
 `productId` y `quantity`. `saleDate` y `discount` son opcionales. El nombre del cliente se obtiene del registro
 activo de la empresa autenticada; ya no se acepta `customerName` como dato de la solicitud. El historial devuelve
 `PagedResult<SaleResponse>` y permite buscar por número de venta o nombre del cliente.
+La fuente temporal de los códigos contables para confirmar una venta se documenta arriba; no se buscan cuentas
+por nombre ni se usan códigos universales.
 En `POST /api/v1/customers`, `identificationType`, `identificationNumber` y `name` son obligatorios; los datos
 de contacto son opcionales. Las pantallas del escritorio deben usar un cliente registrado y activo para confirmar.
