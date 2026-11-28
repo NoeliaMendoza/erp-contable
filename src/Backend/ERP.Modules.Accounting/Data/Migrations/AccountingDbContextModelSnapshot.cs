@@ -146,14 +146,12 @@ namespace ERP.Modules.Accounting.Data.Migrations
 
                     b.Property<string>("SourceDocumentType")
                         .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)")
+                        .HasColumnType("text")
                         .HasColumnName("source_document_type");
 
                     b.Property<string>("SourceModule")
                         .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)")
+                        .HasColumnType("text")
                         .HasColumnName("source_module");
 
                     b.Property<int>("Status")

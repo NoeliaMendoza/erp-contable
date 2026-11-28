@@ -40,25 +40,12 @@ namespace ERP.Modules.Accounting.Data.Migrations
                 oldType: "character varying(30)",
                 oldMaxLength: 30);
 
-            migrationBuilder.AlterColumn<string>(
-                name: "source_module",
-                schema: "accounting",
-                table: "journal_entries",
-                type: "character varying(40)",
-                maxLength: 40,
-                nullable: false,
-                oldClrType: typeof(string),
-                oldType: "text");
-
-            migrationBuilder.AlterColumn<string>(
-                name: "source_document_type",
-                schema: "accounting",
-                table: "journal_entries",
-                type: "character varying(40)",
-                maxLength: 40,
-                nullable: false,
-                oldClrType: typeof(string),
-                oldType: "text");
+            // source_module y source_document_type se dejan como text a propósito. Estrecharlas a
+            // varchar(40) abortaría la actualización de cualquier base que ya tenga un valor de origen
+            // más largo (PostgreSQL rechaza el ALTER con «value too long», no lo recorta), y recortarlo
+            // perdería trazabilidad del documento. El límite de 40 se sigue exigiendo a las solicitudes
+            // nuevas en AccountingPostingService (posting_source_invalid). El CHECK ck_journal_entries_source
+            // sigue garantizando que ninguna de las dos quede vacía.
 
             // Se agregan opcionales para poder deducir su valor de las filas existentes y recién
             // después se vuelven obligatorias; así no se inventa una cuenta por omisión.
@@ -233,25 +220,7 @@ namespace ERP.Modules.Accounting.Data.Migrations
                 oldType: "character varying(40)",
                 oldMaxLength: 40);
 
-            migrationBuilder.AlterColumn<string>(
-                name: "source_module",
-                schema: "accounting",
-                table: "journal_entries",
-                type: "text",
-                nullable: false,
-                oldClrType: typeof(string),
-                oldType: "character varying(40)",
-                oldMaxLength: 40);
-
-            migrationBuilder.AlterColumn<string>(
-                name: "source_document_type",
-                schema: "accounting",
-                table: "journal_entries",
-                type: "text",
-                nullable: false,
-                oldClrType: typeof(string),
-                oldType: "character varying(40)",
-                oldMaxLength: 40);
+            // Nada que revertir en source_module ni source_document_type: Up ya no cambia su tipo.
 
             migrationBuilder.CreateIndex(
                 name: "ix_journal_entry_lines_tenant_id_journal_entry_id",

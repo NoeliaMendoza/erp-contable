@@ -37,8 +37,12 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             b.HasIndex(x => new { x.TenantId, x.SourceModule, x.SourceDocumentType, x.SourceDocumentId });
             b.Property(x => x.IdempotencyKey).HasMaxLength(JournalEntryEntity.IdempotencyKeyMaxLength).IsRequired();
             b.Property(x => x.Description).HasMaxLength(JournalEntryEntity.DescriptionMaxLength).IsRequired();
-            b.Property(x => x.SourceModule).HasMaxLength(JournalEntryEntity.SourceMaxLength).IsRequired();
-            b.Property(x => x.SourceDocumentType).HasMaxLength(JournalEntryEntity.SourceMaxLength).IsRequired();
+            // Se conservan como text: estrechar a varchar(40) rompería la actualización de bases que ya
+            // tengan valores de origen más largos. La longitud de las solicitudes nuevas la valida
+            // AccountingPostingService con JournalEntryEntity.SourceMaxLength (posting_source_invalid),
+            // así que el límite sigue aplicándose sin poner en riesgo los datos históricos.
+            b.Property(x => x.SourceModule).HasColumnType("text").IsRequired();
+            b.Property(x => x.SourceDocumentType).HasColumnType("text").IsRequired();
         });
         modelBuilder.Entity<JournalEntryLineEntity>(b =>
         {

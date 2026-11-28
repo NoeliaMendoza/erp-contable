@@ -10,6 +10,11 @@ namespace ERP.Modules.Accounting.Models;
 /// </summary>
 public sealed class JournalEntryEntity : ITenantOwned
 {
+    /// <summary>
+    /// Longitud máxima de <see cref="SourceModule"/> y <see cref="SourceDocumentType"/> en una solicitud
+    /// nueva. Es una validación de entrada, no el tipo de la columna: ambas se almacenan como
+    /// <c>text</c> para no perder valores históricos más largos al actualizar el esquema.
+    /// </summary>
     public const int SourceMaxLength = 40;
     public const int IdempotencyKeyMaxLength = 200;
     public const int DescriptionMaxLength = 300;

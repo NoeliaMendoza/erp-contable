@@ -2,6 +2,7 @@ using ERP.Infrastructure.Persistence;
 using ERP.Infrastructure.Tenancy;
 using ERP.IntegrationTests.Infrastructure;
 using ERP.Modules.Accounting.Data;
+using ERP.Modules.Accounting.Models;
 using ERP.Modules.Platform.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -225,6 +226,126 @@ public sealed class AccountingUpgradeTests : IAsyncLifetime
         Assert.False(grants.GetBoolean(1), "La línea no debe admitir DELETE del rol runtime.");
         Assert.True(grants.GetBoolean(2));
         Assert.True(grants.GetBoolean(3), "El plan de cuentas conserva su CRUD.");
+    }
+
+    /// <summary>
+    /// Los valores de origen anteriores pueden superar los 40 caracteres que hoy valida el servicio:
+    /// <c>source_module</c> y <c>source_document_type</c> se conservan como <c>text</c> para no perderlos
+    /// al actualizar. Estrecharlas a <c>varchar(40)</c> abortaría la migración con «value too long»,
+    /// y recortarlas destruiría la trazabilidad del documento origen.
+    /// </summary>
+    [Fact]
+    public async Task La_actualizacion_conserva_valores_de_origen_mayores_de_40_caracteres()
+    {
+        const string longModule = "ventas-integracion-reporting-facturacion-electronica";
+        const string longDocumentType = "factura-electronica-con-retenciones-y-notas-de-credito";
+        Assert.True(longModule.Length > JournalEntryEntity.SourceMaxLength,
+            "El módulo de origen de la prueba debe superar el límite validado para solicitudes nuevas.");
+        Assert.True(longDocumentType.Length > JournalEntryEntity.SourceMaxLength,
+            "El tipo de documento de la prueba debe superar el límite validado para solicitudes nuevas.");
+
+        var (_, _, cajaA, ventasA, _) = await SeedPreviousSchemaAsync();
+        var longEntry = Guid.Parse("eeeeeeee-0000-0000-0000-0000000000ff");
+
+        await using (var connection = await OpenAsync(_db.MigratorConnectionString))
+        {
+            await using var transaction = await connection.BeginTransactionAsync(Ct);
+            await SetTenantAsync(connection, transaction, TenantA);
+            await ExecuteAsync(connection, transaction, """
+                INSERT INTO accounting.journal_entries
+                    (id, tenant_id, accounting_date, description, idempotency_key, source_module,
+                     source_document_type, source_document_id, status, posted_at_utc)
+                VALUES (@id, @tenant, '2026-03-16', 'Asiento con origen largo', @key, @module,
+                        @documentType, @document, 0, now())
+                """,
+                ("id", longEntry), ("tenant", TenantA), ("key", "ventas:factura:origen-largo"),
+                ("module", longModule), ("documentType", longDocumentType),
+                ("document", Guid.Parse("dddddddd-0000-0000-0000-0000000000ff")));
+            await ExecuteAsync(connection, transaction, """
+                INSERT INTO accounting.journal_entry_lines
+                    (id, tenant_id, journal_entry_id, account_code, debit, credit, memo)
+                VALUES (@id, @tenant, @entry, @code, @debit, @credit, NULL)
+                """,
+                ("id", Guid.Parse("0000000f-0000-0000-0000-000000000001")), ("tenant", TenantA),
+                ("entry", longEntry), ("code", "1.1.01"), ("debit", 7.25m), ("credit", 0.00m));
+            await ExecuteAsync(connection, transaction, """
+                INSERT INTO accounting.journal_entry_lines
+                    (id, tenant_id, journal_entry_id, account_code, debit, credit, memo)
+                VALUES (@id, @tenant, @entry, @code, @debit, @credit, NULL)
+                """,
+                ("id", Guid.Parse("0000000f-0000-0000-0000-000000000002")), ("tenant", TenantA),
+                ("entry", longEntry), ("code", "4.1.01"), ("debit", 0.00m), ("credit", 7.25m));
+            await transaction.CommitAsync(Ct);
+        }
+
+        // La migración debe completarse: no se recorta nada y no se rechaza la fila existente.
+        await using (var accounting = Accounting())
+        {
+            await accounting.GetService<IMigrator>().MigrateAsync(cancellationToken: Ct);
+        }
+
+        await using var verify = await OpenAsync(_db.MigratorConnectionString);
+
+        // Las columnas siguen siendo text, no character varying(40).
+        await using (var columns = new NpgsqlCommand("""
+            SELECT column_name, data_type, character_maximum_length
+              FROM information_schema.columns
+             WHERE table_schema = 'accounting' AND table_name = 'journal_entries'
+               AND column_name IN ('source_module', 'source_document_type')
+             ORDER BY column_name
+            """, verify))
+        {
+            await using var reader = await columns.ExecuteReaderAsync(Ct);
+            foreach (var expected in new[] { "source_document_type", "source_module" })
+            {
+                Assert.True(await reader.ReadAsync(Ct), $"Falta la columna {expected}.");
+                Assert.Equal(expected, reader.GetString(0));
+                Assert.Equal("text", reader.GetString(1));
+                Assert.True(await reader.IsDBNullAsync(2, Ct),
+                    $"{expected} no debe tener longitud máxima: estrecharla perdería valores históricos.");
+            }
+
+            Assert.False(await reader.ReadAsync(Ct));
+        }
+
+        await using var transactionVerify = await verify.BeginTransactionAsync(Ct);
+        await SetTenantAsync(verify, transactionVerify, TenantA);
+
+        // El origen largo se conserva completo, sin truncar.
+        await using (var sources = new NpgsqlCommand("""
+            SELECT source_module, source_document_type, description
+              FROM accounting.journal_entries WHERE id = @id
+            """, verify, transactionVerify))
+        {
+            sources.Parameters.AddWithValue("id", longEntry);
+            await using var reader = await sources.ExecuteReaderAsync(Ct);
+            Assert.True(await reader.ReadAsync(Ct));
+            Assert.Equal(longModule, reader.GetString(0));
+            Assert.Equal(longDocumentType, reader.GetString(1));
+            Assert.Equal("Asiento con origen largo", reader.GetString(2));
+        }
+
+        // El relleno de la migración funciona igual en ese asiento: enlaza con las cuentas de su empresa.
+        await using (var lines = new NpgsqlCommand("""
+            SELECT line_number, account_id, account_code, debit, credit
+              FROM accounting.journal_entry_lines WHERE journal_entry_id = @entry ORDER BY line_number
+            """, verify, transactionVerify))
+        {
+            lines.Parameters.AddWithValue("entry", longEntry);
+            await using var reader = await lines.ExecuteReaderAsync(Ct);
+            Assert.True(await reader.ReadAsync(Ct));
+            Assert.Equal(1, reader.GetInt32(0));
+            Assert.Equal(cajaA, reader.GetGuid(1));
+            Assert.Equal("1.1.01", reader.GetString(2));
+            Assert.Equal(7.25m, reader.GetDecimal(3));
+            Assert.True(await reader.ReadAsync(Ct));
+            Assert.Equal(2, reader.GetInt32(0));
+            Assert.Equal(ventasA, reader.GetGuid(1));
+            Assert.Equal(7.25m, reader.GetDecimal(4));
+            Assert.False(await reader.ReadAsync(Ct));
+        }
+
+        await transactionVerify.RollbackAsync(Ct);
     }
 
     /// <summary>Una línea cuyo código no existe en el plan debe detener la migración, no quedar sin cuenta.</summary>
