@@ -691,14 +691,18 @@ Para una venta se restituye el costo de la salida original. Para una compra se r
 original. Inventario registra un nuevo movimiento enlazado y entrega a Contabilidad su importe aplicado.
 
 Se mantienen cantidades y costos unitarios de hasta cuatro decimales y asientos en USD con dos decimales según
-ACUERDO-01 y ACUERDO-02. Para devoluciones parciales se propone distribuir por línea el costo y los importes
-originales con dos decimales, usando redondeo `AwayFromZero`, y asignar a la última corrección el remanente de
-centavos. La suma acumulada nunca excede el total histórico. Descuentos e impuestos se distribuyen a partir de los
-importes originales, preservando sus categorías y trazabilidad, sin recalcularlos con una tarifa actual.
+ACUERDO-01 y ACUERDO-02. Para devoluciones parciales se propone repartir cada componente histórico por línea según
+la cantidad acumulada devuelta, usando redondeo `AwayFromZero` a dos decimales. Primero se calcula el importe
+acumulado correspondiente a la cantidad devuelta hasta ese momento. El importe de la corrección actual es ese
+acumulado menos lo ya asignado en correcciones anteriores. Al completarse la devolución de la línea, el acumulado
+coincide con su importe original y la suma no lo supera. La distribución usa también el descuento y los impuestos
+históricos, conservando sus categorías y trazabilidad. El total de la corrección se obtiene de sus componentes
+asignados y se comprueba que el asiento cuadre. Esta política requiere revisión contable.
 
-Ejemplo de reparto de costo: una línea cuyo costo histórico total es USD 1,00 se devuelve en tres partes iguales.
-Los importes de las dos primeras correcciones son USD 0,33 cada una y el de la última es USD 0,34. El acumulado
-es exactamente USD 1,00. Este reparto requiere validación contable antes de implementarse.
+Ejemplo de reparto de costo: una línea de 3 unidades cuyo costo histórico total es USD 1,00 se devuelve de una
+unidad en una unidad. El acumulado redondeado es USD 0,33, USD 0,67 y USD 1,00. Los importes individuales son
+USD 0,33, USD 0,34 y USD 0,33. Para un total de USD 0,02 en 4 partes iguales, los importes son USD 0,01,
+USD 0,00, USD 0,01 y USD 0,00. El acumulado no supera el importe original en ninguna corrección.
 
 La devolución de compra se rechaza si no hay existencias suficientes en la bodega original. El promedio móvil
 puede haber cambiado después de la recepción: aplicar el costo original a una salida puede dejar una valoración
@@ -763,6 +767,8 @@ el original. El acceso a otra empresa o la falta de permiso debe rechazarse sin 
 - Período cerrado, permiso ausente, empresa ajena y datos históricos insuficientes rechazan la operación sin cambios.
 - Una falla en Inventario, Contabilidad o el comprobante simulado revierte todo el caso de uso.
 - La suma de devoluciones parciales, incluidos descuentos, impuestos y centavos, no supera los importes originales.
+- Al devolver en cuatro partes una línea con costo total USD 0,02, las asignaciones acumuladas nunca exceden USD 0,02
+  y la suma final coincide con el original. Se prueba también el cuadre de los componentes comerciales e impuestos.
 
 ### Revisión pendiente
 
