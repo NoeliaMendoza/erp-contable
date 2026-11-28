@@ -57,6 +57,8 @@ public sealed class ReportingFrontendTests
 
         Assert.Equal("USD 11,20", vm.SalesTodayLabel);
         Assert.Equal("1 artículo", vm.LowStockLabel);
+        Assert.Equal("Confirmada", vm.SalesRows[0].StatusLabel);
+        Assert.Equal("1 venta", vm.SelectedSalesCountLabel);
         Assert.Single(vm.SalesRows);
         Assert.Single(vm.LowStockItems);
         Assert.Contains(requests, request => request.Contains("/api/v1/stock?", StringComparison.Ordinal)
@@ -69,6 +71,78 @@ public sealed class ReportingFrontendTests
         Assert.Equal(2, vm.Page);
         Assert.Contains(requests, request => request.Contains("/api/v1/sales/report?", StringComparison.Ordinal)
             && request.Contains("page=2&pageSize=20", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Dashboard_rechaza_periodo_invertido_y_fecha_incompleta_sin_llamar_a_la_api()
+    {
+        var requests = new List<string>();
+        var handler = new StubHandler(request =>
+        {
+            requests.Add(request.RequestUri!.PathAndQuery);
+            return request.RequestUri!.AbsolutePath.StartsWith("/api/v1/sales/report", StringComparison.Ordinal)
+                ? Json(HttpStatusCode.OK, SalesReportJson)
+                : Json(HttpStatusCode.OK, StockReportJson);
+        });
+        var api = new ErpApiClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") });
+        var vm = new ReportingDashboardViewModel(new SalesApi(api), new InventoryApi(api));
+        await WaitForIdleAsync(vm);
+        requests.Clear();
+
+        vm.FromDate = new DateTimeOffset(2026, 11, 28, 0, 0, 0, TimeSpan.Zero);
+        vm.ToDate = new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero);
+        await vm.ApplyFiltersCommand.ExecuteAsync(null);
+
+        Assert.Equal("La fecha inicial no puede ser posterior a la fecha final.", vm.ErrorMessage);
+        Assert.Empty(requests);
+
+        vm.FromDate = null;
+        await vm.ApplyFiltersCommand.ExecuteAsync(null);
+
+        Assert.Equal("Seleccione las fechas de inicio y fin del reporte.", vm.ErrorMessage);
+        Assert.Empty(requests);
+    }
+
+    [Fact]
+    public async Task Dashboard_muestra_el_error_de_la_api_y_limpia_los_datos()
+    {
+        var handler = new StubHandler(_ => Json(HttpStatusCode.ServiceUnavailable,
+            "{\"detail\":\"Servicio de reportes no disponible.\"}"));
+        var api = new ErpApiClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") });
+        var vm = new ReportingDashboardViewModel(new SalesApi(api), new InventoryApi(api));
+
+        await WaitForIdleAsync(vm);
+
+        Assert.Equal("Servicio de reportes no disponible.", vm.ErrorMessage);
+        Assert.Empty(vm.SalesRows);
+        Assert.Empty(vm.LowStockItems);
+        Assert.Equal("—", vm.SalesTodayLabel);
+    }
+
+    [Fact]
+    public async Task Dashboard_restablece_el_periodo_y_recarga_al_limpiar_filtros()
+    {
+        var requests = new List<string>();
+        var handler = new StubHandler(request =>
+        {
+            requests.Add(request.RequestUri!.PathAndQuery);
+            return request.RequestUri!.AbsolutePath.StartsWith("/api/v1/sales/report", StringComparison.Ordinal)
+                ? Json(HttpStatusCode.OK, SalesReportJson)
+                : Json(HttpStatusCode.OK, StockReportJson);
+        });
+        var api = new ErpApiClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") });
+        var vm = new ReportingDashboardViewModel(new SalesApi(api), new InventoryApi(api));
+        await WaitForIdleAsync(vm);
+        vm.FromDate = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        vm.ToDate = new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero);
+        requests.Clear();
+
+        await vm.ClearFiltersCommand.ExecuteAsync(null);
+
+        Assert.Equal(DateTime.Today.AddDays(-30), vm.FromDate!.Value.Date);
+        Assert.Equal(DateTime.Today, vm.ToDate!.Value.Date);
+        Assert.NotEmpty(requests);
+        Assert.NotNull(vm.SuccessMessage);
     }
 
     private static async Task WaitForIdleAsync(ViewModelBase viewModel)
