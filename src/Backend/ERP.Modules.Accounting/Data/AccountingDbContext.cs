@@ -16,6 +16,9 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
 
     public DbSet<Account> Accounts => Set<Account>();
 
+    /// <summary>Configuración «función contable → cuenta» por empresa (ACC-04).</summary>
+    public DbSet<PostingAccountMapEntry> PostingAccountMap => Set<PostingAccountMapEntry>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
@@ -89,6 +92,27 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
                 .IsRequired(false)
                 .OnDelete(DeleteBehavior.Restrict);
         });
+        modelBuilder.Entity<PostingAccountMapEntry>(b =>
+        {
+            b.ToTable("posting_account_map", t =>
+            {
+                // El enum es cerrado (contrato ACC-04): la base rechaza una función inventada.
+                t.HasCheckConstraint("ck_posting_account_map_function",
+                    "function IN ('Cash', 'Revenue', 'Inventory', 'CostOfGoodsSold', 'VatPurchases', 'VatPayable', 'AccountsReceivable', 'AccountsPayable')");
+            });
+
+            // Clave única por empresa y función: una función tiene como máximo una cuenta asignada.
+            b.HasKey(x => new { x.TenantId, x.Function });
+            b.Property(x => x.Function).HasConversion<string>().HasMaxLength(40);
+
+            // FK compuesta al plan de la MISMA empresa: una cuenta de otra empresa no puede asignarse.
+            // Restrict impide borrar una cuenta que esté configurada; se desactiva, no se borra.
+            b.HasOne<Account>().WithMany()
+                .HasForeignKey(x => new { x.TenantId, x.AccountId })
+                .HasPrincipalKey(a => new { a.TenantId, a.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
         base.OnModelCreating(modelBuilder);
     }
 }

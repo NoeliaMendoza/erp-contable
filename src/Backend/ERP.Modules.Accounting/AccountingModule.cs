@@ -27,6 +27,11 @@ public static class AccountingModule
         services.AddScoped<IAccountingPostingService, AccountingPostingService>();
         services.AddScoped<AccountService>();
         services.AddScoped<JournalService>();
+
+        // ACC-04: el contrato y el servicio de configuración son el mismo objeto; otros módulos solo
+        // ven IPostingAccountMap y la pantalla de Contabilidad usa además las operaciones de escritura.
+        services.AddScoped<PostingAccountMapService>();
+        services.AddScoped<IPostingAccountMap>(sp => sp.GetRequiredService<PostingAccountMapService>());
         services.AddValidatorsFromAssemblyContaining<SaveAccountRequestValidator>();
         services.AddSingleton<IPermissionProvider, AccountingPermissionProvider>();
         return services;
@@ -44,6 +49,12 @@ public static class AccountingPermissions
     public const string EntriesPost = "accounting.entries.post";
     public const string EntriesReverse = "accounting.entries.reverse";
     public const string PeriodsClose = "accounting.periods.close";
+
+    /// <summary>
+    /// Configurar las cuentas por operación (ACC-04). Separado de <see cref="AccountsWrite"/> a
+    /// propósito: decide con qué cuentas quedarán los asientos de Ventas y Compras, no solo el plan.
+    /// </summary>
+    public const string PostingMapWrite = "accounting.posting-map.write";
 }
 
 public sealed class AccountingPermissionProvider : IPermissionProvider
@@ -57,5 +68,6 @@ public sealed class AccountingPermissionProvider : IPermissionProvider
         new(AccountingPermissions.EntriesPost, AccountingModule.Module, "Contabilizar asientos"),
         new(AccountingPermissions.EntriesReverse, AccountingModule.Module, "Reversar asientos contabilizados"),
         new(AccountingPermissions.PeriodsClose, AccountingModule.Module, "Cerrar y reabrir períodos contables"),
+        new(AccountingPermissions.PostingMapWrite, AccountingModule.Module, "Configurar las cuentas por operación"),
     ];
 }
