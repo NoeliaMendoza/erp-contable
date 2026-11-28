@@ -148,5 +148,20 @@ dotnet run --project src/Frontend/ERP.Frontend
 
 ACUERDO-02 (#12) es compartido con Compras y Ventas. La propuesta para revisar está en
 `docs/modulos/acuerdo02-propuesta.md`; todavía no constituye un acuerdo aprobado.
-ACC-03 (#17) requiere integrar la primera entrega y acordar el contrato antes de implementar
-el servicio de contabilización y el libro diario. No se marcan esos issues como terminados.
+ACC-03 (#17) ya está implementado: servicio de contabilización con cuentas validadas del plan, partida doble,
+trazabilidad, idempotencia (409 ante misma clave con otro contenido), asientos inmutables en la base y libro
+diario por empresa con filtro de fechas (API y pantalla).
+
+Queda abierto, y no depende de #17:
+
+- **Ventas ya confirma** (PR #51, Michael): `SaleService` envía **códigos** resueltos de
+  `Sales:PostingAccounts:<tenantId>:<Function>` y valida la configuración antes de mover inventario. El
+  bloqueo descrito en [acc03-integracion-ventas.md](acc03-integracion-ventas.md) quedó **resuelto**; ese
+  mapeo es **provisional** hasta #36.
+- **PLAT-03 (#35)**: conexión y transacción compartidas para documento, stock y asiento. **Sigue pendiente.**
+  Compras ya usa `InSharedTenantTransactionAsync`, pero **Ventas sigue con transacción local**, así que el
+  PR #51 **no** demuestra rollback completo de Ventas.
+- **#36 ([ACC-04])**: cuentas por empresa, períodos contables y asientos manuales; hasta entonces
+  `period_closed` está declarado pero no se evalúa, y los códigos de Ventas y Compras viven en configuración
+  en lugar del contrato `IPostingAccountMap`, que todavía **no existe**.
+- **Reverso**: `ReverseAsync` responde `journal_reverse_pending` hasta acordar la corrección del documento.

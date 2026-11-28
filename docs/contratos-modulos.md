@@ -40,7 +40,11 @@ Este mantenimiento no implementa todavía el servicio de contabilización del si
 
 **Estado: base v1 e IVA aprobados por Noe e integrados en los PR #25 y #26; tarea #12 cerrada por Noe.**
 Las firmas públicas existentes se conservan. La revisión y coordinación del productor con los consumidores
-se mantiene para cambios posteriores; esta definición no declara implementado `IAccountingPostingService` ni completa ACC-03 (#17).
+se mantiene para cambios posteriores. `IAccountingPostingService` ya está **implementado y probado** en ACC-03 (#17):
+contabilización con cuentas validadas del plan, partida doble, trazabilidad e idempotencia. Siguen fuera de #17 el
+período contable (`period_closed`, pendiente de #36), el reverso (`ReverseAsync`) y la transacción compartida
+entre módulos (PLAT-03 / #35). La confirmación de ventas requiere además el mapeo de cuentas de
+[modulos/acc03-integracion-ventas.md](modulos/acc03-integracion-ventas.md).
 El estado de cada decisión y la revisión requerida por Noe, Compras y Ventas constan en [modulos/acuerdo02-propuesta.md](modulos/acuerdo02-propuesta.md).
 
 ### Entrada y resultado
@@ -308,9 +312,10 @@ si una empresa tiene derecho al crédito tributario en Ecuador.
   El emisor debe conservar ese orden. Misma clave con datos distintos -> conflicto 409, sin sobrescribir.
 - Buscar primero un asiento ya confirmado: si el reintento coincide, devolverlo aunque después se haya cerrado
   el período o desactivado una cuenta. Eso no autoriza un asiento nuevo con esas condiciones.
-- La implementación de ACC-03 debe resolver dos peticiones simultáneas con restricción única en PostgreSQL.
-  Un `AnyAsync` previo no garantiza idempotencia. Una colisión no puede dejar una transacción abortada
-  y luego intentar continuar con consultas sin rollback/savepoint válido.
+- La implementación de ACC-03 resuelve dos peticiones simultáneas con la restricción única de PostgreSQL:
+  un `AnyAsync` previo no garantiza idempotencia, así que la inserción va dentro de un savepoint y, si otra
+  solicitud gana la restricción, se revierte al savepoint y se lee el asiento ganador para compararlo.
+  Hay prueba de integración con cuatro reintentos simultáneos sobre la misma clave.
 
 ### Fallos y transacción del documento completo
 
@@ -325,7 +330,17 @@ si una empresa tiene derecho al crédito tributario en Ecuador.
 | Misma clave con contenido distinto | `ConflictException`, `posting_idempotency_conflict`, 409; nuevo código propuesto |
 | Cancelación, desconexión o fallo de base | No devolver un resultado de éxito; revertir la operación o consultar/reintentar con su misma identidad si el resultado quedó incierto |
 
-Los códigos `journal_*` y `period_closed` ya existen en el dominio; los nuevos se implementarán en ACC-03.
+Los códigos `journal_*` ya existían en el dominio y los nuevos (`posting_account_not_available`,
+`posting_source_invalid`, `posting_idempotency_conflict`) están implementados en ACC-03. `period_closed` sigue
+declarado pero **no se evalúa**: no hay catálogo ni política de períodos acordada (corresponde a #36).
+
+`posting_account_not_configured` (422) lo lanza **Ventas** (#51) al faltar una función en su mapeo provisional,
+**antes** de llamar a `PostAsync` y antes de mover inventario. Compras usa actualmente
+`purchase_posting_accounts_invalid` para su configuración ausente o inválida.
+Se distingue de `posting_account_not_available`, que es de
+Contabilidad y significa que el código **sí** llegó pero no sirve en el plan de la empresa activa: no existe,
+está inactivo o no admite movimientos. Cuando #36 publique `IPostingAccountMap`, el código pasará a emitirse
+desde ese contrato en lugar de cada consumidor.
 Las excepciones internas no son respuestas HTTP: el host las transforma a `ProblemDetails` con `code` y `traceId`
 usando el manejador común. Se mantienen 400/401/403 para empresa ausente, autenticación y autorización según
 los contratos existentes. No se convierte cualquier error de infraestructura en un rechazo de negocio 422.
@@ -351,10 +366,11 @@ No se habilita esa operación hasta acordar la corrección del documento y sus e
 un reverso contable por sí solo no anula una venta ni devuelve stock.
 
 Antes de aceptar #12, productor y consumidores revisan la agrupación de venta/costo/IVA, códigos por empresa,
-tarifas y crédito recuperable, política monetaria inicial, transacción compartida, períodos y errores. Después de integrar el acuerdo y la primera
-entrega completa, ACC-03 deberá probar: ejemplo 30/20/12, reintento idéntico y distinto, concurrencia,
-aislamiento entre empresas, IVA positivo/cero, vigencias y falta de configuración fiscal, y rollback de documento/stock/asiento. Aquí se define ese comportamiento;
-no se presenta como implementado ni probado todavía.
+tarifas y crédito recuperable, política monetaria inicial, transacción compartida, períodos y errores.
+ACC-03 ya cuenta con pruebas de integración contra PostgreSQL real para: recorrido 30/20/12 con IVA 15% y con IVA cero,
+reintento idéntico y con contenido distinto, concurrencia, aislamiento entre empresas, cuentas no disponibles
+e inmutabilidad de los asientos. **Siguen sin probarse de extremo a extremo** el rollback conjunto de
+documento/stock/asiento (depende de PLAT-03 / #35) y el período cerrado (depende de #36).
 
 ## Customers/Identification (Sales)
 
@@ -523,7 +539,10 @@ Las validaciones de catálogo, precio y stock fallan antes de confirmar el docum
 
 PUR-02 guarda primero un borrador. Al confirmar la recepción, Compras abre la transacción y los contextos de
 Inventario y Contabilidad se incorporan a ella. Si falla la recepción o el asiento, el documento queda como borrador.
-El reintento de una compra confirmada devuelve los identificadores originales. Ventas aún debe adoptar la transacción compartida.
+El reintento de una compra confirmada devuelve los identificadores originales. **Ventas aún debe adoptar la
+transacción compartida:** `SaleService.ConfirmAsync` sigue abriendo una transacción **local**, así que que ya
+envíe códigos de cuenta válidos (#51) **no** demuestra rollback conjunto de documento, stock y asiento en
+Ventas. Eso depende de PLAT-03 (#35).
 Si en el futuro se separan las bases, se necesita otro acuerdo de compensación u *outbox*; no se acepta éxito parcial.
 
 ### Fuera de este acuerdo
@@ -554,7 +573,7 @@ Sigue pendiente, fuera de INV-03:
 | Tema | Hoy | Dónde se resuelve |
 |---|---|---|
 | Transacción compartida en Ventas | Compras ya comparte la transacción. Ventas aún abre transacciones independientes. | PLAT-03 (#35) |
-| Cuentas del asiento de venta | Nombres de cuenta («Costo de ventas», «Inventario») | Códigos del plan de la empresa (ACUERDO-02, SAL-02) |
+| Cuentas del asiento de venta | **Resuelto** (#51): códigos del plan leídos de `Sales:PostingAccounts:<tenantId>:<Function>`, validados antes de mover stock | Mapeo **provisional**; `IPostingAccountMap` en ACC-04 (#36) lo reemplaza |
 | Bodega de la venta | Ventas recibe `WarehouseId` en la solicitud | Usar `GetDefaultWarehouseAsync` y guardarla en el documento (SAL-02) |
 
 ## Tributario (`ERP.Tributario`)
