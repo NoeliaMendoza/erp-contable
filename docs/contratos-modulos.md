@@ -697,7 +697,10 @@ acumulado correspondiente a la cantidad devuelta hasta ese momento. El importe d
 acumulado menos lo ya asignado en correcciones anteriores. Al completarse la devolución de la línea, el acumulado
 coincide con su importe original y la suma no lo supera. La distribución usa también el descuento y los impuestos
 históricos, conservando sus categorías y trazabilidad. El total de la corrección se obtiene de sus componentes
-asignados y se comprueba que el asiento cuadre. Esta política requiere revisión contable.
+asignados y se comprueba que el asiento cuadre. El equipo debe definir la distribución conjunta de base,
+descuento e impuesto para que cada corrección tenga importes coherentes y no negativos. También debe decidir
+cómo registrar una corrección cuyo importe contable redondeado sea cero, porque ACUERDO-02 exige un asiento
+con importe positivo. Estos casos requieren revisión contable antes de implementar la política.
 
 Ejemplo de reparto de costo: una línea de 3 unidades cuyo costo histórico total es USD 1,00 se devuelve de una
 unidad en una unidad. El acumulado redondeado es USD 0,33, USD 0,67 y USD 1,00. Los importes individuales son
@@ -769,6 +772,8 @@ el original. El acceso a otra empresa o la falta de permiso debe rechazarse sin 
 - La suma de devoluciones parciales, incluidos descuentos, impuestos y centavos, no supera los importes originales.
 - Al devolver en cuatro partes una línea con costo total USD 0,02, las asignaciones acumuladas nunca exceden USD 0,02
   y la suma final coincide con el original. Se prueba también el cuadre de los componentes comerciales e impuestos.
+- Una devolución con importe redondeado a cero y una línea con descuento se procesan según la regla aprobada,
+  sin producir importes negativos, asientos descuadrados ni pérdidas de trazabilidad.
 
 ### Revisión pendiente
 
