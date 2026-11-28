@@ -9,7 +9,8 @@
 > (hoy en PR #50, borrador). Tras integrar `origin/main` con los PR #51 (Ventas usa códigos configurados) y
 > #52 (Reporting), la suite pasa **completa: 448 de 448, sin fallos ni pruebas omitidas**. El fallo conocido de
 > la confirmación de Ventas quedó resuelto por Michael en el PR #51. Ventas lee un mapeo **provisional** de `Sales:PostingAccounts:<tenantId>`; el contrato
-> `IPostingAccountMap` de #36 sigue siendo sólo una propuesta.
+> `IPostingAccountMap` de #36 ya está implementado (primera parte de #36, ver
+> [acc04-diseno.md](acc04-diseno.md) §11), aunque Ventas y Compras aún no lo consumen.
 >
 > Complemento de [acc04-diseno.md](acc04-diseno.md), que cubre la configuración de cuentas por empresa.
 > **Fuera de este documento:** transacción compartida (**#35, Reyes**) y anulaciones/reversos (**#34**).

@@ -100,8 +100,9 @@ de venta ni lo recalcula leyendo tablas ajenas. Esta dependencia aún requiere i
 Cada empresa debe tener identificados los códigos de Caja, Inventario, Ventas y Costo de ventas antes de confirmar,
 y los de IVA compras recuperable e IVA ventas por pagar cuando la operación los requiera.
 Los códigos de los ejemplos siguientes son ficticios y no constituyen un plan obligatorio para todas las empresas.
-La interfaz/tabla de configuración completa de mapeos (ACC-06) queda fuera de este acuerdo;
-la función de las cuentas de IVA sí se define aquí, sin imponer códigos universales.
+La configuración de las ocho funciones por empresa ya existe en Contabilidad (`IPostingAccountMap`, primera
+parte de #36): tabla `accounting.posting_account_map`, API `/api/v1/accounting/posting-accounts` y pantalla
+«Cuentas por operación». La función de las cuentas de IVA sí se define aquí, sin imponer códigos universales.
 Si falta una cuenta configurada, la operación se rechaza; no se crean cuentas ni se escogen otras automáticamente.
 
 Para confirmar una compra al contado sin IVA, configure en la API los códigos del plan de la empresa mediante
@@ -111,8 +112,14 @@ Ambos códigos deben corresponder a cuentas activas y distintas que admitan movi
 De forma provisional, Ventas lee los códigos desde `Sales__PostingAccounts__<tenantId>__<Function>`: requiere
 `Cash` y `Revenue` en toda venta; `VatPayable` cuando calcula IVA; y `Inventory` y `CostOfGoodsSold` cuando
 hay líneas que controlan inventario. Son códigos de cuenta de la empresa activa, nunca nombres. La configuración
-se valida antes de registrar el movimiento de stock. ACC-04 reemplazará esta sección temporal por
-`IPostingAccountMap` en `ERP.Modules.Accounting.Contracts`.
+se valida antes de registrar el movimiento de stock.
+
+`IPostingAccountMap` en `ERP.Modules.Accounting.Contracts` **ya existe** (primera parte de #36) y reemplazará
+estas dos secciones de configuración: `ResolveAsync(funciones)` devuelve los códigos vigentes de la empresa del
+contexto confiable del servidor y falla una sola vez con `posting_account_not_configured` (422) si alguna función
+falta o su cuenta está inactiva o no admite movimientos. Ventas (#51) y Compras (#47) **todavía no lo consumen**:
+la migración de cada uno es tarea de su responsable y los pasos están en
+[`docs/modulos/acc04-diseno.md`](modulos/acc04-diseno.md) §11.2. Hasta entonces esta sección sigue vigente.
 
 Ejemplos compilables de las solicitudes; definen datos, **no ejecutan el servicio todavía pendiente**:
 
@@ -334,13 +341,14 @@ Los códigos `journal_*` ya existían en el dominio y los nuevos (`posting_accou
 `posting_source_invalid`, `posting_idempotency_conflict`) están implementados en ACC-03. `period_closed` sigue
 declarado pero **no se evalúa**: no hay catálogo ni política de períodos acordada (corresponde a #36).
 
-`posting_account_not_configured` (422) lo lanza **Ventas** (#51) al faltar una función en su mapeo provisional,
-**antes** de llamar a `PostAsync` y antes de mover inventario. Compras usa actualmente
-`purchase_posting_accounts_invalid` para su configuración ausente o inválida.
+`posting_account_not_configured` (422) lo lanza hoy **Ventas** (#51) al faltar una función en su mapeo provisional,
+**antes** de llamar a `PostAsync` y antes de mover inventario, y además **ya lo emite el contrato**
+`IPostingAccountMap.ResolveAsync` de Contabilidad (primera parte de #36), que lo usará cada consumidor cuando
+migre. Compras usa actualmente `purchase_posting_accounts_invalid` para su configuración ausente o inválida.
 Se distingue de `posting_account_not_available`, que es de
 Contabilidad y significa que el código **sí** llegó pero no sirve en el plan de la empresa activa: no existe,
-está inactivo o no admite movimientos. Cuando #36 publique `IPostingAccountMap`, el código pasará a emitirse
-desde ese contrato en lugar de cada consumidor.
+está inactivo o no admite movimientos. Al **guardar** la configuración de una función, una cuenta que existe pero
+está inactiva o no admite movimientos devuelve `posting_account_not_postable` (422), distinto de las dos anteriores.
 Las excepciones internas no son respuestas HTTP: el host las transforma a `ProblemDetails` con `code` y `traceId`
 usando el manejador común. Se mantienen 400/401/403 para empresa ausente, autenticación y autorización según
 los contratos existentes. No se convierte cualquier error de infraestructura en un rechazo de negocio 422.
@@ -573,7 +581,7 @@ Sigue pendiente, fuera de INV-03:
 | Tema | Hoy | Dónde se resuelve |
 |---|---|---|
 | Transacción compartida en Ventas | Compras ya comparte la transacción. Ventas aún abre transacciones independientes. | PLAT-03 (#35) |
-| Cuentas del asiento de venta | **Resuelto** (#51): códigos del plan leídos de `Sales:PostingAccounts:<tenantId>:<Function>`, validados antes de mover stock | Mapeo **provisional**; `IPostingAccountMap` en ACC-04 (#36) lo reemplaza |
+| Cuentas del asiento de venta | **Resuelto** (#51): códigos del plan leídos de `Sales:PostingAccounts:<tenantId>:<Function>`, validados antes de mover stock | Mapeo **provisional**; `IPostingAccountMap` ya existe (primera parte de #36) y lo reemplaza cuando Ventas y Compras migren (acc04-diseno.md §11.2) |
 | Bodega de la venta | Ventas recibe `WarehouseId` en la solicitud | Usar `GetDefaultWarehouseAsync` y guardarla en el documento (SAL-02) |
 
 ## Tributario (`ERP.Tributario`)

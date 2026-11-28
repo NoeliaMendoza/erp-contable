@@ -251,6 +251,41 @@ namespace ERP.Modules.Accounting.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ERP.Modules.Accounting.Models.PostingAccountMapEntry", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Function")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("function");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("TenantId", "Function")
+                        .HasName("pk_posting_account_map");
+
+                    b.HasIndex("TenantId", "AccountId")
+                        .HasDatabaseName("ix_posting_account_map_tenant_id_account_id");
+
+                    b.ToTable("posting_account_map", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("ck_posting_account_map_function", "function IN ('Cash', 'Revenue', 'Inventory', 'CostOfGoodsSold', 'VatPurchases', 'VatPayable', 'AccountsReceivable', 'AccountsPayable')");
+                        });
+                });
+
             modelBuilder.Entity("ERP.Modules.Accounting.Models.Account", b =>
                 {
                     b.HasOne("ERP.Modules.Accounting.Models.Account", null)
@@ -278,6 +313,17 @@ namespace ERP.Modules.Accounting.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_journal_entry_lines_journal_entries_tenant_id_journal_entry");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Accounting.Models.PostingAccountMapEntry", b =>
+                {
+                    b.HasOne("ERP.Modules.Accounting.Models.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "AccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_posting_account_map_accounts_tenant_id_account_id");
                 });
 #pragma warning restore 612, 618
         }

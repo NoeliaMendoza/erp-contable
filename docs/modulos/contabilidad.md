@@ -161,7 +161,12 @@ Queda abierto, y no depende de #17:
 - **PLAT-03 (#35)**: conexión y transacción compartidas para documento, stock y asiento. **Sigue pendiente.**
   Compras ya usa `InSharedTenantTransactionAsync`, pero **Ventas sigue con transacción local**, así que el
   PR #51 **no** demuestra rollback completo de Ventas.
-- **#36 ([ACC-04])**: cuentas por empresa, períodos contables y asientos manuales; hasta entonces
-  `period_closed` está declarado pero no se evalúa, y los códigos de Ventas y Compras viven en configuración
-  en lugar del contrato `IPostingAccountMap`, que todavía **no existe**.
+- **#36 ([ACC-04])**: su **primera parte está implementada** en `feature/accounting-configuracion`:
+  configuración de las ocho funciones contables por empresa (`accounting.posting_account_map`, API
+  `/api/v1/accounting/posting-accounts`, pantalla «Cuentas por operación») y el contrato
+  `IPostingAccountMap`, que **ya existe** en `ERP.Modules.Accounting.Contracts`. Detalles y ajustes en
+  [acc04-diseno.md](acc04-diseno.md) §11. **#36 no está terminada**: períodos contables, asientos manuales y
+  balance de comprobación siguen pendientes, así que `period_closed` continúa declarado pero sin evaluar.
+  Ventas y Compras **aún** resuelven sus códigos desde configuración; adoptar el contrato es tarea de cada
+  responsable (acc04-diseno.md §11.2) y en esta etapa no se tocaron sus servicios.
 - **Reverso**: `ReverseAsync` responde `journal_reverse_pending` hasta acordar la corrección del documento.
