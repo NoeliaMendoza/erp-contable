@@ -99,6 +99,10 @@ public sealed class ReportingFrontendTests
         Assert.Contains("ACC-03", vm.JournalMessage, StringComparison.Ordinal);
         Assert.Single(vm.SalesRows);
         Assert.Single(vm.LowStockItems);
+
+        var file = await vm.CreateExcelExportAsync();
+
+        Assert.NotNull(file);
     }
 
     [Fact]
@@ -115,6 +119,23 @@ public sealed class ReportingFrontendTests
         Assert.EndsWith(".xlsx", file!.FileName, StringComparison.Ordinal);
         Assert.NotEmpty(file.Content);
         Assert.Equal("Reporte Excel preparado para guardar.", vm.SuccessMessage);
+    }
+
+    [Fact]
+    public async Task Dashboard_exporta_rechaza_un_periodo_invertido()
+    {
+        var handler = new StubHandler(ReportingResponse);
+        var api = new ErpApiClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") });
+        var vm = new ReportingDashboardViewModel(new SalesApi(api), new InventoryApi(api));
+
+        await WaitForIdleAsync(vm);
+        vm.FromDate = new DateTimeOffset(2026, 11, 28, 0, 0, 0, TimeSpan.Zero);
+        vm.ToDate = new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero);
+
+        var file = await vm.CreateExcelExportAsync();
+
+        Assert.Null(file);
+        Assert.Equal("La fecha inicial no puede ser posterior a la fecha final.", vm.ErrorMessage);
     }
 
     [Fact]
