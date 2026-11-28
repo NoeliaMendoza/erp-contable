@@ -52,9 +52,11 @@ public sealed class SalesApiTests(PostgresFixture db)
     [Fact]
     public async Task Confirmar_descuenta_stock_contabiliza_costo_reintenta_sin_duplicar_lineas_y_lista_venta()
     {
-        await using var api = new ErpApiFactory(db);
+        var postingCodes = CreatePostingAccountCodes();
+        await using var api = new ErpApiFactory(db, SalesPostingSettings(DevelopmentSeeder.TenantAndinaId, postingCodes));
         using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
         using var pacifico = api.ClientFor(DevelopmentSeeder.BrunoEmail, DevelopmentSeeder.TenantPacificoId);
+        await CreatePostingAccountsAsync(andina, postingCodes);
         var (product, warehouse) = await CreateStockedProductAsync(api, andina);
         var customer = await CreateCustomerAsync(andina);
         var request = new ConfirmSaleRequest(customer.Id, new DateOnly(2026, 11, 27),
@@ -83,13 +85,34 @@ public sealed class SalesApiTests(PostgresFixture db)
         var stock = await andina.GetFromJsonAsync<StockReportResponse>(
             $"/api/v1/stock?search={product.Sku}&warehouseId={warehouse.Id:D}", Ct);
         Assert.Equal(6m, Assert.Single(stock!.Items.Items).QuantityOnHand);
-        await AssertPostedOnceAsync(sale, product, warehouse);
+        await AssertPostedOnceAsync(sale, product, warehouse, postingCodes);
 
         var history = await andina.GetFromJsonAsync<PagedResult<SaleResponse>>(
             $"/api/v1/sales?search={Uri.EscapeDataString(sale.Number)}", Ct);
         Assert.Equal(sale.Id, Assert.Single(history!.Items).Id);
         using var foreignRead = await pacifico.GetAsync($"/api/v1/sales/{sale.Id:D}", Ct);
         Assert.Equal(HttpStatusCode.NotFound, foreignRead.StatusCode);
+    }
+
+    [Fact]
+    public async Task Confirmar_sin_configuracion_contable_rechaza_antes_de_mover_inventario()
+    {
+        await using var api = new ErpApiFactory(db);
+        using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        var (product, warehouse) = await CreateStockedProductAsync(api, andina);
+        var customer = await CreateCustomerAsync(andina);
+        var request = new ConfirmSaleRequest(customer.Id, new DateOnly(2026, 11, 27),
+            $"sales-missing-accounts:{Guid.NewGuid():D}", warehouse.Id,
+            [new SaleLineRequest(product.Id, 1m)]);
+
+        using var response = await andina.PostAsJsonAsync("/api/v1/sales/confirm", request, Ct);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, System.Text.Json.JsonElement>>(Ct);
+        Assert.Equal("posting_account_not_configured", problem!["code"].GetString());
+        var stock = await andina.GetFromJsonAsync<StockReportResponse>(
+            $"/api/v1/stock?search={product.Sku}&warehouseId={warehouse.Id:D}", Ct);
+        Assert.Equal(10m, Assert.Single(stock!.Items.Items).QuantityOnHand);
     }
 
     [Fact]
@@ -138,6 +161,44 @@ public sealed class SalesApiTests(PostgresFixture db)
         return (await response.Content.ReadFromJsonAsync<CustomerResponse>(Ct))!;
     }
 
+    private static PostingAccountCodes CreatePostingAccountCodes()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        return new PostingAccountCodes($"CASH-{suffix}", $"REV-{suffix}", $"INV-{suffix}",
+            $"COGS-{suffix}", $"VAT-{suffix}");
+    }
+
+    private static Dictionary<string, string> SalesPostingSettings(
+        Guid tenantId, PostingAccountCodes codes)
+    {
+        var section = $"Sales:PostingAccounts:{tenantId:D}";
+        return new Dictionary<string, string>
+        {
+            [$"{section}:Cash"] = codes.Cash,
+            [$"{section}:Revenue"] = codes.Revenue,
+            [$"{section}:Inventory"] = codes.Inventory,
+            [$"{section}:CostOfGoodsSold"] = codes.CostOfGoodsSold,
+            [$"{section}:VatPayable"] = codes.VatPayable,
+        };
+    }
+
+    private static async Task CreatePostingAccountsAsync(HttpClient client, PostingAccountCodes codes)
+    {
+        await CreatePostingAccountAsync(client, codes.Cash, "Caja de prueba", "Asset", "Debit");
+        await CreatePostingAccountAsync(client, codes.Revenue, "Ventas de prueba", "Income", "Credit");
+        await CreatePostingAccountAsync(client, codes.Inventory, "Inventario de prueba", "Asset", "Debit");
+        await CreatePostingAccountAsync(client, codes.CostOfGoodsSold, "Costo de ventas de prueba", "Expense", "Debit");
+        await CreatePostingAccountAsync(client, codes.VatPayable, "IVA por pagar de prueba", "Liability", "Credit");
+    }
+
+    private static async Task CreatePostingAccountAsync(
+        HttpClient client, string code, string name, string kind, string normalBalance)
+    {
+        using var response = await client.PostAsJsonAsync("/api/v1/accounts",
+            new SaveAccountRequest(code, name, kind, normalBalance, null, true), Ct);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
     private static async Task<(ProductResponse Product, WarehouseResponse Warehouse)> CreateStockedProductAsync(
         ErpApiFactory api, HttpClient client)
     {
@@ -169,7 +230,7 @@ public sealed class SalesApiTests(PostgresFixture db)
     }
 
     private async Task AssertPostedOnceAsync(
-        SaleResponse sale, ProductResponse product, WarehouseResponse warehouse)
+        SaleResponse sale, ProductResponse product, WarehouseResponse warehouse, PostingAccountCodes postingCodes)
     {
         await using var connection = new NpgsqlConnection(db.AppConnectionString);
         await connection.OpenAsync(Ct);
@@ -220,11 +281,41 @@ public sealed class SalesApiTests(PostgresFixture db)
             Assert.Equal(4L, lineReader.GetInt64(2));
         }
 
+        await using var accountCodes = new NpgsqlCommand("""
+            SELECT account_code FROM accounting.journal_entry_lines WHERE journal_entry_id = @entry;
+            """, connection, transaction);
+        accountCodes.Parameters.AddWithValue("entry", sale.JournalEntryId.Value);
+        await using (var reader = await accountCodes.ExecuteReaderAsync(Ct))
+        {
+            var actualCodes = new HashSet<string>(StringComparer.Ordinal);
+            while (await reader.ReadAsync(Ct))
+            {
+                actualCodes.Add(reader.GetString(0));
+            }
+
+            var expectedCodes = new[]
+            {
+                postingCodes.Cash,
+                postingCodes.Revenue,
+                postingCodes.CostOfGoodsSold,
+                postingCodes.Inventory,
+            }.Order(StringComparer.Ordinal).ToArray();
+            Assert.Equal(expectedCodes, actualCodes.Order(StringComparer.Ordinal).ToArray());
+        }
+
         await using var cost = new NpgsqlCommand("""
             SELECT debit FROM accounting.journal_entry_lines
-            WHERE journal_entry_id = @entry AND account_code = 'Costo de ventas';
+            WHERE journal_entry_id = @entry AND account_code = @code;
             """, connection, transaction);
         cost.Parameters.AddWithValue("entry", sale.JournalEntryId.Value);
+        cost.Parameters.AddWithValue("code", postingCodes.CostOfGoodsSold);
         Assert.Equal(12m, (decimal)(await cost.ExecuteScalarAsync(Ct))!);
     }
+
+    private sealed record PostingAccountCodes(
+        string Cash,
+        string Revenue,
+        string Inventory,
+        string CostOfGoodsSold,
+        string VatPayable);
 }
