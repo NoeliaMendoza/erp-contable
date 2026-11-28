@@ -59,6 +59,65 @@ public sealed class ReportingFrontendTests
     }
 
     [Fact]
+    public async Task Dashboard_carga_diario_mayor_y_pagina_diario_desde_el_servidor()
+    {
+        var handler = new StubHandler(ReportingResponse);
+        var api = new ErpApiClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") });
+        var vm = new ReportingDashboardViewModel(new SalesApi(api), new InventoryApi(api), new JournalReportApi(api));
+
+        await WaitForIdleAsync(vm);
+
+        Assert.True(vm.JournalEndpointAvailable);
+        Assert.Single(vm.JournalRows);
+        Assert.Single(vm.LedgerRows);
+        Assert.Equal(2, vm.JournalTotalPages);
+
+        await vm.NextJournalPageCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, vm.JournalPage);
+        Assert.Single(vm.JournalRows);
+    }
+
+    [Fact]
+    public async Task Dashboard_conserva_ventas_y_stock_si_diario_aun_no_esta_disponible()
+    {
+        var handler = new StubHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath.StartsWith("/api/v1/journal-entries", StringComparison.Ordinal))
+            {
+                return Json(HttpStatusCode.NotFound, "{\"detail\":\"Endpoint pendiente.\"}");
+            }
+
+            return ReportingResponse(request);
+        });
+        var api = new ErpApiClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") });
+        var vm = new ReportingDashboardViewModel(new SalesApi(api), new InventoryApi(api), new JournalReportApi(api));
+
+        await WaitForIdleAsync(vm);
+
+        Assert.False(vm.JournalEndpointAvailable);
+        Assert.Contains("ACC-03", vm.JournalMessage, StringComparison.Ordinal);
+        Assert.Single(vm.SalesRows);
+        Assert.Single(vm.LowStockItems);
+    }
+
+    [Fact]
+    public async Task Dashboard_exporta_todas_las_paginas_en_un_libro_excel()
+    {
+        var handler = new StubHandler(ReportingResponse);
+        var api = new ErpApiClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") });
+        var vm = new ReportingDashboardViewModel(new SalesApi(api), new InventoryApi(api), new JournalReportApi(api));
+
+        await WaitForIdleAsync(vm);
+        var file = await vm.CreateExcelExportAsync();
+
+        Assert.NotNull(file);
+        Assert.EndsWith(".xlsx", file!.FileName, StringComparison.Ordinal);
+        Assert.NotEmpty(file.Content);
+        Assert.Equal("Reporte Excel preparado para guardar.", vm.SuccessMessage);
+    }
+
+    [Fact]
     public void LedgerReportCalculator_agrupa_lineas_por_cuenta()
     {
         var entries = new[]
@@ -224,12 +283,36 @@ public sealed class ReportingFrontendTests
     private static HttpResponseMessage Json(HttpStatusCode status, string body) =>
         new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
-    private static string JournalPageJson(int page)
+    private static HttpResponseMessage ReportingResponse(HttpRequestMessage request)
+    {
+        var path = request.RequestUri!.AbsolutePath;
+        if (path.StartsWith("/api/v1/sales/report", StringComparison.Ordinal))
+        {
+            return Json(HttpStatusCode.OK, SalesReportJson);
+        }
+
+        if (path.StartsWith("/api/v1/stock", StringComparison.Ordinal))
+        {
+            return Json(HttpStatusCode.OK, StockReportJson);
+        }
+
+        if (path.StartsWith("/api/v1/journal-entries", StringComparison.Ordinal))
+        {
+            var page = request.RequestUri.Query.Contains("page=2", StringComparison.Ordinal) ? 2 : 1;
+            var pageSize = request.RequestUri.Query.Contains("pageSize=20", StringComparison.Ordinal) ? 20 : 100;
+            var totalCount = pageSize == 20 ? 21 : 101;
+            return Json(HttpStatusCode.OK, JournalPageJson(page, pageSize, totalCount));
+        }
+
+        return Json(HttpStatusCode.NotFound, "{\"detail\":\"Ruta no esperada.\"}");
+    }
+
+    private static string JournalPageJson(int page, int pageSize = 100, int totalCount = 101)
     {
         var id = page == 1 ? "0195a000-0000-7000-8000-00000000c111" : "0195a000-0000-7000-8000-00000000c112";
         var date = page == 1 ? "2026-01-02" : "2026-01-03";
         return $$"""
-            {"items":[{"id":"{{id}}","accountingDate":"{{date}}","description":"Asiento {{page}}","status":"Posted","sourceModule":"sales","sourceDocumentType":"sale","sourceDocumentId":"0195a000-0000-7000-8000-00000000c113","postedAtUtc":"2026-01-03T00:00:00Z","totalDebit":10,"totalCredit":10,"lines":[{"lineNumber":1,"accountId":"0195a000-0000-7000-8000-00000000c114","accountCode":"101","accountName":"Caja","debit":10,"credit":0,"memo":null}]}],"totalCount":101,"page":{{page}},"pageSize":100}
+            {"items":[{"id":"{{id}}","accountingDate":"{{date}}","description":"Asiento {{page}}","status":"Posted","sourceModule":"sales","sourceDocumentType":"sale","sourceDocumentId":"0195a000-0000-7000-8000-00000000c113","postedAtUtc":"2026-01-03T00:00:00Z","totalDebit":10,"totalCredit":10,"lines":[{"lineNumber":1,"accountId":"0195a000-0000-7000-8000-00000000c114","accountCode":"101","accountName":"Caja","debit":10,"credit":0,"memo":null}]}],"totalCount":{{totalCount}},"page":{{page}},"pageSize":{{pageSize}}}
             """;
     }
 
