@@ -197,8 +197,17 @@ public sealed class InventoryApi(ErpApiClient api)
     public Task<List<WarehouseItem>> ListWarehousesAsync(CancellationToken ct = default) =>
         api.GetAsync<List<WarehouseItem>>("api/v1/warehouses", ct);
 
-    public Task<StockReport> GetStockAsync(Guid? warehouseId, int page, int pageSize, string? search, CancellationToken ct = default) =>
-        api.GetAsync<StockReport>($"api/v1/stock?{Query(page, pageSize, search, true, null)}{WarehouseQuery(warehouseId)}", ct);
+    public Task<StockReport> GetStockAsync(Guid? warehouseId, int page, int pageSize, string? search,
+        bool? belowMinimum = null, CancellationToken ct = default)
+    {
+        var query = $"api/v1/stock?{Query(page, pageSize, search, true, null)}{WarehouseQuery(warehouseId)}";
+        if (belowMinimum == true)
+        {
+            query += "&belowMinimum=true";
+        }
+
+        return api.GetAsync<StockReport>(query, ct);
+    }
 
     public Task<Kardex> GetKardexAsync(Guid productId, Guid? warehouseId, int page, int pageSize, CancellationToken ct = default) =>
         api.GetAsync<Kardex>($"api/v1/products/{productId:D}/kardex?page={page}&pageSize={pageSize}{WarehouseQuery(warehouseId)}", ct);

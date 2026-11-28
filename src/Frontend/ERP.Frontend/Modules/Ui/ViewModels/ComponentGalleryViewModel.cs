@@ -39,14 +39,15 @@ public sealed partial class ComponentGalleryViewModel : ViewModelBase
     [RelayCommand]
     private void Save()
     {
-        SampleNameError = string.IsNullOrWhiteSpace(SampleName)
+        var sampleName = SampleName?.Trim();
+        SampleNameError = string.IsNullOrWhiteSpace(sampleName)
             ? "Escriba un nombre para comprobar la validación de campo."
             : null;
 
         SuccessMessage = null;
-        if (SampleNameError is null)
+        if (SampleNameError is null && sampleName is not null)
         {
-            SuccessMessage = $"El ejemplo «{SampleName.Trim()}» está listo para conectarse a un CRUD.";
+            SuccessMessage = $"El ejemplo «{sampleName}» está listo para conectarse a un CRUD.";
         }
     }
 

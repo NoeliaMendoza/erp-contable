@@ -18,6 +18,18 @@ public sealed class SalesController(SaleService service) : ApiControllerBase
         CancellationToken ct = default) =>
         service.ListAsync(new PageRequest(page, pageSize, search), ct);
 
+    /// <summary>Ventas confirmadas agrupadas por el período solicitado para Reporting.</summary>
+    [HttpGet("report")]
+    [RequirePermission(SalesPermissions.InvoicesRead)]
+    public Task<SalesReportResponse> Report(
+        [FromServices] SalesReportService reports,
+        [FromQuery] DateOnly? from = null,
+        [FromQuery] DateOnly? to = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = PageRequest.DefaultPageSize,
+        CancellationToken ct = default) =>
+        reports.GetAsync(from, to, new PageRequest(page, pageSize), ct);
+
     [HttpPost("confirm")]
     [RequirePermission(SalesPermissions.InvoicesIssue)]
     public Task<SaleResponse> Confirm(ConfirmSaleRequest request, CancellationToken ct) =>

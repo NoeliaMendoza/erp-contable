@@ -576,6 +576,12 @@ Normalización común: eliminar espacios y guiones antes de validar o guardar. E
 ## Reporting ← módulos
 - Cada módulo publica consultas de lectura (proyecciones) en su `*.Contracts` cuando Reporting las necesite. Prohibido el acceso directo a tablas ajenas.
 
+Para el resumen REP-01, el escritorio consume estas proyecciones REST publicadas por los módulos:
+
+- Ventas expone `GET /api/v1/sales/report?from=YYYY-MM-DD&to=YYYY-MM-DD&page=&pageSize=` con el total de ventas confirmadas del periodo y sus filas paginadas. La suma y el filtro por estado se calculan en Ventas, no en el escritorio.
+- Inventario expone `GET /api/v1/stock?...&belowMinimum=true`; el filtro compara `OnHand` con `MinStock` en Inventario y devuelve `BelowMinimum` junto con la página de existencias.
+- Ambas consultas se ejecutan con la empresa activa de la sesión y sus permisos (`sales.invoices.read` e `inventory.kardex.read`). Reporting no consulta tablas de Ventas o Inventario directamente ni conserva datos de una empresa anterior.
+
 ## Convenciones CRUD comunes (v1)
 
 Todo módulo nuevo sigue este patrón (implementado primero en Inventario):
@@ -598,10 +604,12 @@ Todo módulo nuevo sigue este patrón (implementado primero en Inventario):
 | GET/POST/PUT/PATCH | `/api/v1/units` · `/{id}` · `/{id}/status` | `inventory.units.read` / `.write` |
 | GET/POST/PUT/PATCH | `/api/v1/categories` · `/{id}` · `/{id}/status` | `inventory.categories.read` / `.write` |
 | GET/POST/PUT/PATCH | `/api/v1/products` · `/{id}` · `/{id}/status` | `inventory.products.read` / `.write` |
+| GET | `/api/v1/stock?warehouseId=&page=&pageSize=&search=&belowMinimum=` | `inventory.kardex.read` |
 | GET/POST/PUT/PATCH | `/api/v1/suppliers` · `/{id}` · `/{id}/status` | `purchases.suppliers.read` / `.write` |
 | GET | `/api/v1/suppliers/identification-types` | `purchases.suppliers.read` |
 | GET/POST/PUT/PATCH | `/api/v1/customers` · `/{id}` · `/{id}/status` | `sales.customers.read` / `.write` |
 | GET | `/api/v1/sales?page=&pageSize=&search=` | `sales.invoices.read` |
+| GET | `/api/v1/sales/report?from=&to=&page=&pageSize=` | `sales.invoices.read` |
 | POST | `/api/v1/sales/confirm` | `sales.invoices.issue` |
 | GET | `/api/v1/tenant/taxpayers` | `platform.taxpayers.read` |
 
