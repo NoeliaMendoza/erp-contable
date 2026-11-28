@@ -150,6 +150,22 @@ public sealed class InventoryStockApiTests(PostgresFixture db) : IAsyncLifetime
         Assert.True(stock.BelowMinimum);
     }
 
+    [Fact]
+    public async Task Filtro_belowMinimum_devuelve_solo_articulos_bajo_minimo()
+    {
+        var below = await CreateProductAsync(_ana, minStock: 2m);
+        var above = await CreateProductAsync(_ana, minStock: 2m);
+        var warehouse = await DefaultWarehouseAsync(_ana);
+        await RegisterAsync(Andina, Entrada(warehouse.Id, (above.Id, 3m, 2m)));
+
+        var report = await ReadAsync<StockReportResponse>(
+            await _ana.GetAsync($"/api/v1/stock?belowMinimum=true&search={below.Sku}", Ct));
+
+        Assert.Equal(1, report.Items.TotalCount);
+        Assert.Equal(below.Id, Assert.Single(report.Items.Items).ProductId);
+        Assert.True(report.Items.Items[0].BelowMinimum);
+    }
+
     // ── Sin stock negativo y concurrencia ────────────────────────────────────────────────────
 
     [Fact]

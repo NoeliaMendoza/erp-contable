@@ -28,6 +28,7 @@ public static class SalesModule
         // Tarifas de IVA sintéticas hasta verificar la fuente oficial (SaleService las necesita para calcular el IVA).
         services.AddSingleton<ITaxRateCatalogProvider, SalesTaxRateCatalogProvider>();
         services.AddScoped<SaleService>();
+        services.AddScoped<SalesReportService>();
         services.AddScoped<CustomerService>();
         services.AddValidatorsFromAssemblyContaining<SaveCustomerRequestValidator>();
         services.AddSingleton<IPermissionProvider, SalesPermissionProvider>();

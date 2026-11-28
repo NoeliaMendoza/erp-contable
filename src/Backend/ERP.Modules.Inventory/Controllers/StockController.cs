@@ -55,8 +55,9 @@ public sealed class StockController(WarehouseService warehouses, StockReportServ
     [RequirePermission(InventoryPermissions.KardexRead)]
     public Task<StockReportResponse> Stock(
         [FromQuery] Guid? warehouseId = null, [FromQuery] int page = 1, [FromQuery] int pageSize = PageRequest.DefaultPageSize,
-        [FromQuery] string? search = null, [FromQuery] bool? isActive = null, CancellationToken ct = default) =>
-        reports.GetStockAsync(warehouseId, new PageRequest(page, pageSize, search), isActive, ct);
+        [FromQuery] string? search = null, [FromQuery] bool? isActive = null, [FromQuery] bool? belowMinimum = null,
+        CancellationToken ct = default) =>
+        reports.GetStockAsync(warehouseId, new PageRequest(page, pageSize, search), isActive, belowMinimum, ct);
 
     /// <summary>Kardex del artículo; sin <paramref name="warehouseId"/> usa la bodega principal. Fechas inclusivas.</summary>
     [HttpGet(ApiRoutes.V1 + "/products/{productId:guid}/kardex")]

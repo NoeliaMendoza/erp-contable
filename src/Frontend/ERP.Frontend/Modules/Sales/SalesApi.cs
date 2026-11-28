@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 using ERP.Frontend.Shared.Api;
 
@@ -39,6 +40,29 @@ public sealed record SaleResponse(Guid Id, string Number, string CustomerName, G
     DateOnly SaleDate, string Status, decimal Subtotal, decimal TaxTotal, decimal Total,
     string ElectronicStatus, Guid? StockMovementId, Guid? JournalEntryId,
     IReadOnlyList<SaleLineResponse> Lines);
+
+public sealed record SalesReportItem(Guid Id, string Number, string CustomerName, DateOnly SaleDate,
+    string Status, decimal Subtotal, decimal TaxTotal, decimal Total)
+{
+    public string SaleDateLabel => SaleDate.ToString("dd/MM/yyyy", CultureInfo.GetCultureInfo("es-EC"));
+
+    public string StatusLabel => Status switch
+    {
+        "Confirmed" => "Confirmada",
+        "Draft" => "Borrador",
+        _ => Status,
+    };
+
+    public string TotalLabel => $"USD {Total.ToString("N2", CultureInfo.GetCultureInfo("es-EC"))}";
+}
+
+public sealed record SalesReportSummary(int Count, decimal Subtotal, decimal TaxTotal, decimal Total)
+{
+    public string TotalLabel => $"USD {Total.ToString("N2", CultureInfo.GetCultureInfo("es-EC"))}";
+}
+
+public sealed record SalesReport(DateOnly From, DateOnly To, SalesReportSummary Summary,
+    PagedResult<SalesReportItem> Items);
 
 public sealed record CustomerItem(
     Guid Id,
@@ -91,6 +115,14 @@ public sealed class SalesApi(ErpApiClient api)
             query += "&search=" + Uri.EscapeDataString(search.Trim());
         }
         return api.GetAsync<PagedResult<SaleResponse>>(query, ct);
+    }
+
+    public Task<SalesReport> GetReportAsync(DateOnly from, DateOnly to, int page, int pageSize, CancellationToken ct = default)
+    {
+        var fromValue = from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var toValue = to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var query = $"api/v1/sales/report?from={fromValue}&to={toValue}&page={page}&pageSize={pageSize}";
+        return api.GetAsync<SalesReport>(query, ct);
     }
 
     public Task<PagedResult<CustomerItem>> ListCustomersAsync(
