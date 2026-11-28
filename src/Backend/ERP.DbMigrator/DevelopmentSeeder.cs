@@ -1,10 +1,12 @@
 using ERP.BuildingBlocks.Security;
+using ERP.Infrastructure.Persistence;
 using ERP.Infrastructure.Tenancy;
 using ERP.Modules.Accounting;
 using ERP.Modules.Inventory;
 using ERP.Modules.Inventory.Contracts;
 using ERP.Modules.Inventory.Data;
 using ERP.Modules.Inventory.Models;
+using ERP.Modules.Inventory.Services;
 using ERP.Modules.Platform;
 using ERP.Modules.Platform.Models;
 using ERP.Modules.Purchases;
@@ -41,6 +43,10 @@ public sealed class DevelopmentSeeder(DatabaseMigrator migrator, string? demoPas
     public const string AnaEmail = "ana.admin@demo.local";
     public const string BrunoEmail = "bruno.admin@demo.local";
     public const string CarlaEmail = "carla.contadora@demo.local";
+    public static readonly Guid MainWarehouseId = Guid.Parse("0195a000-0000-7000-8000-00000000f001");
+
+    /// <summary>Documento ficticio del saldo inicial de demostración (no existe en Compras).</summary>
+    public static readonly Guid OpeningReceiptId = Guid.Parse("0195a000-0000-7000-8000-00000000f101");
 
     public async Task SeedAsync(CancellationToken cancellationToken)
     {
@@ -100,9 +106,13 @@ public sealed class DevelopmentSeeder(DatabaseMigrator migrator, string? demoPas
     internal static readonly string[] ReadOnlyPermissionCodes =
     [
         .. PlatformPermissions.ReadOnly,
+        AccountingPermissions.AccountsRead,
         InventoryPermissions.UnitsRead,
         InventoryPermissions.ProductsRead,
         InventoryPermissions.CategoriesRead,
+        InventoryPermissions.KardexRead,
+        SalesPermissions.CustomersRead,
+        PurchasesPermissions.SuppliersRead,
     ];
 
     /// <summary>Catálogo ficticio mínimo (ejemplo del plan: cuadernos a USD 5) para la empresa que vende productos.</summary>
@@ -117,14 +127,23 @@ public sealed class DevelopmentSeeder(DatabaseMigrator migrator, string? demoPas
             var und = Unit.Create(Guid.CreateVersion7(), tenantId, "UND", "Unidad", now, null);
             var hora = Unit.Create(Guid.CreateVersion7(), tenantId, "HORA", "Hora", now, null);
             db.Units.AddRange(und, hora);
-            db.Products.AddRange(
-                Product.Create(Guid.CreateVersion7(), tenantId,
+            var cuaderno = Product.Create(Guid.CreateVersion7(), tenantId,
                     new ProductData("CUAD-001", "Cuaderno universitario 100 hojas", ProductKind.Product, und.Id, 5.00m,
-                        VatTreatment.Standard, Barcode: "7860000000017", Cost: 3.20m, MinStock: 10m), now, null),
-                Product.Create(Guid.CreateVersion7(), tenantId,
+                        VatTreatment.ZeroRated, Barcode: "7860000000017", Cost: 3.00m, MinStock: 10m), now, null);
+            var servicio = Product.Create(Guid.CreateVersion7(), tenantId,
                     new ProductData("SRV-INST", "Servicio de instalación", ProductKind.Service, hora.Id, 25.00m, VatTreatment.Standard),
-                    now, null));
+                    now, null);
+            db.Products.AddRange(cuaderno, servicio);
             await db.SaveChangesAsync(ct);
+
+            db.Warehouses.Add(Warehouse.Create(MainWarehouseId, tenantId, Warehouse.DefaultCode, Warehouse.DefaultName, isDefault: true, now, null));
+            await db.SaveChangesAsync(ct);
+
+            // El stock nunca se digita: el saldo inicial entra como una recepción de compra ficticia (10 a USD 3).
+            await new InventoryStockService(db, session, TimeProvider.System, new SharedTenantTransactionContext()).RegisterAsync(new InventoryMovementRequest(
+                $"purchases:receipt:{OpeningReceiptId:D}", "purchases", "receipt", OpeningReceiptId, MainWarehouseId,
+                InventoryMovementKind.Entrada, DateOnly.FromDateTime(now.UtcDateTime),
+                [new InventoryMovementLine(cuaderno.Id, 10m, 3.00m)]), ct);
         }
 
         // Categorías: aparte, para que también se agreguen en bases sembradas antes de que existieran (ramas de Neon).

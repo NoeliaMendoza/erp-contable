@@ -1,11 +1,17 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
+using ERP.Frontend.Modules.Accounting.ViewModels;
+using ERP.Frontend.Modules.Accounting.Views;
 using ERP.Frontend.Modules.Inventory.ViewModels;
 using ERP.Frontend.Modules.Inventory.Views;
 using ERP.Frontend.Modules.Platform.ViewModels;
 using ERP.Frontend.Modules.Platform.Views;
 using ERP.Frontend.Modules.Reporting.ViewModels;
 using ERP.Frontend.Modules.Reporting.Views;
+using ERP.Frontend.Modules.Purchases.ViewModels;
+using ERP.Frontend.Modules.Purchases.Views;
+using ERP.Frontend.Modules.Sales.ViewModels;
+using ERP.Frontend.Modules.Sales.Views;
 using ERP.Frontend.Modules.Ui.ViewModels;
 using ERP.Frontend.Modules.Ui.Views;
 using ERP.Frontend.Shared.Mvvm;
@@ -30,10 +36,18 @@ public sealed class ViewLocator : IDataTemplate
         [typeof(ReportingDashboardViewModel)] = () => new ReportingDashboardView(),
         [typeof(ModulePlaceholderViewModel)] = () => new ModulePlaceholderView(),
 
+        // Contabilidad (Romero)
+        [typeof(AccountsViewModel)] = () => new AccountsView(),
+
         // Inventario (Mendoza)
         [typeof(UnitsViewModel)] = () => new UnitsView(),
         [typeof(ProductsViewModel)] = () => new ProductsView(),
         [typeof(CategoriesViewModel)] = () => new CategoriesView(),
+        [typeof(StockViewModel)] = () => new StockView(),
+        [typeof(SalesViewModel)] = () => new SalesView(),
+        [typeof(CustomersViewModel)] = () => new CustomersView(),
+        [typeof(SuppliersViewModel)] = () => new SuppliersView(),
+        [typeof(PurchasesViewModel)] = () => new PurchasesView(),
     };
 
     public Control Build(object? param) =>

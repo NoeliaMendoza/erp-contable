@@ -1,7 +1,13 @@
+using ERP.Frontend.Modules.Accounting;
+using ERP.Frontend.Modules.Accounting.ViewModels;
 using ERP.Frontend.Modules.Inventory;
 using ERP.Frontend.Modules.Inventory.ViewModels;
 using ERP.Frontend.Modules.Platform.ViewModels;
 using ERP.Frontend.Modules.Reporting.ViewModels;
+using ERP.Frontend.Modules.Purchases;
+using ERP.Frontend.Modules.Purchases.ViewModels;
+using ERP.Frontend.Modules.Sales;
+using ERP.Frontend.Modules.Sales.ViewModels;
 using ERP.Frontend.Modules.Ui.ViewModels;
 using ERP.Frontend.Shared.Api;
 using ERP.Frontend.Shared.Mvvm;
@@ -30,12 +36,22 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, Frontend
 
     public ModulePlaceholderViewModel Placeholder(FrontendModule module) => new(module);
 
+    // Contabilidad (Romero)
+    public AccountsViewModel AccountingAccounts() => new(new AccountingApi(api), session);
+
     // Inventario (Mendoza)
     public UnitsViewModel InventoryUnits() => new(new InventoryApi(api), session);
 
     public ProductsViewModel InventoryProducts() => new(new InventoryApi(api), session);
 
     public CategoriesViewModel InventoryCategories() => new(new InventoryApi(api), session);
+
+    public StockViewModel InventoryStock() => new(new InventoryApi(api));
+
+    public SalesViewModel Sales() => new(new SalesApi(api), new InventoryApi(api), session);
+    public CustomersViewModel Customers() => new(new SalesApi(api), session);
+    public SuppliersViewModel PurchaseSuppliers() => new(new PurchasesApi(api), session);
+    public PurchasesViewModel Purchases() => new(new PurchasesApi(api), new InventoryApi(api), session);
 }
 
 /// <summary>Módulos funcionales conocidos por el escritorio (el código coincide con tenant_features en la API).</summary>
@@ -45,8 +61,6 @@ public static class FrontendModules
 {
     public static readonly IReadOnlyList<FrontendModule> Pending =
     [
-        new("accounting", "Contabilidad", "Integrante 2", "Plan de cuentas, períodos, asientos, libro diario y mayor."),
-        new("sales", "Ventas", "Integrante 3", "Clientes, documentos de venta, cuentas por cobrar y comprobantes SRI."),
-        new("purchases", "Compras y tesorería", "Integrante 4", "Proveedores, compras, pagos, cobros, caja y bancos."),
+        new("reporting", "Reportes", "Integrante 6", "Dashboard, reportes PDF/Excel y conciliaciones internas."),
     ];
 }
