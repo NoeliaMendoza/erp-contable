@@ -161,12 +161,18 @@ Queda abierto, y no depende de #17:
 - **PLAT-03 (#35)**: conexión y transacción compartidas para documento, stock y asiento. **Sigue pendiente.**
   Compras ya usa `InSharedTenantTransactionAsync`, pero **Ventas sigue con transacción local**, así que el
   PR #51 **no** demuestra rollback completo de Ventas.
-- **#36 ([ACC-04])**: su **primera parte está implementada** en `feature/accounting-configuracion`:
-  configuración de las ocho funciones contables por empresa (`accounting.posting_account_map`, API
+- **#36 ([ACC-04])**: su **primera parte está fusionada** en `main` (PR #61): configuración de las ocho
+  funciones contables por empresa (`accounting.posting_account_map`, API
   `/api/v1/accounting/posting-accounts`, pantalla «Cuentas por operación») y el contrato
   `IPostingAccountMap`, que **ya existe** en `ERP.Modules.Accounting.Contracts`. Detalles y ajustes en
-  [acc04-diseno.md](acc04-diseno.md) §11. **#36 no está terminada**: períodos contables, asientos manuales y
-  balance de comprobación siguen pendientes, así que `period_closed` continúa declarado pero sin evaluar.
-  Ventas y Compras **aún** resuelven sus códigos desde configuración; adoptar el contrato es tarea de cada
-  responsable (acc04-diseno.md §11.2) y en esta etapa no se tocaron sus servicios.
+  [acc04-diseno.md](acc04-diseno.md) §11.
+  Su **segunda parte** está implementada en `feature/accounting-periodos`: catálogo de **períodos contables**
+  mensuales con historial de cierres y reaperturas (`accounting.accounting_periods`,
+  `accounting.accounting_period_events`, API `/api/v1/accounting/periods`, pantalla «Períodos contables»), según
+  [acc04-periodos-diseno.md](acc04-periodos-diseno.md) §9. **Atención:** cerrar un período **todavía no impide
+  contabilizar** con esa fecha —`AccountingPostingService` aún no consulta el catálogo—, así que
+  `period_closed` continúa declarado pero sin evaluar; conectarlo depende de #35.
+  **#36 no está terminada**: la conexión de la regla, los asientos manuales y el balance de comprobación siguen
+  pendientes. Ventas y Compras **aún** resuelven sus códigos desde configuración; adoptar el contrato es tarea
+  de cada responsable (acc04-diseno.md §11.2) y en esta etapa no se tocaron sus servicios.
 - **Reverso**: `ReverseAsync` responde `journal_reverse_pending` hasta acordar la corrección del documento.
