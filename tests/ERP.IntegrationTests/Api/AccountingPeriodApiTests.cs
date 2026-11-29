@@ -311,21 +311,36 @@ public sealed class AccountingPeriodApiTests(PostgresFixture db) : IAsyncLifetim
         using var withoutPermission = _api.ClientFor(DevelopmentSeeder.CarlaEmail, DevelopmentSeeder.TenantPacificoId);
         using var listBefore = await withoutPermission.GetAsync(Url, Ct);
 
-        await GrantEntriesReadAsync();
-        using var reader = _api.ClientFor(DevelopmentSeeder.CarlaEmail, DevelopmentSeeder.TenantPacificoId);
-        using var list = await reader.GetAsync(Url, Ct);
-        using var history = await reader.GetAsync($"{Url}/{period.Id}/history", Ct);
-        using var create = await reader.PostAsJsonAsync(Url, new { year = 2043, month = 10 }, Ct);
-        using var close = await reader.PostAsJsonAsync($"{Url}/{period.Id}/close", new { }, Ct);
-        using var generate = await reader.PostAsJsonAsync($"{Url}/generate-year", new { year = 2044 }, Ct);
-
         Assert.Equal(HttpStatusCode.Forbidden, listBefore.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, history.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, create.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, close.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, generate.StatusCode);
-        Assert.Equal("Open", (await GetAsync(_bruno, period.Id)).Status);
+        try
+        {
+            await GrantEntriesReadAsync();
+            using var reader = _api.ClientFor(DevelopmentSeeder.CarlaEmail, DevelopmentSeeder.TenantPacificoId);
+            using var list = await reader.GetAsync(Url, Ct);
+            using var history = await reader.GetAsync($"{Url}/{period.Id}/history", Ct);
+            using var create = await reader.PostAsJsonAsync(Url, new { year = 2043, month = 10 }, Ct);
+            using var close = await reader.PostAsJsonAsync($"{Url}/{period.Id}/close", new { }, Ct);
+            using var generate = await reader.PostAsJsonAsync($"{Url}/generate-year", new { year = 2044 }, Ct);
+
+            Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, history.StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, create.StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, close.StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, generate.StatusCode);
+            Assert.Equal("Open", (await GetAsync(_bruno, period.Id)).Status);
+        }
+        finally
+        {
+            // El fixture se comparte con JournalApiTests: no dejar permisos que dependan del
+            // orden de ejecución. Limpiar también si una aserción falla o se cancela la prueba.
+            await RevokeEntriesReadAsync();
+        }
+
+        using var restoredReader = _api.ClientFor(DevelopmentSeeder.CarlaEmail, DevelopmentSeeder.TenantPacificoId);
+        using var listAfter = await restoredReader.GetAsync(Url, Ct);
+        using var journalAfter = await restoredReader.GetAsync("/api/v1/journal-entries", Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, listAfter.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, journalAfter.StatusCode);
     }
 
     [Fact]
@@ -417,19 +432,28 @@ public sealed class AccountingPeriodApiTests(PostgresFixture db) : IAsyncLifetim
             ON CONFLICT DO NOTHING
             """);
 
-    private async Task ExecuteAsync(Guid tenantId, string sql, Action<NpgsqlCommand>? parameters = null)
+    private Task RevokeEntriesReadAsync() =>
+        ExecuteAsync(DevelopmentSeeder.TenantPacificoId, """
+            DELETE FROM platform.role_permissions
+            WHERE tenant_id = @tenant AND permission_code = 'accounting.entries.read'
+              AND role_id IN (SELECT id FROM platform.roles WHERE name = 'Consulta' AND tenant_id = @tenant)
+            """, cancellationToken: CancellationToken.None);
+
+    private async Task ExecuteAsync(
+        Guid tenantId, string sql, Action<NpgsqlCommand>? parameters = null, CancellationToken? cancellationToken = null)
     {
+        var token = cancellationToken ?? Ct;
         await using var connection = new NpgsqlConnection(db.MigratorConnectionString);
-        await connection.OpenAsync(Ct);
-        await using var transaction = await connection.BeginTransactionAsync(Ct);
+        await connection.OpenAsync(token);
+        await using var transaction = await connection.BeginTransactionAsync(token);
         await using var context = new NpgsqlCommand("SELECT set_config('app.tenant_id', @tenant, true)", connection, transaction);
         context.Parameters.AddWithValue("tenant", tenantId.ToString());
-        await context.ExecuteNonQueryAsync(Ct);
+        await context.ExecuteNonQueryAsync(token);
         await using var command = new NpgsqlCommand(sql, connection, transaction);
         command.Parameters.AddWithValue("tenant", tenantId);
         parameters?.Invoke(command);
-        await command.ExecuteNonQueryAsync(Ct);
-        await transaction.CommitAsync(Ct);
+        await command.ExecuteNonQueryAsync(token);
+        await transaction.CommitAsync(token);
     }
 
     private async Task<long> ScalarAsync(string sql)
