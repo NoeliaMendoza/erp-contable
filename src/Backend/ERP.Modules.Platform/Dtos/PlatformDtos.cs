@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace ERP.Modules.Platform.Dtos;
 
 // DTOs públicos v1. Nunca se devuelven entidades EF. Cambios incompatibles requieren /api/v2.
@@ -37,6 +39,6 @@ public sealed record PlatformPermissionResponse(string Code, string Module, stri
 public sealed record RoleResponse(Guid Id, string Name, bool IsSystem, IReadOnlyList<string> Permissions);
 public sealed record TenantUserResponse(Guid MembershipId, Guid UserId, string Email, string DisplayName, string Status, IReadOnlyList<Guid> RoleIds);
 public sealed record InviteUserRequest(string Email);
-public sealed record SetMembershipStatusRequest(bool IsActive);
+public sealed record SetMembershipStatusRequest([property: JsonRequired] bool IsActive);
 public sealed record SaveRoleRequest(string Name, IReadOnlyList<string> Permissions);
 public sealed record AssignRolesRequest(IReadOnlyList<Guid> RoleIds);

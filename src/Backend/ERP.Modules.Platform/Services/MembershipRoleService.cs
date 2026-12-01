@@ -66,9 +66,14 @@ public sealed class MembershipRoleService(
         var membership = await db.Memberships.SingleOrDefaultAsync(m => m.TenantId == tenantId && m.Id == membershipId, token)
             ?? throw new NotFoundException("Membresía", membershipId);
         var next = active ? MembershipStatus.Active : MembershipStatus.Suspended;
-        if (membership.Status == next) return true;
+        if (membership.Status == next)
+        {
+            return true;
+        }
         if (!active && await IsLastAdministratorAsync(membership, token))
+        {
             throw new DomainException("last_administrator", "No se puede suspender al último administrador de la empresa.");
+        }
         membership.SetStatus(next);
         await db.SaveChangesAsync(token);
         return true;
@@ -93,12 +98,17 @@ public sealed class MembershipRoleService(
         ValidatePermissions(request.Permissions);
         var role = await db.Roles.SingleOrDefaultAsync(r => r.Id == roleId, token) ?? throw new NotFoundException("Rol", roleId);
         if (role.IsSystem)
+        {
             throw new DomainException("system_role_immutable", "Los roles del sistema no se pueden modificar.");
+        }
         role.Rename(request.Name);
         var old = await db.RolePermissions.Where(p => p.RoleId == roleId).ToListAsync(token);
-        db.RolePermissions.RemoveRange(old);
+        var requestedPermissions = request.Permissions.Distinct(StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
+        var existingPermissions = old.Select(permission => permission.PermissionCode).ToHashSet(StringComparer.Ordinal);
+        db.RolePermissions.RemoveRange(old.Where(permission => !requestedPermissions.Contains(permission.PermissionCode)));
         var tenantId = tenant.RequireTenantId();
-        db.RolePermissions.AddRange(request.Permissions.Distinct().Select(code => RolePermission.Create(tenantId, roleId, code)));
+        db.RolePermissions.AddRange(requestedPermissions.Except(existingPermissions, StringComparer.Ordinal)
+            .Select(code => RolePermission.Create(tenantId, roleId, code)));
         await db.SaveChangesAsync(token);
         return new RoleResponse(role.Id, role.Name, role.IsSystem, request.Permissions.Distinct().Order().ToArray());
     }, ct);
@@ -110,14 +120,22 @@ public sealed class MembershipRoleService(
             ?? throw new NotFoundException("Membresía", membershipId);
         var uniqueIds = roleIds.Distinct().ToArray();
         var roles = await db.Roles.Where(r => uniqueIds.Contains(r.Id)).ToListAsync(token);
-        if (roles.Count != uniqueIds.Length) throw new DomainException("role_tenant_mismatch", "Uno o más roles no pertenecen a esta empresa.");
+        if (roles.Count != uniqueIds.Length)
+        {
+            throw new DomainException("role_tenant_mismatch", "Uno o más roles no pertenecen a esta empresa.");
+        }
         if (membership.Status == MembershipStatus.Active && await IsAdministratorAsync(membership.Id, token)
             && !roles.Any(r => r.IsSystem && r.Name == "Administrador")
             && await CountOtherAdministratorsAsync(membership.Id, token) == 0)
+        {
             throw new DomainException("last_administrator", "No se puede quitar el rol del último administrador de la empresa.");
+        }
         var old = await db.MembershipRoles.Where(r => r.MembershipId == membershipId).ToListAsync(token);
-        db.MembershipRoles.RemoveRange(old);
-        db.MembershipRoles.AddRange(roles.Select(r => MembershipRole.Create(tenantId, membershipId, r.Id)));
+        var assignedRoleIds = roles.Select(role => role.Id).ToHashSet();
+        var existingRoleIds = old.Select(assignment => assignment.RoleId).ToHashSet();
+        db.MembershipRoles.RemoveRange(old.Where(assignment => !assignedRoleIds.Contains(assignment.RoleId)));
+        db.MembershipRoles.AddRange(roles.Where(role => !existingRoleIds.Contains(role.Id))
+            .Select(role => MembershipRole.Create(tenantId, membershipId, role.Id)));
         await db.SaveChangesAsync(token);
         return true;
     }, ct);
