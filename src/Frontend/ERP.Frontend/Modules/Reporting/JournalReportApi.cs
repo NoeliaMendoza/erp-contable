@@ -1,0 +1,117 @@
+using System.Globalization;
+using ERP.Frontend.Shared.Api;
+
+namespace ERP.Frontend.Modules.Reporting;
+
+/// <summary>Espejo del contrato HTTP publicado por Contabilidad para el libro diario.</summary>
+public sealed record JournalLineReportItem(
+    int LineNumber,
+    Guid AccountId,
+    string AccountCode,
+    string AccountName,
+    decimal Debit,
+    decimal Credit,
+    string? Memo)
+{
+    public string AccountLabel => $"{AccountCode} - {AccountName}";
+
+    public string DebitLabel => Debit == 0m ? string.Empty : Debit.ToString("N2", EcuadorCulture);
+
+    public string CreditLabel => Credit == 0m ? string.Empty : Credit.ToString("N2", EcuadorCulture);
+
+    public string MemoLabel => Memo ?? string.Empty;
+
+    private static readonly CultureInfo EcuadorCulture = CultureInfo.GetCultureInfo("es-EC");
+}
+
+/// <summary>Asiento contable de la empresa activa, incluido su detalle de debe y haber.</summary>
+public sealed record JournalEntryReportItem(
+    Guid Id,
+    DateOnly AccountingDate,
+    string Description,
+    string Status,
+    string SourceModule,
+    string SourceDocumentType,
+    Guid SourceDocumentId,
+    DateTimeOffset PostedAtUtc,
+    decimal TotalDebit,
+    decimal TotalCredit,
+    IReadOnlyList<JournalLineReportItem> Lines)
+{
+    public string DateLabel => AccountingDate.ToString("dd/MM/yyyy", EcuadorCulture);
+
+    public string SourceLabel => $"{SourceModule} · {SourceDocumentType}";
+
+    public string StatusLabel => Status switch
+    {
+        "Posted" => "Contabilizado",
+        "Reversed" => "Reversado",
+        "Draft" => "Borrador",
+        _ => Status,
+    };
+
+    public string TotalLabel => $"USD {TotalDebit.ToString("N2", EcuadorCulture)}";
+
+    private static readonly CultureInfo EcuadorCulture = CultureInfo.GetCultureInfo("es-EC");
+}
+
+/// <summary>Saldo agrupado por cuenta para el libro mayor del periodo seleccionado.</summary>
+public sealed record LedgerReportItem(string AccountCode, string AccountName, decimal Debit, decimal Credit)
+{
+    public string AccountLabel => $"{AccountCode} - {AccountName}";
+
+    public string DebitLabel => $"USD {Debit.ToString("N2", EcuadorCulture)}";
+
+    public string CreditLabel => $"USD {Credit.ToString("N2", EcuadorCulture)}";
+
+    public string BalanceLabel => $"USD {decimal.Abs(Debit - Credit).ToString("N2", EcuadorCulture)}";
+
+    private static readonly CultureInfo EcuadorCulture = CultureInfo.GetCultureInfo("es-EC");
+}
+
+/// <summary>Cliente de solo lectura del endpoint de asientos publicado por Contabilidad.</summary>
+public sealed class JournalReportApi(ErpApiClient api)
+{
+    public Task<PagedResult<JournalEntryReportItem>> ListAsync(
+        int page, int pageSize, DateOnly? from, DateOnly? to, CancellationToken ct = default)
+    {
+        var query = $"page={page}&pageSize={pageSize}";
+        if (from is { } since)
+        {
+            query += "&from=" + since.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        }
+
+        if (to is { } until)
+        {
+            query += "&to=" + until.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        }
+
+        return api.GetAsync<PagedResult<JournalEntryReportItem>>("api/v1/journal-entries?" + query, ct);
+    }
+
+    /// <summary>
+    /// Recorre las páginas publicadas por el servidor para construir un mayor completo del periodo.
+    /// No aplica reglas contables: solo agrupa las líneas que devuelve Contabilidad.
+    /// </summary>
+    public async Task<IReadOnlyList<JournalEntryReportItem>> ListAllAsync(
+        DateOnly from, DateOnly to, CancellationToken ct = default)
+    {
+        var entries = new List<JournalEntryReportItem>();
+        var page = 1;
+
+        while (true)
+        {
+            var result = await ListAsync(page, 100, from, to, ct);
+            entries.AddRange(result.Items);
+            var totalPages = result.PageSize == 0
+                ? 1
+                : (int)Math.Ceiling(result.TotalCount / (double)result.PageSize);
+            if (page >= Math.Max(totalPages, 1) || result.Items.Count == 0)
+            {
+                return entries;
+            }
+
+            page++;
+        }
+    }
+}
