@@ -682,3 +682,166 @@ La fuente temporal de los códigos contables para confirmar una venta se documen
 por nombre ni se usan códigos universales.
 En `POST /api/v1/customers`, `identificationType`, `identificationNumber` y `name` son obligatorios; los datos
 de contacto son opcionales. Las pantallas del escritorio deben usar un cliente registrado y activo para confirmar.
+
+## ACUERDO-04 (#34) — anulaciones y devoluciones
+
+**Estado: propuesta para revisión de Mendoza, Casas, Torres y Romero.** Este apartado define el comportamiento
+que se propone para INV-04 (#39) y sus consumidores. Su presencia no implementa las operaciones ni demuestra
+la aprobación de los participantes. ACUERDO-01 y ACUERDO-02 siguen vigentes para las operaciones originales.
+
+### Alcance y condiciones previas
+
+La propuesta cubre la devolución parcial y la anulación del importe pendiente de una venta confirmada o una
+recepción de compra confirmada, incluyendo documentos que contienen servicios. Los borradores se gestionan por
+su propio módulo. Cada operación de corrección es un nuevo registro asociado al original y conserva actor, empresa,
+fecha, motivo y resultado. El documento, movimiento y asiento originales permanecen consultables e inmutables.
+
+La implementación de extremo a extremo requiere PLAT-03 (#35), períodos y cuentas por empresa de ACC-04 (#36),
+INV-04 (#39) y el comportamiento de comprobantes de SAL-03 (#37). `ReverseAsync` está declarado, pero su ejecución
+está pendiente. Los períodos de ACC-04 aún deben conectarse a la persistencia. La confirmación de Ventas aún debe
+adoptar la transacción compartida. No se debe habilitar la operación completa hasta verificar estas dependencias.
+
+### Anulación total y devolución parcial
+
+| Operación | Documento y cantidades | Inventario | Contabilidad |
+|---|---|---|---|
+| Anulación total, sin correcciones anteriores | Cancela todas las líneas y cantidades del documento confirmado. | Invierte los movimientos originales de artículos controlados. | Invierte el asiento original completo, enlazando ambos asientos. |
+| Devolución parcial | Indica las líneas originales y cantidades positivas que se devuelven. | Registra la cantidad devuelta de cada artículo controlado. | Contabiliza los componentes con importe no nulo y conserva el vínculo al asiento original. |
+| Corrección del saldo después de una devolución | Solo comprende las cantidades e importes aún no corregidos. | Invierte únicamente lo pendiente. | Compensa únicamente el saldo pendiente del asiento. |
+
+Una devolución de venta genera entrada de inventario. Una devolución de compra genera salida de la bodega de la
+recepción original. Los servicios y artículos sin control no generan movimiento de stock. Conservan su corrección
+comercial y contable cuando corresponda. La confirmación debe impedir que la suma de devoluciones y anulaciones
+supere la cantidad o el importe original de cada línea, incluso con solicitudes simultáneas.
+
+La corrección conserva su propia fecha contable local de Ecuador y requiere un período abierto para esa fecha.
+No se modifica el período ni los asientos originales. Si el período original está cerrado y existe uno posterior
+abierto, el tratamiento y la fecha de la corrección deben ser autorizados según la política contable de la empresa.
+Si no existe un período habilitado o la política aún no está definida, se rechaza con `period_closed` o el error
+correspondiente de ACC-04. La reapertura no ocurre automáticamente. Esta es una regla operativa propuesta, sujeta
+a revisión contable y tributaria.
+
+### Costos, cantidades y redondeo
+
+Cada corrección identifica empresa, documento y línea originales, bodega y línea del movimiento original. La
+cantidad y el costo se obtienen del registro histórico, no del precio de venta ni del costo promedio actual.
+Para una venta se restituye el costo de la salida original. Para una compra se revierte el costo de la entrada
+original. Inventario registra un nuevo movimiento enlazado y entrega a Contabilidad su importe aplicado.
+
+Se mantienen cantidades y costos unitarios de hasta cuatro decimales y asientos en USD con dos decimales según
+ACUERDO-01 y ACUERDO-02. Para devoluciones parciales se propone repartir cada componente histórico por línea según
+la cantidad acumulada devuelta, usando redondeo `AwayFromZero` a dos decimales. Primero se calcula el importe
+acumulado correspondiente a la cantidad devuelta hasta ese momento. El importe de la corrección actual es ese
+acumulado menos lo ya asignado en correcciones anteriores. Al completarse la devolución de la línea, el acumulado
+coincide con su importe original y la suma no lo supera. La distribución usa también el descuento y los impuestos
+históricos, conservando sus categorías y trazabilidad. El total de la corrección se obtiene de sus componentes
+asignados y se comprueba que el asiento cuadre. El equipo debe definir la distribución conjunta de base,
+descuento e impuesto para que cada corrección tenga importes coherentes y no negativos. ACUERDO-02 exige un
+asiento con importe positivo, por lo que el tratamiento de importes cero se propone a continuación para revisión.
+
+Ejemplo de reparto de costo: una línea de 3 unidades cuyo costo histórico total es USD 1,00 se devuelve de una
+unidad en una unidad. El acumulado redondeado es USD 0,33, USD 0,67 y USD 1,00. Los importes individuales son
+USD 0,33, USD 0,34 y USD 0,33. Para un total de USD 0,02 en 4 partes iguales, los importes son USD 0,01,
+USD 0,00, USD 0,01 y USD 0,00. El acumulado no supera el importe original en ninguna corrección.
+
+**Propuesta para revisión de una devolución con importe cero:** se conserva el registro de la corrección con
+sus cantidades, documento de origen y clave de idempotencia. Si corresponde, Inventario registra el movimiento
+físico con el costo histórico asignado. Si todos los componentes contables de la corrección son cero, se registra
+la razón «sin asiento por importe cero» y la referencia al asiento original. No se crea un asiento de importe
+cero. Si algún componente comercial, tributario o de costo es distinto de cero, se genera el asiento equilibrado
+que corresponda. Los importes acumulados quedan disponibles para el reparto de devoluciones posteriores. Este
+tratamiento requiere la revisión de Contabilidad e Inventario antes de implementarse.
+
+La devolución de compra se rechaza si no hay existencias suficientes en la bodega original. El promedio móvil
+puede haber cambiado después de la recepción: aplicar el costo original a una salida puede dejar una valoración
+residual o negativa aunque la cantidad alcance. Por ejemplo, recibir 10 unidades a USD 3 y luego 10 a USD 5,
+vender 10 al promedio USD 4 y devolver al proveedor las primeras 10 a USD 3 dejaría cantidad cero y valor USD 10.
+No se debe descartar ese saldo ni registrar un ajuste automático para ocultarlo. Mendoza y Romero deben acordar
+el tratamiento contable y de valoración antes de habilitar el caso. Mientras no exista una regla aprobada y
+comprobable, se rechaza sin cambios y se comunica que requiere revisión. Como medida provisional, una devolución
+que deje valor de inventario negativo o cantidad cero con valor residual se rechaza íntegramente. Mendoza y Romero
+deben acordar y documentar el tratamiento antes de habilitar estos casos.
+
+Los datos históricos también requieren revisión. INV-03 conserva costo aplicado por línea, pero los documentos
+anteriores pueden no contener toda la relación por línea o el desglose fiscal necesario. Cuando no se pueda
+reconstruir el origen y los importes de forma verificable, se rechaza la corrección automática y se presenta una
+salida para revisión autorizada. No se inventan valores históricos.
+
+### Asiento y comprobante
+
+Para una anulación total sin correcciones previas, el servicio contable debe crear un asiento nuevo que intercambie
+debe y haber de las líneas originales, conserve la referencia al asiento y documento de origen y use una clave
+de idempotencia propia. `ReverseAsync` es el punto de partida previsto por ACUERDO-02. Su firma actual recibe
+el identificador del asiento, la fecha del reverso, el motivo y la clave de idempotencia. Su implementación
+está pendiente y debe verificar autorización, período y participación en la transacción compartida.
+
+Una devolución parcial con componentes contables no nulos requiere un asiento compensatorio por sus importes
+históricos y costo devuelto. Para el caso en que todos los componentes sean cero se aplica la propuesta anterior.
+El equipo
+debe acordar su solicitud y vínculo en `Accounting.Contracts`. Se necesita una operación específica para la parte
+devuelta. El asiento debe cuadrar, conservar sus cuentas y
+permitir rastrear correcciones previas. Los efectos de cobros y pagos, saldos y eventuales reintegros requieren
+un acuerdo con Ventas, Compras y Contabilidad para identificar y registrar los movimientos correspondientes.
+
+SAL-03 (#37) y ACUERDO-03 delimitan este incremento a **simulación local**. Para una devolución de venta se
+propone una nota de crédito simulada vinculada a la venta, por el importe corregido. En Compras se registra la
+referencia a la nota de crédito del proveedor, o su representación simulada cuando el escenario lo requiera. En
+ambos casos se conserva el vínculo entre documento original y corrección. Los estados simulados deben identificarse
+en pantalla y no representan autorización del SRI. La emisión o anulación tributaria real requiere validación
+separada con la normativa y los servicios vigentes.
+
+### Transacción, concurrencia e idempotencia
+
+Compras o Ventas es dueño del caso de uso. Dentro de una única conexión y transacción PostgreSQL compartida:
+
+1. Verifica identidad, empresa activa, permiso vigente y formato suficiente para identificar la solicitud.
+2. Serializa la clave idempotente por empresa y busca un resultado confirmado. Si el contenido coincide,
+   devuelve el resultado guardado. Si la clave ya existe con otro contenido, responde con conflicto.
+3. Para una corrección nueva valida estado, motivo, período, cantidades e importes pendientes. Bloquea el
+   documento original y los saldos necesarios en un orden estable.
+4. Registra la corrección comercial y solicita el movimiento inverso a Inventario, cuando corresponda.
+5. Solicita el asiento a Contabilidad cuando corresponda y registra el comprobante simulado aplicable. Si todos
+   los componentes contables son cero, registra la razón y referencia descritas arriba.
+6. Confirma todo junto. Si cualquiera de los pasos falla, revierte documento, stock, asiento y estado simulado.
+
+La operación tiene un identificador y una clave de idempotencia estables y propios por empresa y corrección.
+Un reintento con el mismo contenido devuelve los identificadores y valores confirmados. La misma clave con
+contenido distinto produce conflicto. La consulta de un resultado confirmado precede la comprobación del período
+para operaciones nuevas. Así, un reintento idéntico devuelve el mismo resultado si el período se cerró después
+de la confirmación. Se siguen exigiendo autenticación, membresía y permisos vigentes. Una nueva corrección con
+fecha en período cerrado se rechaza. Dos correcciones distintas de la misma línea deben serializar la lectura
+y actualización de lo pendiente dentro de la transacción. Una consulta previa sin bloqueo no evita sobrepasar
+el original. El acceso a otra empresa o la falta de permiso debe rechazarse sin exponer datos de terceros.
+
+### Casos que deben probarse antes de cerrar la implementación
+
+- Compra de 10 unidades a USD 3 y venta de 4. Devolver 2 de la venta deja 8 unidades y repone USD 6 de costo.
+  Los movimientos y asientos de corrección apuntan a sus originales.
+- Anular la venta completa sin devoluciones previas devuelve las 4 unidades y revierte su asiento una sola vez.
+  Si ya se devolvieron 2, solo quedan 2 por corregir.
+- Dos devoluciones parciales concurrentes no pueden superar juntas la cantidad vendida o recibida.
+- Un reintento idéntico devuelve el mismo resultado. La misma clave con otro contenido produce conflicto.
+- Tras confirmar una corrección y cerrar su período, un reintento idéntico autorizado devuelve los mismos
+  identificadores e importes. Una corrección nueva en ese período se rechaza. Una clave existente con contenido
+  distinto produce conflicto, y sin autorización vigente se rechaza el acceso al resultado.
+- Una devolución de compra sin existencias suficientes, o con valoración pendiente de resolución, no modifica datos.
+- Una devolución que dejaría valor negativo o cantidad cero con valor residual se rechaza sin modificar datos
+  hasta que exista un tratamiento contable aprobado.
+- Un servicio se corrige sin movimiento de inventario. Una venta mixta corrige solo el stock aplicable.
+- Una corrección nueva en período cerrado, la falta de permiso, una empresa ajena o datos históricos insuficientes
+  rechazan la operación sin cambios.
+- Una falla en Inventario, Contabilidad o el comprobante simulado revierte todo el caso de uso.
+- La suma de devoluciones parciales, incluidos descuentos, impuestos y centavos, no supera los importes originales.
+- Al devolver en cuatro partes una línea con costo total USD 0,02, las asignaciones acumuladas nunca exceden USD 0,02
+  y la suma final coincide con el original. Se prueba también el cuadre de los componentes comerciales e impuestos.
+- Una devolución con todos sus componentes contables en cero conserva su vínculo al origen y el movimiento físico
+  aplicable, con la razón «sin asiento por importe cero». Si algún componente tiene importe, se contabiliza.
+- Una línea con descuento se procesa según la regla aprobada, sin producir importes negativos, asientos
+  descuadrados ni pérdidas de trazabilidad.
+
+### Revisión pendiente
+
+Mendoza revisa costos y kardex. Casas revisa ventas y comprobantes simulados. Torres revisa compras y devoluciones
+al proveedor. Romero revisa períodos, asientos, redondeo y valoración residual. Cada responsable debe confirmar
+los casos que afecten a su módulo. El acuerdo se considera aceptado cuando el equipo documente esas revisiones y
+resuelva las decisiones pendientes. INV-04 y los módulos consumidores podrán entonces implementar lo acordado.
