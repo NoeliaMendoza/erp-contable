@@ -46,6 +46,8 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, Frontend
     public PostingAccountsViewModel AccountingPostingAccounts() =>
         new(new PostingAccountsApi(api), new AccountingApi(api), session);
 
+    public PeriodsViewModel AccountingPeriods() => new(new PeriodsApi(api), session);
+
     // Inventario (Mendoza)
     public UnitsViewModel InventoryUnits() => new(new InventoryApi(api), session);
 

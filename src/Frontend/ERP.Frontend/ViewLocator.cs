@@ -40,6 +40,7 @@ public sealed class ViewLocator : IDataTemplate
         [typeof(AccountsViewModel)] = () => new AccountsView(),
         [typeof(JournalViewModel)] = () => new JournalView(),
         [typeof(PostingAccountsViewModel)] = () => new PostingAccountsView(),
+        [typeof(PeriodsViewModel)] = () => new PeriodsView(),
 
         // Inventario (Mendoza)
         [typeof(UnitsViewModel)] = () => new UnitsView(),

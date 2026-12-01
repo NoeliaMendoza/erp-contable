@@ -90,6 +90,12 @@ public sealed partial class ShellViewModel : ViewModelBase
             MenuItems.Add(new MenuEntry("Cuentas por operación", pages.AccountingPostingAccounts));
         }
 
+        // Consultar el calendario contable usa el mismo permiso que el libro diario.
+        if (session.EnabledFeatures.Contains("accounting") && session.Can("accounting.entries.read"))
+        {
+            MenuItems.Add(new MenuEntry("Períodos contables", pages.AccountingPeriods));
+        }
+
         if (session.EnabledFeatures.Contains("purchases") && session.Can("purchases.suppliers.read"))
         {
             MenuItems.Add(new MenuEntry("Proveedores", pages.PurchaseSuppliers));

@@ -339,7 +339,37 @@ si una empresa tiene derecho al crédito tributario en Ecuador.
 
 Los códigos `journal_*` ya existían en el dominio y los nuevos (`posting_account_not_available`,
 `posting_source_invalid`, `posting_idempotency_conflict`) están implementados en ACC-03. `period_closed` sigue
-declarado pero **no se evalúa**: no hay catálogo ni política de períodos acordada (corresponde a #36).
+declarado pero **no se evalúa al contabilizar**: el catálogo mensual y su historial ya están implementados
+en esta etapa de #36, pero su conexión a `AccountingPostingService` sigue pendiente de preparar los períodos
+de las empresas y verificar la transacción compartida de #35.
+
+### Catálogo de períodos contables (ACC-04, etapa de preparación)
+
+Noe confirmó períodos mensuales e historial de creación, cierre y reapertura. La API usa la empresa del
+contexto confiable; no acepta un identificador de empresa en el cuerpo.
+
+| Endpoint | Permiso | Comportamiento |
+|---|---|---|
+| `GET /api/v1/accounting/periods` | `accounting.entries.read` | Lista paginada con `page` y `pageSize`, del período más reciente al más antiguo |
+| `GET /api/v1/accounting/periods/{id}` | `accounting.entries.read` | Detalle del período de la empresa activa |
+| `GET /api/v1/accounting/periods/{id}/history` | `accounting.entries.read` | Historial cronológico con acción, motivo, usuario e instante UTC |
+| `POST /api/v1/accounting/periods` | `accounting.periods.close` | Cuerpo `{ year, month }`; crea el mes natural abierto y devuelve 201 |
+| `POST /api/v1/accounting/periods/generate-year` | `accounting.periods.close` | Cuerpo `{ year }`; completa los meses faltantes sin sobrescribir ni reabrir los existentes |
+| `POST /api/v1/accounting/periods/{id}/close` | `accounting.periods.close` | Cuerpo `{ reason }`, motivo opcional |
+| `POST /api/v1/accounting/periods/{id}/reopen` | `accounting.periods.close` | Cuerpo `{ reason }`, motivo obligatorio |
+
+Años admitidos: 2000–2100; meses: 1–12; motivos: hasta 300 caracteres. Un cuerpo inválido se rechaza con 400.
+Los conflictos `period_overlaps_existing`, `period_name_duplicated`, `period_already_closed` y
+`period_already_open` devuelven 409; un período inexistente o de otra empresa devuelve 404. La generación
+anual es atómica y devuelve `year`, `created`, `skipped` y `periods`; un solapamiento incompatible no deja
+meses creados parcialmente. Cada transición guarda su evento en la misma transacción.
+
+**Cerrar un período todavía no impide registrar asientos.** Esta etapa no cambia Ventas, Compras ni los
+reintentos contables; ese criterio de #36 continúa pendiente. Detalles de esquema y activación futura en
+[acc04-periodos-diseno.md](modulos/acc04-periodos-diseno.md), sección 9. No se concede automáticamente
+`accounting.entries.read` al rol «Consulta».
+
+### Configuración de cuentas y transacción del documento
 
 `posting_account_not_configured` (422) lo lanza hoy **Ventas** (#51) al faltar una función en su mapeo provisional,
 **antes** de llamar a `PostAsync` y antes de mover inventario, y además **ya lo emite el contrato**
