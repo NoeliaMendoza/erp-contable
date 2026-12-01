@@ -1,0 +1,71 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ERP.Frontend.Modules.Platform.ViewModels"
+             xmlns:api="using:ERP.Frontend.Shared.Api"
+             xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             x:Class="ERP.Frontend.Modules.Platform.Views.MembershipRolesView"
+             x:DataType="vm:MembershipRolesViewModel">
+  <StackPanel Spacing="16">
+    <DockPanel>
+      <Button DockPanel.Dock="Right" Content="Actualizar" Command="{Binding LoadCommand}" />
+      <TextBlock Classes="h1" Text="Usuarios y roles" />
+    </DockPanel>
+    <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}" SuccessMessage="{Binding SuccessMessage}" RetryCommand="{Binding LoadCommand}" />
+    <Border Classes="card" IsVisible="{Binding CanManageUsers}">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="h2" Text="Usuarios de la empresa" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBox Width="300" PlaceholderText="Correo de una cuenta registrada" Text="{Binding Email}" />
+          <Button Classes="primary" Content="Invitar" Command="{Binding InviteCommand}" />
+        </StackPanel>
+        <ItemsControl ItemsSource="{Binding Users}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="api:TenantUser">
+              <Grid ColumnDefinitions="*,120,120" Margin="0,4">
+                <StackPanel>
+                  <TextBlock FontWeight="SemiBold" Text="{Binding DisplayName}" />
+                  <TextBlock Classes="muted" Text="{Binding Email}" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{Binding Status}" />
+                <Button Grid.Column="2" Content="{Binding ActionText}" Command="{Binding $parent[UserControl].DataContext.ToggleStatusCommand}" CommandParameter="{Binding}" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="Asignar rol" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <ComboBox Width="360" ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}" PlaceholderText="Usuario" />
+          <ComboBox Width="240" ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole}" PlaceholderText="Rol" />
+          <Button Content="Asignar" Command="{Binding AssignRoleCommand}" IsEnabled="{Binding CanManageRoles}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+    <Border Classes="card" IsVisible="{Binding CanManageRoles}">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="h2" Text="Roles y permisos disponibles" />
+        <ItemsControl ItemsSource="{Binding Roles}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="api:PlatformRole">
+              <StackPanel Margin="0,4">
+                <TextBlock FontWeight="SemiBold" Text="{Binding Name}" />
+                <TextBlock Classes="muted" Text="{Binding Permissions}" TextWrapping="Wrap" />
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Classes="h2" Text="Crear rol" />
+        <TextBox PlaceholderText="Nombre del rol" Text="{Binding RoleName}" />
+        <TextBlock Classes="muted" Text="Seleccione códigos del catálogo y sepárelos con punto y coma:" TextWrapping="Wrap" />
+        <ItemsControl ItemsSource="{Binding Permissions}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="api:PlatformPermission">
+              <TextBlock Text="{Binding Code}" Classes="muted" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBox AcceptsReturn="True" Height="70" PlaceholderText="platform.branches.read; inventory.products.read" Text="{Binding PermissionCodes}" />
+        <Button Classes="primary" Content="Crear rol" Command="{Binding SaveRoleCommand}" HorizontalAlignment="Left" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

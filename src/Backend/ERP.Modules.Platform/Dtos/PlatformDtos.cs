@@ -32,3 +32,11 @@ public sealed record TaxpayerResponse(
 public sealed record EstablishmentResponse(Guid Id, string Code, string Name, string? Address, Guid? BranchId, IReadOnlyList<EmissionPointResponse> EmissionPoints);
 
 public sealed record EmissionPointResponse(Guid Id, string Code, string Description, bool IsActive);
+
+public sealed record PlatformPermissionResponse(string Code, string Module, string Description);
+public sealed record RoleResponse(Guid Id, string Name, bool IsSystem, IReadOnlyList<string> Permissions);
+public sealed record TenantUserResponse(Guid MembershipId, Guid UserId, string Email, string DisplayName, string Status, IReadOnlyList<Guid> RoleIds);
+public sealed record InviteUserRequest(string Email);
+public sealed record SetMembershipStatusRequest(bool IsActive);
+public sealed record SaveRoleRequest(string Name, IReadOnlyList<string> Permissions);
+public sealed record AssignRolesRequest(IReadOnlyList<Guid> RoleIds);

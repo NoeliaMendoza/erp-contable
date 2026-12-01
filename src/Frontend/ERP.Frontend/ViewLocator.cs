@@ -24,6 +24,7 @@ public sealed class ViewLocator : IDataTemplate
         [typeof(ShellViewModel)] = () => new ShellView(),
         [typeof(DashboardViewModel)] = () => new DashboardView(),
         [typeof(BranchesViewModel)] = () => new BranchesView(),
+        [typeof(MembershipRolesViewModel)] = () => new MembershipRolesView(),
         [typeof(ComponentGalleryViewModel)] = () => new ComponentGalleryView(),
         [typeof(ModulePlaceholderViewModel)] = () => new ModulePlaceholderView(),
 
