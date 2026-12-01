@@ -29,6 +29,7 @@ public static class PlatformModule
         services.AddScoped<ITenantAccessResolver, TenantAccessResolver>();
         services.AddScoped<IUserDirectory, UserDirectory>();
         services.AddScoped<PlatformService>();
+        services.AddScoped<MembershipRoleService>();
         services.AddSingleton<IPermissionProvider, PlatformPermissionProvider>();
         services.AddValidatorsFromAssemblyContaining<CreateBranchRequestValidator>();
         return services;

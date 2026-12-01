@@ -35,6 +35,11 @@ public sealed partial class ShellViewModel : ViewModelBase
             MenuItems.Add(new MenuEntry("Sucursales", pages.Branches));
         }
 
+        if (session.Can("platform.users.manage") || session.Can("platform.roles.manage"))
+        {
+            MenuItems.Add(new MenuEntry("Usuarios y roles", pages.MembershipRoles));
+        }
+
         if (session.EnabledFeatures.Contains("inventory"))
         {
             if (session.Can("inventory.products.read"))

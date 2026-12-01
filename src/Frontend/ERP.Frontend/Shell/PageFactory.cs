@@ -36,6 +36,8 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, Frontend
 
     public BranchesViewModel Branches() => new(api, session);
 
+    public MembershipRolesViewModel MembershipRoles() => new(api, session);
+
     public ModulePlaceholderViewModel Placeholder(FrontendModule module) => new(module);
 
     // Contabilidad (Romero)
