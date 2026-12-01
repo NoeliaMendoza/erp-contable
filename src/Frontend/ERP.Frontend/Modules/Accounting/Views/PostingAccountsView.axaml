@@ -1,0 +1,86 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ERP.Frontend.Modules.Accounting.ViewModels"
+             xmlns:acc="using:ERP.Frontend.Modules.Accounting"
+             xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             x:Class="ERP.Frontend.Modules.Accounting.Views.PostingAccountsView"
+             x:DataType="vm:PostingAccountsViewModel">
+  <StackPanel Spacing="16" IsEnabled="{Binding !IsBusy}">
+    <DockPanel>
+      <Button DockPanel.Dock="Right" Content="Actualizar" Command="{Binding LoadCommand}" />
+      <TextBlock Classes="h1" Text="Cuentas por operación" />
+    </DockPanel>
+    <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
+                          SuccessMessage="{Binding SuccessMessage}" RetryCommand="{Binding LoadCommand}" />
+
+    <TextBlock Classes="muted small" TextWrapping="Wrap"
+               Text="Cada función indica qué cuenta del plan usará Contabilidad al registrar las operaciones de Ventas y Compras. Aquí no se crean cuentas: primero regístrelas en «Plan de cuentas». Cambiar una asignación afecta solo a las operaciones nuevas; los asientos ya contabilizados no cambian." />
+
+    <Border Classes="card" IsVisible="{Binding IsEditing}">
+      <StackPanel Spacing="8">
+        <TextBlock Classes="h2" Text="{Binding FormTitle}" />
+        <controls:FormField Label="Cuenta del plan" ErrorMessage="{Binding AccountError}">
+          <controls:FormField.FieldContent>
+            <ComboBox ItemsSource="{Binding Selectable}" SelectedItem="{Binding FormAccount}"
+                      HorizontalAlignment="Stretch" AutomationProperties.Name="Cuenta del plan">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="acc:AccountItem">
+                  <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </controls:FormField.FieldContent>
+        </controls:FormField>
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+            <Button Content="Cancelar" Command="{Binding CancelEditCommand}" />
+            <Button Classes="primary" Content="Guardar" Command="{Binding SaveCommand}" IsDefault="True" />
+          </StackPanel>
+          <TextBlock Classes="muted small" VerticalAlignment="Center" TextWrapping="Wrap"
+                     Text="El selector muestra todas las cuentas activas que admiten movimientos." />
+        </DockPanel>
+      </StackPanel>
+    </Border>
+
+    <controls:ConfirmationDialog IsVisible="{Binding PendingRemoval, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                 Title="Quitar la cuenta de una operación"
+                                 Message="{Binding PendingRemoval.FunctionLabel, StringFormat='¿Quitar la cuenta configurada para «{0}»? Las operaciones nuevas que la necesiten se rechazarán hasta configurarla otra vez. Los asientos ya contabilizados no cambian.'}"
+                                 IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
+                                 ConfirmCommand="{Binding ConfirmRemovalCommand}" CancelCommand="{Binding CancelRemovalCommand}" />
+
+    <Border Classes="card">
+      <StackPanel Spacing="8">
+        <TextBlock Classes="muted" Text="{Binding ReadinessLabel}" />
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <StackPanel MinWidth="940" Spacing="4">
+            <Grid ColumnDefinitions="200,260,240,220" ColumnSpacing="8">
+              <TextBlock Classes="muted" Text="Función" />
+              <TextBlock Grid.Column="1" Classes="muted" Text="Cuenta" />
+              <TextBlock Grid.Column="2" Classes="muted" Text="Estado" />
+              <TextBlock Grid.Column="3" Classes="muted" Text="Acciones" />
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Functions}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="acc:PostingAccountItem">
+                  <Grid ColumnDefinitions="200,260,240,220" ColumnSpacing="8" Margin="0,4">
+                    <TextBlock Text="{Binding FunctionLabel}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <TextBlock Grid.Column="1" Text="{Binding AccountLabel}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <TextBlock Grid.Column="2" Classes="muted" Text="{Binding StatusLabel}" VerticalAlignment="Center"
+                               TextWrapping="Wrap" />
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8"
+                                IsVisible="{Binding $parent[UserControl].((vm:PostingAccountsViewModel)DataContext).CanWrite}">
+                      <Button Content="Asignar / cambiar" CommandParameter="{Binding}"
+                              Command="{Binding $parent[UserControl].((vm:PostingAccountsViewModel)DataContext).EditCommand}" />
+                      <Button Content="Quitar" CommandParameter="{Binding}" IsEnabled="{Binding IsConfigured}"
+                              Command="{Binding $parent[UserControl].((vm:PostingAccountsViewModel)DataContext).AskRemovalCommand}" />
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

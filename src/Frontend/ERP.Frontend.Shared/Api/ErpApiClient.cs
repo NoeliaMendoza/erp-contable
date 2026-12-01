@@ -28,6 +28,24 @@ public sealed class ErpApiClient(HttpClient http)
 
     public Task<IReadOnlyList<Taxpayer>> GetTaxpayersAsync(CancellationToken ct = default) => GetAsync<IReadOnlyList<Taxpayer>>("api/v1/tenant/taxpayers", ct);
 
+    public Task<IReadOnlyList<TenantUser>> GetTenantUsersAsync(CancellationToken ct = default) => GetAsync<IReadOnlyList<TenantUser>>("api/v1/tenant/users", ct);
+
+    public Task<IReadOnlyList<PlatformRole>> GetPlatformRolesAsync(CancellationToken ct = default) => GetAsync<IReadOnlyList<PlatformRole>>("api/v1/tenant/roles", ct);
+
+    public Task<IReadOnlyList<PlatformPermission>> GetPlatformPermissionsAsync(CancellationToken ct = default) => GetAsync<IReadOnlyList<PlatformPermission>>("api/v1/tenant/roles/permissions", ct);
+
+    public Task<TenantUser> InviteTenantUserAsync(InviteTenantUser request, CancellationToken ct = default) => SendJsonAsync<TenantUser>(HttpMethod.Post, "api/v1/tenant/users", request, ct);
+
+    public async Task SetMembershipStatusAsync(Guid id, bool active, CancellationToken ct = default) =>
+        await SendJsonAsync<object>(HttpMethod.Patch, $"api/v1/tenant/users/{id}/status", new SetMembershipStatus(active), ct);
+
+    public Task<PlatformRole> SavePlatformRoleAsync(PlatformRole? existing, SavePlatformRole request, CancellationToken ct = default) =>
+        SendJsonAsync<PlatformRole>(existing is null ? HttpMethod.Post : HttpMethod.Put,
+            existing is null ? "api/v1/tenant/roles" : $"api/v1/tenant/roles/{existing.Id}", request, ct);
+
+    public async Task AssignUserRolesAsync(Guid membershipId, IReadOnlyList<Guid> roleIds, CancellationToken ct = default) =>
+        await SendJsonAsync<object>(HttpMethod.Put, $"api/v1/tenant/users/{membershipId}/roles", new { roleIds }, ct);
+
     public async Task<Branch> CreateBranchAsync(CreateBranch request, CancellationToken ct = default)
     {
         using var response = await SendAsync(() => http.PostAsJsonAsync("api/v1/tenant/branches", request, Json, ct));

@@ -29,6 +29,22 @@ public sealed record Establishment(Guid Id, string Code, string Name, string? Ad
 
 public sealed record EmissionPoint(Guid Id, string Code, string Description, bool IsActive);
 
+public sealed record PlatformPermission(string Code, string Module, string Description);
+public sealed record PlatformRole(Guid Id, string Name, bool IsSystem, IReadOnlyList<string> Permissions)
+{
+    public override string ToString() => Name;
+}
+
+public sealed record TenantUser(Guid MembershipId, Guid UserId, string Email, string DisplayName, string Status, IReadOnlyList<Guid> RoleIds)
+{
+    public string ActionText => Status == "Active" ? "Suspender acceso" : "Reactivar acceso";
+
+    public override string ToString() => DisplayName;
+}
+public sealed record InviteTenantUser(string Email);
+public sealed record SetMembershipStatus(bool IsActive);
+public sealed record SavePlatformRole(string Name, IReadOnlyList<string> Permissions);
+
 /// <summary>Subconjunto de RFC 9457 (ProblemDetails) que devuelve la API.</summary>
 public sealed record ProblemDetailsModel(
     string? Title,

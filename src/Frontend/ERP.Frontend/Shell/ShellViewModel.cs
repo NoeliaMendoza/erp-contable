@@ -35,6 +35,11 @@ public sealed partial class ShellViewModel : ViewModelBase
             MenuItems.Add(new MenuEntry("Sucursales", pages.Branches));
         }
 
+        if (session.Can("platform.users.manage") || session.Can("platform.roles.manage"))
+        {
+            MenuItems.Add(new MenuEntry("Usuarios y roles", pages.MembershipRoles));
+        }
+
         if (session.EnabledFeatures.Contains("inventory"))
         {
             if (session.Can("inventory.products.read"))
@@ -83,6 +88,17 @@ public sealed partial class ShellViewModel : ViewModelBase
         if (session.EnabledFeatures.Contains("accounting") && session.Can("accounting.entries.read"))
         {
             MenuItems.Add(new MenuEntry("Libro diario", pages.AccountingJournal));
+        }
+
+        if (session.EnabledFeatures.Contains("accounting") && session.Can("accounting.accounts.read"))
+        {
+            MenuItems.Add(new MenuEntry("Cuentas por operación", pages.AccountingPostingAccounts));
+        }
+
+        // Consultar el calendario contable usa el mismo permiso que el libro diario.
+        if (session.EnabledFeatures.Contains("accounting") && session.Can("accounting.entries.read"))
+        {
+            MenuItems.Add(new MenuEntry("Períodos contables", pages.AccountingPeriods));
         }
 
         if (session.EnabledFeatures.Contains("purchases") && session.Can("purchases.suppliers.read"))

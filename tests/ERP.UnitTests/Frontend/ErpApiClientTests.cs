@@ -87,6 +87,53 @@ public sealed class ErpApiClientTests
         Assert.Equal("No tiene una membresía activa en la empresa seleccionada.", ex.Message);
     }
 
+    [Fact]
+    public async Task Operaciones_de_usuarios_y_roles_usan_los_metodos_y_rutas_del_contrato()
+    {
+        var membershipId = Guid.NewGuid();
+        var roleId = Guid.NewGuid();
+        var requests = new List<(HttpMethod Method, string Path, string? Body)>();
+        var client = CreateClient(new SessionState(), request =>
+        {
+            requests.Add((request.Method, request.RequestUri!.AbsolutePath,
+                request.Content?.ReadAsStringAsync().GetAwaiter().GetResult()));
+            var responseBody = request.RequestUri.AbsolutePath switch
+            {
+                "/api/v1/tenant/users" when request.Method == HttpMethod.Get => "[]",
+                "/api/v1/tenant/users" => $$"""{"membershipId":"{{membershipId}}","userId":"{{Guid.NewGuid()}}","email":"ana@example.test","displayName":"Ana","status":"Active","roleIds":[]}""",
+                "/api/v1/tenant/roles" when request.Method == HttpMethod.Get => "[]",
+                "/api/v1/tenant/roles/permissions" => "[]",
+                _ => "{}",
+            };
+            return Json(HttpStatusCode.OK, responseBody);
+        });
+
+        _ = await client.GetTenantUsersAsync(TestContext.Current.CancellationToken);
+        _ = await client.GetPlatformRolesAsync(TestContext.Current.CancellationToken);
+        _ = await client.GetPlatformPermissionsAsync(TestContext.Current.CancellationToken);
+        var invited = await client.InviteTenantUserAsync(new InviteTenantUser("ana@example.test"), TestContext.Current.CancellationToken);
+        await client.SetMembershipStatusAsync(membershipId, false, TestContext.Current.CancellationToken);
+        _ = await client.SavePlatformRoleAsync(null, new SavePlatformRole("Ventas", []), TestContext.Current.CancellationToken);
+        _ = await client.SavePlatformRoleAsync(new PlatformRole(roleId, "Ventas", false, []), new SavePlatformRole("Ventas", []), TestContext.Current.CancellationToken);
+        await client.AssignUserRolesAsync(membershipId, [roleId], TestContext.Current.CancellationToken);
+
+        Assert.Equal(membershipId, invited.MembershipId);
+        Assert.Contains(requests, item => item.Method == HttpMethod.Patch && item.Path.EndsWith($"/{membershipId}/status", StringComparison.Ordinal));
+        Assert.Contains(requests, item => item.Method == HttpMethod.Post && item.Path == "/api/v1/tenant/roles");
+        Assert.Contains(requests, item => item.Method == HttpMethod.Put && item.Path == $"/api/v1/tenant/roles/{roleId}");
+        Assert.Contains(requests, item => item.Method == HttpMethod.Put && item.Path.EndsWith($"/{membershipId}/roles", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Modelos_de_usuario_y_rol_exponen_texto_de_interfaz()
+    {
+        var user = new TenantUser(Guid.NewGuid(), Guid.NewGuid(), "ana@example.test", "Ana", "Active", []);
+        Assert.Equal("Ana", user.ToString());
+        Assert.Equal("Suspender acceso", user.ActionText);
+        Assert.Equal("Reactivar acceso", (user with { Status = "Suspended" }).ActionText);
+        Assert.Equal("Administración", new PlatformRole(Guid.NewGuid(), "Administración", false, []).ToString());
+    }
+
     private static ErpApiClient CreateClient(
         SessionState session, Func<HttpRequestMessage, HttpResponseMessage> responder, IAccessTokenProvider? tokens = null)
     {

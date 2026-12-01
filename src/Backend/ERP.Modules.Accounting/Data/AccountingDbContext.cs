@@ -16,6 +16,15 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
 
     public DbSet<Account> Accounts => Set<Account>();
 
+    /// <summary>Configuración «función contable → cuenta» por empresa (ACC-04).</summary>
+    public DbSet<PostingAccountMapEntry> PostingAccountMap => Set<PostingAccountMapEntry>();
+
+    /// <summary>Catálogo de períodos contables por empresa (ACC-04, segunda entrega).</summary>
+    public DbSet<AccountingPeriod> AccountingPeriods => Set<AccountingPeriod>();
+
+    /// <summary>Historial auditable de creación, cierre y reapertura de períodos.</summary>
+    public DbSet<AccountingPeriodEvent> AccountingPeriodEvents => Set<AccountingPeriodEvent>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
@@ -89,6 +98,68 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
                 .IsRequired(false)
                 .OnDelete(DeleteBehavior.Restrict);
         });
+        modelBuilder.Entity<PostingAccountMapEntry>(b =>
+        {
+            b.ToTable("posting_account_map", t =>
+            {
+                // El enum es cerrado (contrato ACC-04): la base rechaza una función inventada.
+                t.HasCheckConstraint("ck_posting_account_map_function",
+                    "function IN ('Cash', 'Revenue', 'Inventory', 'CostOfGoodsSold', 'VatPurchases', 'VatPayable', 'AccountsReceivable', 'AccountsPayable')");
+            });
+
+            // Clave única por empresa y función: una función tiene como máximo una cuenta asignada.
+            b.HasKey(x => new { x.TenantId, x.Function });
+            b.Property(x => x.Function).HasConversion<string>().HasMaxLength(40);
+
+            // FK compuesta al plan de la MISMA empresa: una cuenta de otra empresa no puede asignarse.
+            // Restrict impide borrar una cuenta que esté configurada; se desactiva, no se borra.
+            b.HasOne<Account>().WithMany()
+                .HasForeignKey(x => new { x.TenantId, x.AccountId })
+                .HasPrincipalKey(a => new { a.TenantId, a.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<AccountingPeriod>(b =>
+        {
+            b.ToTable("accounting_periods", t =>
+            {
+                // Rango con ambos extremos incluidos; la base rechaza un rango invertido.
+                t.HasCheckConstraint("ck_accounting_periods_range", "start_date <= end_date");
+                t.HasCheckConstraint("ck_accounting_periods_status", "status IN ('Open', 'Closed')");
+                t.HasCheckConstraint("ck_accounting_periods_name", "length(btrim(name)) BETWEEN 1 AND 40");
+            });
+            b.HasKey(x => x.Id);
+
+            // Clave alterna para la FK compuesta del historial: un evento nunca cruza de empresa.
+            b.HasAlternateKey(x => new { x.TenantId, x.Id });
+            b.HasIndex(x => new { x.TenantId, x.Name }).IsUnique();
+            b.HasIndex(x => new { x.TenantId, x.StartDate, x.EndDate });
+            b.Property(x => x.Name).HasMaxLength(AccountingPeriod.NameMaxLength).IsRequired();
+            b.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            b.Property(x => x.LastReason).HasMaxLength(AccountingPeriod.ReasonMaxLength);
+
+            // La prohibición de solapamiento es EXCLUDE USING gist y se añade en la migración:
+            // EF no modela restricciones de exclusión, igual que no modela las políticas RLS.
+        });
+
+        modelBuilder.Entity<AccountingPeriodEvent>(b =>
+        {
+            b.ToTable("accounting_period_events", t =>
+            {
+                t.HasCheckConstraint("ck_accounting_period_events_action", "action IN ('Created', 'Closed', 'Reopened')");
+            });
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.TenantId, x.PeriodId, x.AtUtc });
+            b.Property(x => x.Action).HasConversion<string>().HasMaxLength(10);
+            b.Property(x => x.Reason).HasMaxLength(AccountingPeriod.ReasonMaxLength);
+
+            // Cascade: el historial pertenece al período y no tiene sentido sin él.
+            b.HasOne<AccountingPeriod>().WithMany()
+                .HasForeignKey(x => new { x.TenantId, x.PeriodId })
+                .HasPrincipalKey(p => new { p.TenantId, p.Id })
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
         base.OnModelCreating(modelBuilder);
     }
 }

@@ -1,15 +1,22 @@
 # ACC-04 · Diseño de períodos contables (#36, segunda entrega)
 
-**Autor:** Romero (joel1251) · **Fecha:** 28/11/2026 · **Estado:** propuesta de diseño
+**Autor:** Romero (joel1251) · **Fecha:** 28/11/2026 · **Actualizado:** 29/11/2026 · **Estado:** catálogo
+implementado (PR A); conexión con la contabilización todavía pendiente (PR B)
 
-> **Esta etapa es sólo diseño.** No hay implementación, migración ni cambio de contrato real.
-> Cada apartado marca **EXISTE** (ya está en la rama) o **PROPUESTO** (requiere acuerdo).
+> **Qué está implementado y qué no.** El **catálogo de períodos, su historial y su pantalla** están
+> implementados en la rama `feature/accounting-periodos` (ver §9). **Cerrar un período todavía NO impide
+> contabilizar** asientos con esa fecha: `AccountingPostingService` aún no consulta el catálogo, así que la
+> conexión de la regla (§4) sigue siendo **PROPUESTO** y es el PR B. Cada apartado marca **EXISTE** (ya está en
+> la rama), **IMPLEMENTADO (PR A)** o **PROPUESTO** (requiere acuerdo).
 >
-> **Requisito de arranque:** #36 no se implementa hasta que **#17 esté integrada en `main`**
-> (hoy en PR #50, borrador). Tras integrar `origin/main` con los PR #51 (Ventas usa códigos configurados) y
-> #52 (Reporting), la suite pasa **completa: 448 de 448, sin fallos ni pruebas omitidas**. El fallo conocido de
-> la confirmación de Ventas quedó resuelto por Michael en el PR #51. Ventas lee un mapeo **provisional** de `Sales:PostingAccounts:<tenantId>`; el contrato
-> `IPostingAccountMap` de #36 sigue siendo sólo una propuesta.
+> **Confirmaciones de Noe (29/11/2026):** «**Sí, mensuales y con historial**». Con eso quedan decididas **D-1**
+> (períodos mensuales) y **D-4** (tabla de eventos de auditoría), y así están implementadas.
+>
+> **Estado real de los PR:** #50 (#17, contabilización) está **fusionada** en `main` (`f8da4be`), igual que #53
+> (Reporting, `e0eaaa8`) y **#61** (primera parte de #36: cuentas por operación). La rama de esta entrega sale
+> de `d55016e`. `IPostingAccountMap` **ya existe** (ver [acc04-diseno.md](acc04-diseno.md) §11), aunque Ventas y
+> Compras todavía no lo consumen: Ventas sigue leyendo el mapeo provisional de
+> `Sales:PostingAccounts:<tenantId>`.
 >
 > Complemento de [acc04-diseno.md](acc04-diseno.md), que cubre la configuración de cuentas por empresa.
 > **Fuera de este documento:** transacción compartida (**#35, Reyes**) y anulaciones/reversos (**#34**).
@@ -20,9 +27,9 @@
 |---|---|
 | `JournalEntry.Post(nowUtc, isPeriodOpen)` **ya recibe** el estado del período y lanza `period_closed` | **EXISTE** (dominio) |
 | Prueba unitaria `Periodo_cerrado_bloquea_la_contabilizacion` | **EXISTE** (`JournalEntryTests`) |
-| `period_closed` → 422 en el catálogo de errores del contrato | **EXISTE** (docs/contratos-modulos.md:323) |
-| Permiso `accounting.periods.close`, descrito como «Cerrar y reabrir períodos contables» | **EXISTE** (`AccountingModule.cs:46`, declarado en `GetPermissions()`) |
-| Catálogo de períodos, tabla, servicio y pantalla | **NO EXISTE** |
+| `period_closed` → 422 en el catálogo de errores del contrato | **EXISTE** (docs/contratos-modulos.md:336) |
+| Permiso `accounting.periods.close`, descrito como «Cerrar y reabrir períodos contables» | **EXISTE** (`AccountingModule.cs:54`, declarado en `GetPermissions()` en la línea 73) |
+| Catálogo de períodos, tabla, historial, servicio, API y pantalla | **IMPLEMENTADO (PR A)**, ver §9 |
 | El camino de persistencia (`AccountingPostingService` → `JournalEntryEntity`) **no** evalúa el período | **EXISTE así hoy**, y es la brecha que cierra esta entrega |
 
 > **Precisión importante:** el dominio ya sabe rechazar un período cerrado, pero el servicio que de verdad
@@ -48,10 +55,11 @@
 - `StartDate <= EndDate` como **restricción de base** (`ck_accounting_periods_range`), no sólo validación C#.
 - Se usan `DateOnly`/`date`, nunca `timestamptz`: un período es un rango de **fechas contables**, no de instantes.
 
-### 2.2 Períodos mensuales — **decisión pendiente de Noe (D-1)**
+### 2.2 Períodos mensuales — **confirmado por Noe (D-1)**
 
-**Propongo períodos mensuales** alineados al mes natural, generados por año para la empresa, **como propuesta de
-organización contable**, no como una obligación tributaria.
+Noe respondió expresamente: «**Sí, mensuales y con historial**». Los períodos son **mensuales**, alineados al
+mes natural, con generación por año para la empresa, **como organización contable** y no como obligación
+tributaria.
 
 Razones, todas de organización interna:
 
@@ -65,9 +73,10 @@ Razones, todas de organización interna:
 > diseño no la deduce ni la impone.
 > Fuente: <https://www.sri.gob.ec/impuesto-al-valor-agregado-iva>
 
-El diseño **no depende** de que sean mensuales: la tabla guarda rangos arbitrarios, así que si Noe prefiere
-períodos quincenales, semestrales, anuales o de duración libre, cambia sólo quién crea las filas, no el contrato
-ni la validación. **No se codifica la regla mensual en el dominio.**
+El diseño **sigue sin depender** de que sean mensuales: la tabla guarda rangos arbitrarios. La regla mensual
+vive en la API (`POST /periods` recibe `year` y `month`, y el servidor calcula el mes natural) y en
+`AccountingPeriod.ForMonth`; `AccountingPeriod.Create` acepta cualquier rango válido. Cambiar la duración más
+adelante no toca el esquema ni la validación de fechas, sólo quién crea las filas.
 
 ### 2.3 Prohibición de superposición
 
@@ -160,7 +169,7 @@ Sólo dos estados, `Open` y `Closed`, y dos transiciones, ambas reversibles:
 
 | Acción | Permiso | Estado |
 |---|---|---|
-| Cerrar un período | `accounting.periods.close` | **EXISTE** (`AccountingModule.cs:46`) |
+| Cerrar un período | `accounting.periods.close` | **EXISTE** (`AccountingModule.cs:54`) |
 | Reabrir un período | `accounting.periods.close`, **el mismo** | **EXISTE**: su descripción declarada ya es «Cerrar y reabrir períodos contables» |
 | Crear un período | `accounting.periods.close` (reutilizado) | **PROPUESTO** reutilizarlo |
 | Listar períodos | `accounting.entries.read` (**EXISTE**) | **PROPUESTO** reutilizarlo |
@@ -185,10 +194,11 @@ Sólo dos estados, `Open` y `Closed`, y dos transiciones, ambas reversibles:
 | `ReopenedAtUtc` / `ReopenedBy` | Instante UTC y usuario de la última reapertura |
 | `Reason` | **Obligatorio al reabrir**, opcional al cerrar |
 
-- **Decisión D-4:** los campos anteriores guardan sólo **la última** transición. Un historial completo
-  (`accounting.accounting_period_events`, una fila por transición) es más auditable y lo **recomiendo**, pero
-  añade tabla y migración. Si Noe quiere auditoría completa de cierres, hay que decidirlo **ahora**, porque
-  cambia el esquema.
+- **Decisión D-4, confirmada por Noe («con historial») e implementada:** los campos anteriores son un atajo de
+  lectura con **la última** transición; la verdad auditable está en `accounting.accounting_period_events`, una
+  fila por transición (creación, cierre y reapertura) con empresa, usuario del contexto confiable, instante UTC
+  y motivo. La fila del período y su evento se guardan **en la misma transacción**, así que no puede existir un
+  cierre sin su evento ni un evento sin su cierre.
 - Los instantes de auditoría **sí** son `timestamptz` UTC: son hechos del sistema, no fechas contables (§3.4).
 
 ### 3.3 Cierre operativo frente a cierre contable definitivo
@@ -422,7 +432,13 @@ Nueva entrada **«Períodos contables»** en `ShellViewModel`, junto a «Plan de
   `POST /api/v1/accounting/periods`, `POST /api/v1/accounting/periods/{id}/close`,
   `POST /api/v1/accounting/periods/{id}/reopen`, siguiendo las convenciones CRUD v1.
 
-## 6. Plan de pruebas (PROPUESTO)
+## 6. Plan de pruebas
+
+> **Estado:** los casos de **fechas límite, superposición (incluida la concurrente), aislamiento, permisos,
+> transiciones, historial y generación anual** están implementados y pasan
+> (`AccountingPeriodTests`, `AccountingPeriodApiTests`, `PeriodsFrontendTests`). Los casos **12 a 15, 19 a 23,
+> 26 y 27** dependen de conectar la regla a la contabilización y quedan para el **PR B**, porque hoy cerrar un
+> período no rechaza ningún asiento.
 
 **Fechas límite y rangos** (unitarias + integración)
 
@@ -484,13 +500,92 @@ Nueva entrada **«Períodos contables»** en `ShellViewModel`, junto a «Plan de
 
 | # | Decisión | Opciones | **Recomiendo** | Razón |
 |---|---|---|---|---|
-| **D-1** | Duración del período | Mensual · quincenal · semestral · anual · libre | **Mensual**, como organización contable | Un período corto acota el daño de un error y coincide con el corte con que ya se revisan cifras. **No se deriva del IVA:** el SRI contempla declaraciones mensuales **y semestrales**, así que no hay un ciclo único del que deducirlo. La tabla guarda rangos libres, así que cambiarlo después no toca el contrato. **Pendiente de Noe.** |
-| **D-2** | Cómo se impide la superposición | `EXCLUDE USING gist` + `btree_gist` · comprobación transaccional con `SERIALIZABLE` y reintentos | **`EXCLUDE USING gist`**, con la extensión habilitada en cada base | `btree_gist` es *trusted* en PostgreSQL 17: un usuario no superusuario con `CREATE` sobre la base puede instalarla. Comprobar si ya existe o coordinar su habilitación con el integrador (§2.3). No se requieren privilegios de superusuario por defecto ni se ha verificado Neon. Si el proveedor impide habilitarla, validar la alternativa transaccional. |
+| **D-1** ✅ **decidida** | Duración del período | Mensual · quincenal · semestral · anual · libre | **Mensual** — **confirmado por Noe** («Sí, mensuales y con historial») e implementado | Un período corto acota el daño de un error y coincide con el corte con que ya se revisan cifras. **No se deriva del IVA:** el SRI contempla declaraciones mensuales **y semestrales**, así que no hay un ciclo único del que deducirlo. La tabla guarda rangos libres, así que cambiarlo después no toca el contrato. |
+| **D-2** ✅ **implementada** | Cómo se impide la superposición | `EXCLUDE USING gist` + `btree_gist` · comprobación transaccional con `SERIALIZABLE` y reintentos | **`EXCLUDE USING gist`**, con la extensión habilitada en cada base | `btree_gist` es *trusted* en PostgreSQL 17: un usuario no superusuario con `CREATE` sobre la base puede instalarla. **Comprobado en Docker local:** el rol `erp_migrator`, dueño de la base, la crea sin ser superusuario, y una prueba lee `pg_extension` para confirmarlo (§9.4). **Neon y las bases compartidas siguen sin verificar.** Si el proveedor impide habilitarla, validar la alternativa transaccional. |
 | **D-3** | Qué pasa con las empresas sin períodos al activar la regla | Activar y que falle · sembrar antes · presumir abierto | **Sembrar antes de activar**, con «generar doce meses» en la pantalla | Presumir abierto contradice el contrato. Activar sin sembrar deja a las empresas sin poder facturar. |
-| **D-4** | Alcance de la auditoría de cierres | Última transición en la fila · tabla de eventos | **Tabla de eventos** | Es la opción auditable y hay que decidirla **ya**: añadir el historial después exige otra migración. |
+| **D-4** ✅ **decidida** | Alcance de la auditoría de cierres | Última transición en la fila · tabla de eventos | **Tabla de eventos** — **confirmado por Noe** («con historial») e implementado | Es la opción auditable y se decidió antes de la migración. `accounting_period_events` guarda una fila por transición y se escribe en la misma transacción que la transición (§3.2, §9.1). |
 | **D-5** | Qué hace un cierre con operaciones en vuelo, y cuánto espera | Esperar sin límite · **esperar con `lock_timeout`** · fallar ya (`NOWAIT`) | **Esperar con plazo limitado y cancelable**, propongo `lock_timeout = 5s` y `period_close_busy` (409) | La duración de la espera **no es predecible**: depende de las transacciones que tengan la fila, y una transacción colgada la retendría indefinidamente. `NOWAIT` falla ante cualquier contabilización simultánea. El plazo exacto es lo que conviene acordar. Al agotarse, el período sigue **abierto** y el reintento es seguro. |
 | **D-6** | ¿Hace falta un permiso nuevo para períodos? | Reutilizar `accounting.periods.close` para crear/cerrar/reabrir · añadir `accounting.periods.manage` | **Reutilizar el existente**, con motivo obligatorio al reabrir y auditoría | `accounting.periods.close` **ya existe** y su descripción declarada ya es «Cerrar y reabrir períodos contables», así que reabrir no necesita nada nuevo. Para **crear** el nombre queda algo estrecho frente a su alcance: ésa es la única parte a confirmar. Un permiso más que siempre se asigna junto al primero sólo añade configuración ambigua. |
 | **D-7** | ¿Cierre contable definitivo en #36? | Incluirlo · dejarlo fuera | **Dejarlo fuera** | Arrastra asientos de cierre de resultados y traspaso a patrimonio: es un proceso completo que no está en los criterios de aceptación de #36. |
+
+## 9. Estado de la implementación (PR A: catálogo, historial y pantalla)
+
+> **Lo que este PR NO hace:** no conecta la validación a `AccountingPostingService` (§4 sigue PROPUESTO), no
+> toca Ventas, Compras ni la infraestructura de **#35**, y no implementa asientos manuales, balance ni reversos.
+> **Cerrar un período todavía no bloquea nuevas contabilizaciones**, y tanto la pantalla como el controlador lo
+> advierten por escrito.
+
+### 9.1 Piezas entregadas
+
+| Pieza | Archivo |
+|---|---|
+| Dominio del período (rango inclusivo, `ForMonth`, `Close`, `Reopen`) | `Models/AccountingPeriod.cs` |
+| Historial auditable | `Models/AccountingPeriodEvent.cs` |
+| Modelo y restricciones | `Data/AccountingDbContext.cs` |
+| Migración con RLS, grants, FK compuesta y exclusión | `Data/Migrations/20261129001052_AccountingPeriods.cs` |
+| Servicio (catálogo, generación anual, transiciones + historial) | `Services/AccountingPeriodService.cs` |
+| DTOs y validadores | `Dtos/AccountingPeriodDtos.cs`, `Validators/AccountingPeriodValidators.cs` |
+| API | `Controllers/AccountingPeriodsController.cs` |
+| Pantalla Avalonia | `Modules/Accounting/PeriodsApi.cs`, `ViewModels/PeriodsViewModel.cs`, `Views/PeriodsView.axaml` |
+| Registro mínimo de la pantalla | `Shell/PageFactory.cs`, `Shell/ShellViewModel.cs`, `ViewLocator.cs` |
+
+### 9.2 API
+
+| Endpoint | Permiso | Notas |
+|---|---|---|
+| `GET /api/v1/accounting/periods` | `accounting.entries.read` | Paginado (contrato CRUD v1), del más reciente al más antiguo |
+| `GET /api/v1/accounting/periods/{id}` | `accounting.entries.read` | 404 si no es de la empresa activa |
+| `GET /api/v1/accounting/periods/{id}/history` | `accounting.entries.read` | Historial del más antiguo al más reciente |
+| `POST /api/v1/accounting/periods` | `accounting.periods.close` | Cuerpo `{ year, month }`; el servidor calcula el mes natural |
+| `POST /api/v1/accounting/periods/generate-year` | `accounting.periods.close` | Doce meses del año, sin resultados parciales |
+| `POST /api/v1/accounting/periods/{id}/close` | `accounting.periods.close` | Motivo **opcional** |
+| `POST /api/v1/accounting/periods/{id}/reopen` | `accounting.periods.close` | Motivo **obligatorio** |
+
+Códigos de error estables: `period_month_invalid`, `period_name_invalid`, `period_range_invalid`,
+`period_reason_required`, `period_reason_invalid` (422); `period_overlaps_existing`, `period_name_duplicated`,
+`period_already_closed`, `period_already_open` (409); período de otra empresa o inexistente, 404.
+
+**Reutilización de permisos, sin códigos nuevos (D-6).** Consultar usa `accounting.entries.read`, el mismo
+permiso del libro diario; administrar usa `accounting.periods.close`, que ya estaba declarado. **El rol
+«Consulta» no incluye hoy `accounting.entries.read`**, así que no verá esta pantalla: concederlo es una decisión
+del equipo y **no se ha modificado automáticamente**. Las pruebas de integración lo conceden sólo en la base de
+pruebas para comprobar la reutilización.
+
+### 9.3 Generación anual: qué ocurre con un año a medias
+
+- Un mes que **ya existe** se deja **intacto**: no se sobrescribe, no se renombra y **no se reabre** si estaba
+  cerrado. La respuesta informa `created` y `skipped`, y devuelve los doce meses.
+- Si algún mes **choca** con un período de otro rango (por ejemplo uno que cruza dos meses), la operación
+  responde 409 `period_overlaps_existing` y **no se crea ninguno**: toda la generación va en una sola
+  transacción, así que no queda un año a medias. Probado con un período sembrado del 15/03 al 20/04.
+- La generación y el alta toman un **bloqueo por empresa** (`pg_advisory_xact_lock`) que se libera al terminar
+  la transacción, y aun así la garantía final es la restricción de exclusión: dos altas simultáneas del mismo
+  mes dejan **un** período y **un** evento de creación.
+
+### 9.4 `btree_gist` comprobada de verdad con el rol migrator
+
+La migración ejecuta `CREATE EXTENSION IF NOT EXISTS btree_gist` **antes** de crear la tabla, porque el
+`EXCLUDE USING gist` compara `tenant_id` por igualdad y el operador `=` de `uuid` sólo está disponible en gist a
+través de esa extensión. En Docker local el rol `erp_migrator` es **dueño** de la base de pruebas, de modo que
+la crea sin ser superusuario; una prueba de integración lo verifica leyendo `pg_extension` y
+`pg_constraint`, además de que RLS quede **habilitada y forzada** en ambas tablas.
+
+**No se ha verificado en Neon ni en ninguna base compartida** (esta entrega no las toca). Si el proveedor
+impidiera habilitar la extensión, habría que volver a **D-2** y usar la alternativa transaccional.
+
+### 9.5 Pendiente para el PR B, y una corrección al análisis anterior
+
+- **Consultar el período antes de mover inventario no sustituye a #35.** Aunque la contabilización comprobara el
+  período antes de tocar existencias, el período **podría cerrarse después**, con el documento confirmado y el
+  inventario ya movido en otra transacción. Mientras `SaleService` use transacciones independientes, activar el
+  rechazo contable puede dejar inventario movido sin asiento. Por eso la regla **no se activa** hasta que #35
+  comparta la transacción del documento.
+- **Los bloqueos de PostgreSQL dependen de la transacción, no del seguimiento de EF.** Al conectar la regla
+  habrá que **leer el estado vigente del período dentro de la transacción que guarda el asiento** (con el
+  bloqueo que corresponda, §4.5) y no reutilizar valores ya cargados en el `ChangeTracker`: una entidad leída
+  antes puede estar desactualizada y el bloqueo de fila sólo vale mientras la transacción siga abierta.
+- **Siembra de empresas sin períodos (D-3):** sigue siendo requisito antes de activar la regla. La pantalla ya
+  permite generar los doce meses de un año, que es la herramienta para prepararlas.
 
 ## 8. Referencias
 

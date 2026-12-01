@@ -89,6 +89,8 @@ public sealed class TenantMembership
 
     public static TenantMembership Create(Guid id, Guid tenantId, Guid userId, DateTimeOffset nowUtc) =>
         new() { Id = id, TenantId = tenantId, UserId = userId, Status = MembershipStatus.Active, CreatedAtUtc = nowUtc };
+
+    public void SetStatus(MembershipStatus status) => Status = status;
 }
 
 /// <summary>Rol definido por tenant. Los permisos son códigos del catálogo de cada módulo.</summary>
@@ -108,6 +110,12 @@ public sealed class Role : ITenantOwned
 
     public static Role Create(Guid id, Guid tenantId, string name, bool isSystem) =>
         new() { Id = id, TenantId = tenantId, Name = name.Trim(), IsSystem = isSystem };
+
+    public void Rename(string name)
+    {
+        if (IsSystem) throw new InvalidOperationException("Los roles del sistema no se pueden renombrar.");
+        Name = name.Trim();
+    }
 }
 
 public sealed class RolePermission : ITenantOwned

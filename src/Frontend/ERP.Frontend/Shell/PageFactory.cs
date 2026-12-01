@@ -36,12 +36,19 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, Frontend
 
     public BranchesViewModel Branches() => new(api, session);
 
+    public MembershipRolesViewModel MembershipRoles() => new(api, session);
+
     public ModulePlaceholderViewModel Placeholder(FrontendModule module) => new(module);
 
     // Contabilidad (Romero)
     public AccountsViewModel AccountingAccounts() => new(new AccountingApi(api), session);
 
     public JournalViewModel AccountingJournal() => new(new JournalApi(api));
+
+    public PostingAccountsViewModel AccountingPostingAccounts() =>
+        new(new PostingAccountsApi(api), new AccountingApi(api), session);
+
+    public PeriodsViewModel AccountingPeriods() => new(new PeriodsApi(api), session);
 
     // Inventario (Mendoza)
     public UnitsViewModel InventoryUnits() => new(new InventoryApi(api), session);

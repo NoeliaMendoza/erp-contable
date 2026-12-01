@@ -8,7 +8,8 @@ Contabilidad **no** modificó `ERP.Modules.Sales`; el cambio es de Ventas.
 
 > **Lo que sigue pendiente es distinto de este bloqueo:** la atomicidad entre módulos es **PLAT-03 (#35, Reyes)**
 > y **no** la resuelve el PR #51 (ver «Lo que el PR #51 no resuelve»). El contrato definitivo
-> `IPostingAccountMap` de **#36** tampoco existe todavía: el mapeo actual es provisional.
+> `IPostingAccountMap` de **#36** ya existe (primera parte de #36, rama `feature/accounting-configuracion`),
+> pero Ventas **aún no lo consume**: el mapeo que usa este documento sigue siendo provisional.
 
 ## Qué cambió en Contabilidad
 
@@ -68,8 +69,8 @@ Para no leer este cambio como más de lo que es:
   **Este documento no debe citarse como evidencia de rollback entre módulos.**
 - **No es el contrato definitivo.** `Sales:PostingAccounts:<tenantId>` es un mapeo **provisional** en
   configuración, igual que `Purchases:PostingAccounts:<tenantId>`. El contrato `IPostingAccountMap` de
-  **#36 todavía no existe**: está sólo **propuesto** en [acc04-diseno.md](acc04-diseno.md) §3, pendiente de
-  acuerdo con Michael y Torres. Mientras siga en configuración, cambiar una cuenta exige editar ajustes y
+  **#36 ya existe** y está implementado (ver [acc04-diseno.md](acc04-diseno.md) §11), pero **Ventas todavía no
+  lo consume**: los pasos para migrar están en §11.2 de ese documento. Mientras siga en configuración, cambiar una cuenta exige editar ajustes y
   redesplegar, no una pantalla, y nada valida que el código configurado exista en el plan hasta el momento de
   contabilizar.
 - **No toca los períodos contables.** `period_closed` sigue declarado y **no** evaluado (#36).

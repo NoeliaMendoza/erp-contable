@@ -113,6 +113,135 @@ namespace ERP.Modules.Accounting.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ERP.Modules.Accounting.Models.AccountingPeriod", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ClosedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at_utc");
+
+                    b.Property<Guid?>("ClosedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("closed_by");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateOnly>("EndDate")
+                        .HasColumnType("date")
+                        .HasColumnName("end_date");
+
+                    b.Property<string>("LastReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("last_reason");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset?>("ReopenedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reopened_at_utc");
+
+                    b.Property<Guid?>("ReopenedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reopened_by");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date")
+                        .HasColumnName("start_date");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_accounting_periods");
+
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_accounting_periods_tenant_id_id");
+
+                    b.HasIndex("TenantId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_accounting_periods_tenant_id_name");
+
+                    b.HasIndex("TenantId", "StartDate", "EndDate")
+                        .HasDatabaseName("ix_accounting_periods_tenant_id_start_date_end_date");
+
+                    b.ToTable("accounting_periods", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("ck_accounting_periods_name", "length(btrim(name)) BETWEEN 1 AND 40");
+
+                            t.HasCheckConstraint("ck_accounting_periods_range", "start_date <= end_date");
+
+                            t.HasCheckConstraint("ck_accounting_periods_status", "status IN ('Open', 'Closed')");
+                        });
+                });
+
+            modelBuilder.Entity("ERP.Modules.Accounting.Models.AccountingPeriodEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("action");
+
+                    b.Property<DateTimeOffset>("AtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at_utc");
+
+                    b.Property<Guid?>("ByUser")
+                        .HasColumnType("uuid")
+                        .HasColumnName("by_user");
+
+                    b.Property<Guid>("PeriodId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("period_id");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_accounting_period_events");
+
+                    b.HasIndex("TenantId", "PeriodId", "AtUtc")
+                        .HasDatabaseName("ix_accounting_period_events_tenant_id_period_id_at_utc");
+
+                    b.ToTable("accounting_period_events", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("ck_accounting_period_events_action", "action IN ('Created', 'Closed', 'Reopened')");
+                        });
+                });
+
             modelBuilder.Entity("ERP.Modules.Accounting.Models.JournalEntryEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -251,6 +380,41 @@ namespace ERP.Modules.Accounting.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ERP.Modules.Accounting.Models.PostingAccountMapEntry", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Function")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("function");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("TenantId", "Function")
+                        .HasName("pk_posting_account_map");
+
+                    b.HasIndex("TenantId", "AccountId")
+                        .HasDatabaseName("ix_posting_account_map_tenant_id_account_id");
+
+                    b.ToTable("posting_account_map", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("ck_posting_account_map_function", "function IN ('Cash', 'Revenue', 'Inventory', 'CostOfGoodsSold', 'VatPurchases', 'VatPayable', 'AccountsReceivable', 'AccountsPayable')");
+                        });
+                });
+
             modelBuilder.Entity("ERP.Modules.Accounting.Models.Account", b =>
                 {
                     b.HasOne("ERP.Modules.Accounting.Models.Account", null)
@@ -259,6 +423,17 @@ namespace ERP.Modules.Accounting.Data.Migrations
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_accounts_accounts_tenant_id_parent_id");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Accounting.Models.AccountingPeriodEvent", b =>
+                {
+                    b.HasOne("ERP.Modules.Accounting.Models.AccountingPeriod", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PeriodId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_accounting_period_events_accounting_periods_tenant_id_perio");
                 });
 
             modelBuilder.Entity("ERP.Modules.Accounting.Models.JournalEntryLineEntity", b =>
@@ -278,6 +453,17 @@ namespace ERP.Modules.Accounting.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_journal_entry_lines_journal_entries_tenant_id_journal_entry");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Accounting.Models.PostingAccountMapEntry", b =>
+                {
+                    b.HasOne("ERP.Modules.Accounting.Models.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "AccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_posting_account_map_accounts_tenant_id_account_id");
                 });
 #pragma warning restore 612, 618
         }

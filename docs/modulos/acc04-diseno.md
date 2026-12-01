@@ -1,14 +1,17 @@
 # ACC-04 · Diseño de configuración contable por empresa (#36)
 
-**Autor:** Romero (joel1251) · **Fecha:** 28/11/2026 · **Estado del documento:** propuesta de diseño
+**Autor:** Romero (joel1251) · **Fecha:** 28/11/2026 · **Estado del documento:** diseño; la primera parte (configuración y contrato) ya está implementada, ver §11
 
-> **Este documento es diseño, no implementación.** No se ha escrito código de #36.
-> Cada apartado marca explícitamente qué **EXISTE** hoy en la rama y qué está **PROPUESTO**.
+> **La primera parte de #36 ya está implementada** (configuración de cuentas por empresa y contrato de
+> consulta): §11 enumera lo entregado y los ajustes respecto a este diseño. Períodos, asientos manuales,
+> balance de comprobación y reversos **siguen siendo propuesta**; #36 **no** está terminada.
 >
-> **Requisito de arranque:** #36 no empieza su implementación hasta que **#17 esté integrada en `main`**.
-> La rama de #17 combina `origin/main` (`4b82bf9`) con el trabajo contable y se presenta en un PR en
-> borrador: sigue pendiente resolver la incompatibilidad de Ventas y la aceptación de Noe. Este archivo
-> es el único entregable de #36 por ahora; no declara implementada esa tarea.
+> Los apartados §2–§7 conservan la redacción original del diseño y sus marcas **EXISTE** / **PROPUESTO**
+> del momento en que se escribieron. Para saber qué hay hoy en el código, §11 manda sobre esas marcas.
+>
+> **Requisito de arranque (cumplido):** #17 se integró en `main` mediante el PR #50, commit `f8da4be`,
+> con la incompatibilidad de Ventas resuelta en #51. La implementación de esta primera parte vive en la
+> rama `feature/accounting-configuracion`.
 
 ## 1. Punto de partida comprobado
 
@@ -21,8 +24,8 @@
 | Error `posting_account_not_available` (422) cuando una cuenta no existe, está inactiva o no admite movimientos | **EXISTE** (#17) |
 | Compras resuelve sus cuentas desde `Purchases:PostingAccounts:<tenantId>` (`Inventory`, `Cash`) | **EXISTE** (#47, provisional) |
 | Ventas resuelve sus cuentas desde `Sales:PostingAccounts:<tenantId>` (`Cash`, `Revenue`, `VatPayable`, `CostOfGoodsSold`, `Inventory`) y valida antes de mover inventario | **EXISTE** (#51, provisional) |
-| Error `posting_account_not_configured` (422) cuando falta una cuenta del mapeo provisional | **EXISTE** en Ventas (#51); **PROPUESTO** para el contrato de este documento |
-| Tabla/servicio de configuración de cuentas por función | **PROPUESTO** (este documento) |
+| Error `posting_account_not_configured` (422) cuando falta una cuenta del mapeo provisional | **EXISTE** en Ventas (#51) y ahora también en el contrato (`PostingAccountNotConfiguredException`, §11) |
+| Tabla/servicio de configuración de cuentas por función | **IMPLEMENTADO** en la primera parte de #36 (§11) |
 | Períodos contables, asientos manuales, balance de comprobación | **PROPUESTO**, fuera de esta etapa (§8) |
 
 El contrato ACUERDO-02 ya fija la regla que este diseño implementa
@@ -341,7 +344,7 @@ No necesita `PaginationBar`: son ocho filas fijas.
 | Paso | Quién | Qué | Precondición |
 |---|---|---|---|
 | 0 | Romero | #17 integrada en `main` | PR de #17 aprobado |
-| 1 | Romero | Tabla + migración + `IPostingAccountMap` + pantalla + endpoints | Paso 0 |
+| 1 | Romero | Tabla + migración + `IPostingAccountMap` + pantalla + endpoints | Paso 0 — **hecho** (§11) |
 | 2 | Michael (Ventas) | Reemplazar `Sales:PostingAccounts:<tenantId>` por `ResolveAsync`; borrar la sección de configuración y su uso en `SalesApiTests`. Conservar el orden existente: descartar primero el reintento y resolver las cuentas **antes** de mover inventario (§4.5) | Paso 1 |
 | 3 | Torres (Compras) | Reemplazar `Purchases:PostingAccounts:<tenantId>` por `ResolveAsync`; borrar la sección de configuración y su uso en `PurchasesApiTests` | Paso 1 |
 | 4 | Romero | Quitar del contrato la mención al mapeo provisional y actualizar docs/contratos-modulos.md | Pasos 2 y 3 |
@@ -425,3 +428,69 @@ Las entregas 2 y 4 son paralelizables entre sí. La 3 es la única que necesita 
 - docs/contratos-modulos.md — ACUERDO-02 (#12), «Cuentas y responsabilidad de cada operación», «Fallos y transacción».
 - docs/modulos/acc03-integracion-ventas.md — por qué se rechazaban los nombres de cuenta y cómo Ventas pasó a códigos (#51).
 - docs/contribucion-git.md — §Migraciones (generar sobre `main` actualizado) y §Archivos compartidos.
+
+## 11. Estado de la implementación (primera parte de #36, 28/11/2026)
+
+Entregado en `feature/accounting-configuracion`, **sin tocar Ventas ni Compras**:
+
+| Pieza | Dónde |
+|---|---|
+| Contrato `IPostingAccountMap`, `PostingAccountFunction` (8 funciones), `PostingAccountSet`, `PostingAccountAssignment`, `PostingAccountNotConfiguredException` | `ERP.Modules.Accounting.Contracts/IPostingAccountMap.cs` |
+| Tabla `accounting.posting_account_map` con PK `(tenant_id, function)`, FK compuesta `(tenant_id, account_id)` → `accounting.accounts` (`ON DELETE RESTRICT`), `updated_at_utc`/`updated_by` y RLS forzada en la misma migración | `Models/PostingAccountMapEntry.cs`, `Data/AccountingDbContext.cs`, migración `AccountingPostingAccountMap` |
+| Servicio (resolver, listar, asignar, cambiar, quitar) | `Services/PostingAccountMapService.cs` |
+| API `GET/PUT/DELETE /api/v1/accounting/posting-accounts` | `Controllers/PostingAccountsController.cs` |
+| Pantalla «Cuentas por operación» | `Modules/Accounting/{PostingAccountsApi.cs, ViewModels, Views}` |
+
+Lo que **no** entra en esta etapa y sigue como propuesta: períodos contables (§8, entrega 2), asientos
+manuales (entrega 3), balance de comprobación (entrega 4) y el reverso de #34. `period_closed` continúa
+declarado y **sin evaluar**.
+
+### 11.1 Ajustes respecto a este diseño (y por qué)
+
+- **Un `PUT` y un `DELETE` por función** (`.../posting-accounts/{function}`) en lugar del `PUT` único de §5:
+  quitar una asignación es una operación propia y así tiene su verbo, en vez de un «asignar con valor nulo».
+  Una función desconocida en la ruta es **400** de validación, no 404.
+- **Dos códigos al guardar**, para no mezclar causas: una cuenta que no existe en el plan de la empresa activa
+  reutiliza `posting_account_not_available` (#17), y una cuenta que existe pero está inactiva o no admite
+  movimientos devuelve el nuevo **`posting_account_not_postable`** (422). Al **resolver** sigue habiendo un
+  único código contractual, `posting_account_not_configured`, como exige #36.
+- **Quitar una función no configurada es 404** (`NotFoundException`), no un éxito silencioso.
+- **El enum también se valida en la base** con `ck_posting_account_map_function`: el contrato es cerrado y la
+  tabla no debe poder guardar una función inventada.
+- **Permisos (§4.6, sin ampliar la decisión)**: la consulta reutiliza `accounting.accounts.read` y la edición
+  usa el nuevo `accounting.posting-map.write`. No se añadió ningún otro permiso.
+- **Decisiones abiertas intactas**: D-3 sigue como aviso y **no** se valida la naturaleza de la cuenta contra la
+  función; D-4 se respeta (sin historial, sólo `updated_at_utc`/`updated_by`); D-5 se respeta (`AccountsReceivable`
+  y `AccountsPayable` se configuran pero nadie las exige todavía). Ninguna se resolvió por cuenta propia.
+
+### 11.2 Cómo adoptarán el contrato Michael (Ventas) y Torres (Compras)
+
+Sus servicios **no** se modificaron: `Sales:PostingAccounts:<tenantId>` y
+`Purchases:PostingAccounts:<tenantId>` siguen funcionando igual y sus pruebas siguen pasando. Los pasos 2 y 3
+de §6 continúan siendo suyos, son independientes entre sí y cada uno consiste en:
+
+1. Inyectar `IPostingAccountMap` (ya registrado en `AccountingModule`; es un contrato servidor-a-servidor y
+   **no** exige ningún permiso de Contabilidad al usuario de Ventas o Compras).
+2. Sustituir la lectura de `IConfiguration` por **una sola** llamada con el conjunto completo que el asiento
+   necesita, y leer los códigos del `PostingAccountSet` devuelto:
+
+```csharp
+// Ventas: sólo las funciones que este asiento usa de verdad.
+var functions = new List<PostingAccountFunction> { PostingAccountFunction.Cash, PostingAccountFunction.Revenue };
+if (vatAmount > 0) { functions.Add(PostingAccountFunction.VatPayable); }
+if (movesInventory) { functions.Add(PostingAccountFunction.Inventory); functions.Add(PostingAccountFunction.CostOfGoodsSold); }
+
+var accounts = await postingAccounts.ResolveAsync(functions, ct);   // 422 posting_account_not_configured si falta algo
+var cashCode = accounts[PostingAccountFunction.Cash];               // Compras: Inventory + Cash (+ VatPurchases)
+```
+
+3. Conservar el orden de §4.5: **primero** descartar el reintento idempotente (una venta ya confirmada no
+   vuelve a consultar el mapeo) y **después** resolver las cuentas, siempre **antes** de mover inventario.
+4. Borrar su sección de configuración provisional y su uso en `SalesApiTests` / `PurchasesApiTests`, sustituyendo
+   el arranque de la prueba por la configuración vía API (`PUT /api/v1/accounting/posting-accounts/{function}`)
+   o insertando las filas del mapeo con el contexto de empresa.
+5. Dejar de lanzar `posting_account_not_configured` desde su propio código: a partir de ese paso lo emite el
+   contrato. Compras puede retirar entonces `purchase_posting_accounts_invalid`.
+
+El paso 4 de §6 (limpiar la mención al mapeo provisional en docs/contratos-modulos.md) sigue siendo de Romero y
+sólo se hace cuando los dos consumidores hayan migrado.

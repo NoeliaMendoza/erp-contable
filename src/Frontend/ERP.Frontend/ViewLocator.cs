@@ -32,6 +32,7 @@ public sealed class ViewLocator : IDataTemplate
         [typeof(ShellViewModel)] = () => new ShellView(),
         [typeof(DashboardViewModel)] = () => new DashboardView(),
         [typeof(BranchesViewModel)] = () => new BranchesView(),
+        [typeof(MembershipRolesViewModel)] = () => new MembershipRolesView(),
         [typeof(ComponentGalleryViewModel)] = () => new ComponentGalleryView(),
         [typeof(ReportingDashboardViewModel)] = () => new ReportingDashboardView(),
         [typeof(ModulePlaceholderViewModel)] = () => new ModulePlaceholderView(),
@@ -39,6 +40,8 @@ public sealed class ViewLocator : IDataTemplate
         // Contabilidad (Romero)
         [typeof(AccountsViewModel)] = () => new AccountsView(),
         [typeof(JournalViewModel)] = () => new JournalView(),
+        [typeof(PostingAccountsViewModel)] = () => new PostingAccountsView(),
+        [typeof(PeriodsViewModel)] = () => new PeriodsView(),
 
         // Inventario (Mendoza)
         [typeof(UnitsViewModel)] = () => new UnitsView(),
