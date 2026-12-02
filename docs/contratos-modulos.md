@@ -388,8 +388,31 @@ guardarse en **una misma conexión y transacción PostgreSQL**, manteniendo la e
 Los servicios participantes no hacen commits propios ni cambian el tenant. Ante una excepción se revierte todo;
 la interfaz no confirma una venta o recepción parcialmente guardada.
 
-La confirmación de Compras abre la transacción con `InSharedTenantTransactionAsync`. Inventario y Contabilidad
-se incorporan mediante `UseTransactionAsync`. Los contratos siguen sin depender de EF, Npgsql ni ASP.NET.
+La confirmación de Compras y la de Ventas abren la transacción raíz con `InSharedTenantTransactionAsync`.
+Inventario y Contabilidad se incorporan mediante `UseTransactionAsync`; las llamadas reciben el mismo
+`SharedTenantTransactionContext` scoped por solicitud. El interceptor fija `app.tenant_id` y `app.user_id`
+al iniciar la transacción raíz; como todos usan la misma conexión PostgreSQL, RLS conserva ese contexto hasta
+commit o rollback. Los servicios participantes solo guardan sus cambios y propagan errores: nunca confirman
+la transacción compartida.
+
+Ejemplo del límite del caso de uso (simplificado):
+
+```csharp
+return await salesDb.InSharedTenantTransactionAsync(sharedTransaction, async ct =>
+{
+    salesDb.Sales.Add(sale);
+    await salesDb.SaveChangesAsync(ct);
+    var movement = await inventory.RegisterAsync(movementRequest, ct);
+    var posting = await accounting.PostAsync(postingRequest(movement.TotalCost), ct);
+    sale.Confirm(movement.MovementId, posting.JournalEntryId);
+    await salesDb.SaveChangesAsync(ct);
+    return ToResponse(sale);
+}, cancellationToken);
+```
+
+El `DbContext` raíz es el único que confirma; si Inventario o Contabilidad falla, su excepción sale del callback
+y la transacción raíz revierte documento, movimiento y asiento. Los contratos entre módulos siguen sin depender
+de EF, Npgsql ni ASP.NET.
 Referencia: [transacciones entre contextos en EF Core](https://learn.microsoft.com/en-us/ef/core/saving/transactions#cross-context-transaction).
 
 La política y el mecanismo para saber si un período está abierto todavía requieren acuerdo e implementación;
@@ -577,10 +600,9 @@ Las validaciones de catálogo, precio y stock fallan antes de confirmar el docum
 
 PUR-02 guarda primero un borrador. Al confirmar la recepción, Compras abre la transacción y los contextos de
 Inventario y Contabilidad se incorporan a ella. Si falla la recepción o el asiento, el documento queda como borrador.
-El reintento de una compra confirmada devuelve los identificadores originales. **Ventas aún debe adoptar la
-transacción compartida:** `SaleService.ConfirmAsync` sigue abriendo una transacción **local**, así que que ya
-envíe códigos de cuenta válidos (#51) **no** demuestra rollback conjunto de documento, stock y asiento en
-Ventas. Eso depende de PLAT-03 (#35).
+El reintento de una compra confirmada devuelve los identificadores originales. Ventas también abre una transacción
+compartida al confirmar; el rollback conjunto de documento, stock y asiento está cubierto por prueba de integración
+en PLAT-03 (#35).
 Si en el futuro se separan las bases, se necesita otro acuerdo de compensación u *outbox*; no se acepta éxito parcial.
 
 ### Fuera de este acuerdo
@@ -610,7 +632,7 @@ Sigue pendiente, fuera de INV-03:
 
 | Tema | Hoy | Dónde se resuelve |
 |---|---|---|
-| Transacción compartida en Ventas | Compras ya comparte la transacción. Ventas aún abre transacciones independientes. | PLAT-03 (#35) |
+| Transacción compartida en Ventas | Compras y Ventas abren la transacción raíz compartida; Inventario y Contabilidad se enlistan en ella. | PLAT-03 (#35) |
 | Cuentas del asiento de venta | **Resuelto** (#51): códigos del plan leídos de `Sales:PostingAccounts:<tenantId>:<Function>`, validados antes de mover stock | Mapeo **provisional**; `IPostingAccountMap` ya existe (primera parte de #36) y lo reemplaza cuando Ventas y Compras migren (acc04-diseno.md §11.2) |
 | Bodega de la venta | Ventas recibe `WarehouseId` en la solicitud | Usar `GetDefaultWarehouseAsync` y guardarla en el documento (SAL-02) |
 

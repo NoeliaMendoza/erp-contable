@@ -107,6 +107,12 @@ public sealed class OidcAuthenticationApiTests(PostgresFixture db) : IAsyncLifet
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Null(response.Headers.Location);
+        var policy = Assert.Single(response.Headers.GetValues("Content-Security-Policy"));
+        Assert.DoesNotContain("unsafe-inline", policy, StringComparison.Ordinal);
+        var nonce = System.Text.RegularExpressions.Regex.Match(policy, "style-src 'nonce-([^']+)'").Groups[1].Value;
+        Assert.NotEmpty(nonce);
+        var html = await response.Content.ReadAsStringAsync(Ct);
+        Assert.Contains($"<style nonce=\"{nonce}\">", html, StringComparison.Ordinal);
     }
 
     [Fact]

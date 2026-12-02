@@ -3,12 +3,17 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using ERP.BuildingBlocks.Paging;
 using ERP.DbMigrator;
+using ERP.Infrastructure.Persistence;
 using ERP.Infrastructure.Tenancy;
 using ERP.IntegrationTests.Infrastructure;
+using ERP.Modules.Accounting.Data;
 using ERP.Modules.Accounting.Dtos;
 using ERP.Modules.Inventory.Contracts;
+using ERP.Modules.Inventory.Data;
 using ERP.Modules.Inventory.Dtos;
+using ERP.Modules.Sales.Data;
 using ERP.Modules.Sales.Dtos;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
@@ -154,6 +159,81 @@ public sealed class SalesApiTests(PostgresFixture db)
         var stock = await andina.GetFromJsonAsync<StockReportResponse>(
             $"/api/v1/stock?search={product.Sku}&warehouseId={warehouse.Id:D}", Ct);
         Assert.Equal(10m, Assert.Single(stock!.Items.Items).QuantityOnHand);
+    }
+
+    [Fact]
+    public async Task Si_falla_el_asiento_se_revierten_la_venta_y_el_movimiento_de_stock()
+    {
+        var postingCodes = CreatePostingAccountCodes();
+        await using var api = new ErpApiFactory(db, SalesPostingSettings(DevelopmentSeeder.TenantAndinaId, postingCodes));
+        using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        var (product, warehouse) = await CreateStockedProductAsync(api, andina);
+        var customer = await CreateCustomerAsync(andina);
+        var idempotencyKey = $"sales-rollback:{Guid.NewGuid():D}";
+        var request = new ConfirmSaleRequest(customer.Id, new DateOnly(2026, 12, 1),
+            idempotencyKey, warehouse.Id, [new SaleLineRequest(product.Id, 2m)]);
+
+        using var response = await andina.PostAsJsonAsync("/api/v1/sales/confirm", request, Ct);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, System.Text.Json.JsonElement>>(Ct);
+        Assert.Equal("posting_account_not_available", problem!["code"].GetString());
+        var stock = await andina.GetFromJsonAsync<StockReportResponse>(
+            $"/api/v1/stock?search={product.Sku}&warehouseId={warehouse.Id:D}", Ct);
+        Assert.Equal(10m, Assert.Single(stock!.Items.Items).QuantityOnHand);
+
+        await using var scope = api.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantSession>()
+            .ConfirmTenant(DevelopmentSeeder.TenantAndinaId, []);
+        var sales = scope.ServiceProvider.GetRequiredService<SalesDbContext>();
+        var inventory = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
+        var accounting = scope.ServiceProvider.GetRequiredService<AccountingDbContext>();
+        Assert.Equal(0, await sales.InTenantTransactionAsync(
+            token => sales.Sales.CountAsync(sale => sale.IdempotencyKey == idempotencyKey, token), Ct));
+        Assert.Equal(0, await inventory.InTenantTransactionAsync(
+            token => inventory.InventoryMovements.CountAsync(movement => movement.IdempotencyKey == idempotencyKey, token), Ct));
+        Assert.Equal(0, await accounting.InTenantTransactionAsync(
+            token => accounting.JournalEntries.CountAsync(entry => entry.IdempotencyKey == idempotencyKey, token), Ct));
+    }
+
+    [Fact]
+    public async Task Contextos_de_modulos_comparten_conexion_transaccion_y_tenant_RLS()
+    {
+        await using var api = new ErpApiFactory(db);
+        using var pacifico = api.ClientFor(DevelopmentSeeder.BrunoEmail, DevelopmentSeeder.TenantPacificoId);
+        var suffix = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        using var unitResponse = await pacifico.PostAsJsonAsync("/api/v1/units",
+            new SaveUnitRequest($"U-{suffix}", "Unidad empresa B"), Ct);
+        Assert.Equal(HttpStatusCode.Created, unitResponse.StatusCode);
+        var unit = (await unitResponse.Content.ReadFromJsonAsync<UnitResponse>(Ct))!;
+        using var productResponse = await pacifico.PostAsJsonAsync("/api/v1/products",
+            new SaveProductRequest($"P-{suffix}", "Producto empresa B", "Product", unit.Id, 1m, "ZeroRated"), Ct);
+        Assert.Equal(HttpStatusCode.Created, productResponse.StatusCode);
+        var foreignProduct = (await productResponse.Content.ReadFromJsonAsync<ProductResponse>(Ct))!;
+
+        await using var scope = api.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantSession>()
+            .ConfirmTenant(DevelopmentSeeder.TenantAndinaId, []);
+        var sales = scope.ServiceProvider.GetRequiredService<SalesDbContext>();
+        var inventory = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
+        var shared = scope.ServiceProvider.GetRequiredService<SharedTenantTransactionContext>();
+        var result = await sales.InSharedTenantTransactionAsync(shared, async token =>
+        {
+            var rootBackend = await sales.Database.SqlQueryRaw<int>("SELECT pg_backend_pid() AS \"Value\"")
+                .SingleAsync(token);
+            return await inventory.InTenantTransactionAsync(shared, async innerToken =>
+            {
+                var sameConnection = ReferenceEquals(sales.Database.GetDbConnection(), inventory.Database.GetDbConnection());
+                var childBackend = await inventory.Database.SqlQueryRaw<int>("SELECT pg_backend_pid() AS \"Value\"")
+                    .SingleAsync(innerToken);
+                var canReadForeignProduct = await inventory.Products.AnyAsync(product => product.Id == foreignProduct.Id, innerToken);
+                return (sameConnection, SameBackend: rootBackend == childBackend, canReadForeignProduct);
+            }, token);
+        }, Ct);
+
+        Assert.True(result.sameConnection);
+        Assert.True(result.SameBackend);
+        Assert.False(result.canReadForeignProduct);
     }
 
     [Fact]

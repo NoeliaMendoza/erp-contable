@@ -21,7 +21,8 @@ public sealed class SaleService(
     ITaxRateCatalogProvider taxRates,
     ITenantContext tenant,
     TimeProvider clock,
-    IConfiguration configuration)
+    IConfiguration configuration,
+    SharedTenantTransactionContext sharedTransaction)
 {
     private const string CashAccount = "Cash";
     private const string RevenueAccount = "Revenue";
@@ -37,7 +38,7 @@ public sealed class SaleService(
         if (string.IsNullOrWhiteSpace(request.IdempotencyKey))
             throw new DomainException("sale_idempotency_required", "La operación requiere una clave de idempotencia.");
 
-        return await db.InTenantTransactionAsync(async transactionCt =>
+        return await db.InSharedTenantTransactionAsync(sharedTransaction, async transactionCt =>
         {
             var existing = await db.Sales.Include(s => s.Lines)
                 .SingleOrDefaultAsync(s => s.IdempotencyKey == request.IdempotencyKey.Trim(), transactionCt);
