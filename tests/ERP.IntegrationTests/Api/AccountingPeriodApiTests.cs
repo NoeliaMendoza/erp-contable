@@ -1,23 +1,29 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using ERP.BuildingBlocks.Domain;
 using ERP.BuildingBlocks.Paging;
 using ERP.DbMigrator;
+using ERP.Infrastructure.Persistence;
+using ERP.Infrastructure.Tenancy;
 using ERP.IntegrationTests.Infrastructure;
+using ERP.Modules.Accounting.Contracts;
+using ERP.Modules.Accounting.Data;
 using ERP.Modules.Accounting.Dtos;
+using ERP.Modules.Accounting.Services;
+using ERP.Modules.Sales.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace ERP.IntegrationTests.Api;
 
 /// <summary>
-/// ACC-04 (segunda entrega de #36): catálogo de períodos, historial y pantalla. Se ejecuta contra
-/// PostgreSQL real con el rol runtime, de modo que RLS, la FK compuesta y la restricción de
-/// exclusión que impide solapamientos se comprueban de verdad y no solo en el modelo.
+/// ACC-04 (#36): catálogo de períodos, historial, bloqueo de contabilización, coordinación
+/// concurrente y pantalla. Se ejecuta contra PostgreSQL real con el rol runtime, de modo que RLS,
+/// la FK compuesta, la restricción de exclusión y los bloqueos <c>FOR SHARE</c>/<c>FOR UPDATE</c>
+/// se comprueban de verdad.
 /// </summary>
-/// <remarks>
-/// En esta etapa cerrar un período todavía no bloquea contabilizaciones; estas pruebas comprueban
-/// el catálogo y su historial, no un rechazo de asientos.
-/// </remarks>
 [Collection(PostgresCollection.Name)]
 public sealed class AccountingPeriodApiTests(PostgresFixture db) : IAsyncLifetime
 {
@@ -357,6 +363,534 @@ public sealed class AccountingPeriodApiTests(PostgresFixture db) : IAsyncLifetim
         Assert.Equal(HttpStatusCode.Unauthorized, unauthenticated.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, missingTenant.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+    }
+
+    [Fact]
+    public async Task Contabilizar_acepta_extremos_del_periodo_y_rechaza_fuera_de_rango_y_cerrado()
+    {
+        var debit = await CreateAccountAsync(_ana);
+        var credit = await CreateAccountAsync(_ana);
+        var february = await CreateAsync(_ana, 2045, 2);
+        await SeedRangeAsync(DevelopmentSeeder.TenantAndinaId, "2045-04-15", new DateOnly(2045, 4, 15), new DateOnly(2045, 4, 15));
+
+        var firstDay = await PostAsync(_api, DevelopmentSeeder.TenantAndinaId, debit, credit, new DateOnly(2045, 2, 1), "Primer día");
+        var lastDay = await PostAsync(_api, DevelopmentSeeder.TenantAndinaId, debit, credit, new DateOnly(2045, 2, 28), "Último día");
+        var singleDay = await PostAsync(_api, DevelopmentSeeder.TenantAndinaId, debit, credit, new DateOnly(2045, 4, 15), "Período de un día");
+        Assert.NotEqual(Guid.Empty, firstDay.JournalEntryId);
+        Assert.NotEqual(Guid.Empty, lastDay.JournalEntryId);
+        Assert.NotEqual(Guid.Empty, singleDay.JournalEntryId);
+
+        var beforeKey = Key();
+        var beforeError = await Assert.ThrowsAsync<DomainException>(() =>
+            PostAsync(_api, DevelopmentSeeder.TenantAndinaId, debit, credit, new DateOnly(2045, 1, 31), "Día anterior", beforeKey));
+        var afterKey = Key();
+        var afterError = await Assert.ThrowsAsync<DomainException>(() =>
+            PostAsync(_api, DevelopmentSeeder.TenantAndinaId, debit, credit, new DateOnly(2045, 3, 1), "Día posterior", afterKey));
+        Assert.Equal("period_not_found", beforeError.Code);
+        Assert.Equal("period_not_found", afterError.Code);
+        Assert.Equal(0L, await CountEntryAsync(DevelopmentSeeder.TenantAndinaId, beforeKey));
+        Assert.Equal(0L, await CountEntryAsync(DevelopmentSeeder.TenantAndinaId, afterKey));
+
+        // La consulta de períodos no crea ninguno ni presume estado abierto.
+        Assert.Null(await FindByDateAsync(DevelopmentSeeder.TenantAndinaId, new DateOnly(2045, 1, 31)));
+
+        await CloseAsync(_ana, february.Id, "cierre de febrero");
+        var closedKey = Key();
+        var closedError = await Assert.ThrowsAsync<DomainException>(() =>
+            PostAsync(_api, DevelopmentSeeder.TenantAndinaId, debit, credit, new DateOnly(2045, 2, 15), "En cerrado", closedKey));
+        Assert.Equal("period_closed", closedError.Code);
+        Assert.NotEqual(beforeError.Code, closedError.Code);
+        Assert.Equal(0L, await CountEntryAsync(DevelopmentSeeder.TenantAndinaId, closedKey));
+        Assert.Equal(AccountingPeriodStatus.Closed, (await FindByDateAsync(DevelopmentSeeder.TenantAndinaId, new DateOnly(2045, 2, 15)))!.Status);
+
+        // Reabrir vuelve a habilitar contabilizaciones nuevas en ese período.
+        await ReopenAsync(_ana, february.Id, "ajuste autorizado");
+        var reopened = await PostAsync(_api, DevelopmentSeeder.TenantAndinaId, debit, credit, new DateOnly(2045, 2, 15), "Tras reapertura");
+        Assert.False(reopened.AlreadyProcessed);
+    }
+
+    [Fact]
+    public async Task Reintento_idempotente_funciona_tras_cerrar_y_conflicto_conserva_409()
+    {
+        var debit = await CreateAccountAsync(_ana);
+        var credit = await CreateAccountAsync(_ana);
+        var may = await CreateAsync(_ana, 2046, 5);
+        var key = Key();
+        var original = new PostingRequest(key, "sales", "invoice", Guid.CreateVersion7(),
+            new DateOnly(2046, 5, 10), "Venta antes del cierre",
+            [new(debit, 25m, 0m, "Cobro"), new(credit, 0m, 25m, "Ingreso")]);
+
+        var first = await PostRawAsync(_api, DevelopmentSeeder.TenantAndinaId, original);
+        await CloseAsync(_ana, may.Id, "cierre mensual");
+
+        // El reintento idempotente se resuelve antes de mirar el período y devuelve el asiento original.
+        var retry = await PostRawAsync(_api, DevelopmentSeeder.TenantAndinaId, original);
+        Assert.True(retry.AlreadyProcessed);
+        Assert.Equal(first.JournalEntryId, retry.JournalEntryId);
+        Assert.Equal(1L, await CountEntryAsync(DevelopmentSeeder.TenantAndinaId, key));
+
+        // Misma clave con contenido distinto en período cerrado sigue siendo conflicto 409, no period_closed.
+        var conflict = await Assert.ThrowsAsync<ConflictException>(() =>
+            PostRawAsync(_api, DevelopmentSeeder.TenantAndinaId, original with { Description = "Alterado" }));
+        Assert.Equal("posting_idempotency_conflict", conflict.Code);
+
+        // Un asiento nuevo sobre ese período cerrado sí se rechaza con 422 period_closed.
+        var newEntry = await Assert.ThrowsAsync<DomainException>(() =>
+            PostAsync(_api, DevelopmentSeeder.TenantAndinaId, debit, credit, new DateOnly(2046, 5, 10), "Nueva venta"));
+        Assert.Equal("period_closed", newEntry.Code);
+    }
+
+    [Fact]
+    public async Task Validacion_de_periodo_ignora_estado_antiguo_en_ChangeTracker()
+    {
+        var debit = await CreateAccountAsync(_ana);
+        var credit = await CreateAccountAsync(_ana);
+        var june = await CreateAsync(_ana, 2046, 6);
+
+        await using var scope = _api.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantSession>()
+            .ConfirmTenant(DevelopmentSeeder.TenantAndinaId, []);
+        var dbContext = scope.ServiceProvider.GetRequiredService<AccountingDbContext>();
+        // Cargar el período rastreado en el ChangeTracker mientras aún está Open.
+        var staleTracked = await dbContext.InTenantTransactionAsync(
+            ct => dbContext.AccountingPeriods.SingleAsync(p => p.Id == june.Id, ct), Ct);
+        Assert.True(staleTracked.IsOpen);
+
+        // Otra conexión cierra el período en PostgreSQL.
+        await CloseAsync(_ana, june.Id, "cierre externo");
+
+        var posting = scope.ServiceProvider.GetRequiredService<IAccountingPostingService>();
+        var error = await Assert.ThrowsAsync<DomainException>(() =>
+            posting.PostAsync(new PostingRequest(Key(), "sales", "invoice", Guid.CreateVersion7(),
+                new DateOnly(2046, 6, 15), "No debe usar valor antiguo del ChangeTracker",
+                [new(debit, 10m, 0m), new(credit, 0m, 10m)]), Ct));
+        Assert.Equal("period_closed", error.Code);
+    }
+
+    [Fact]
+    public async Task Cerrar_y_reabrir_no_alteran_asientos_ni_libro_diario()
+    {
+        var debit = await CreateAccountAsync(_ana);
+        var credit = await CreateAccountAsync(_ana);
+        var july = await CreateAsync(_ana, 2046, 7);
+        var posted = await PostAsync(_api, DevelopmentSeeder.TenantAndinaId, debit, credit, new DateOnly(2046, 7, 20), "Asiento fijo");
+        var before = await _ana.GetFromJsonAsync<JournalEntryResponse>($"/api/v1/journal-entries/{posted.JournalEntryId}", Ct);
+
+        await CloseAsync(_ana, july.Id, "cierre de julio");
+        var whileClosed = await _ana.GetFromJsonAsync<JournalEntryResponse>($"/api/v1/journal-entries/{posted.JournalEntryId}", Ct);
+        await ReopenAsync(_ana, july.Id, "reapertura de revisión");
+        var afterReopen = await _ana.GetFromJsonAsync<JournalEntryResponse>($"/api/v1/journal-entries/{posted.JournalEntryId}", Ct);
+
+        Assert.Equal(before!.Id, whileClosed!.Id);
+        Assert.Equal(before.TotalDebit, whileClosed.TotalDebit);
+        Assert.Equal(before.TotalCredit, whileClosed.TotalCredit);
+        Assert.Equal(before.Lines.Select(l => l.AccountCode), whileClosed.Lines.Select(l => l.AccountCode));
+        Assert.Equal(before.Lines.Select(l => l.Debit), whileClosed.Lines.Select(l => l.Debit));
+        Assert.Equal(whileClosed.Lines.Select(l => l.AccountCode), afterReopen!.Lines.Select(l => l.AccountCode));
+    }
+
+    [Fact]
+    public async Task Varias_contabilizaciones_concurrentes_en_periodo_abierto_no_se_bloquean()
+    {
+        var debit = await CreateAccountAsync(_ana);
+        var credit = await CreateAccountAsync(_ana);
+        await CreateAsync(_ana, 2047, 1);
+
+        var results = await Task.WhenAll(Enumerable.Range(1, 6).Select(i =>
+            PostAsync(_api, DevelopmentSeeder.TenantAndinaId, debit, credit, new DateOnly(2047, 1, 10), $"Concurrente {i}")));
+
+        Assert.Equal(6, results.Select(r => r.JournalEntryId).Distinct().Count());
+        Assert.All(results, r => Assert.False(r.AlreadyProcessed));
+    }
+
+    [Fact]
+    public async Task Cierre_y_contabilizacion_concurrentes_nunca_dejan_asiento_nuevo_en_periodo_cerrado()
+    {
+        var debit = await CreateAccountAsync(_ana);
+        var credit = await CreateAccountAsync(_ana);
+
+        // A) Si una contabilización ya tomó FOR SHARE, el cierre espera hasta el commit sin romperla.
+        var guarded = await CreateAsync(_ana, 2047, 2);
+        var lockAcquired = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowCommit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var postingKey = Key();
+
+        var inFlightPosting = Task.Run(async () =>
+        {
+            await using var scope = _api.Services.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<TenantSession>()
+                .ConfirmTenant(DevelopmentSeeder.TenantAndinaId, []);
+            var accountingDb = scope.ServiceProvider.GetRequiredService<AccountingDbContext>();
+            var shared = scope.ServiceProvider.GetRequiredService<SharedTenantTransactionContext>();
+            var posting = scope.ServiceProvider.GetRequiredService<IAccountingPostingService>();
+            var periods = scope.ServiceProvider.GetRequiredService<IAccountingPeriodService>();
+
+            return await accountingDb.InSharedTenantTransactionAsync(shared, async ct =>
+            {
+                await periods.RequireOpenForPostingAsync(new DateOnly(2047, 2, 10), ct);
+                lockAcquired.TrySetResult();
+                await allowCommit.Task.WaitAsync(ct);
+                return await posting.PostAsync(new PostingRequest(postingKey, "sales", "invoice",
+                    Guid.CreateVersion7(), new DateOnly(2047, 2, 10), "En vuelo antes del cierre",
+                    [new(debit, 15m, 0m), new(credit, 0m, 15m)]), ct);
+            }, Ct);
+        }, Ct);
+
+        await lockAcquired.Task.WaitAsync(Ct);
+        PostingResult posted;
+        AccountingPeriodResponse closed;
+        try
+        {
+            var concurrentClose = CloseAsync(_ana, guarded.Id, "espera al commit en vuelo");
+            await Task.Delay(150, Ct);
+            Assert.False(concurrentClose.IsCompleted, "El cierre no debe adelantarse mientras la transacción retiene FOR SHARE.");
+
+            allowCommit.TrySetResult();
+            posted = await inFlightPosting;
+            closed = await concurrentClose;
+        }
+        finally
+        {
+            allowCommit.TrySetResult();
+            await inFlightPosting;
+        }
+        Assert.False(posted.AlreadyProcessed);
+        Assert.Equal("Closed", closed.Status);
+        Assert.Equal(1L, await CountEntryAsync(DevelopmentSeeder.TenantAndinaId, postingKey));
+
+        // B) Carreras simultáneas sin barrera artificial: el período termina cerrado y nunca entra
+        // un asiento nuevo después de un cierre ya confirmado.
+        for (var month = 3; month <= 7; month++)
+        {
+            var period = await CreateAsync(_ana, 2047, month);
+            var key = Key();
+            using var gate = new ManualResetEventSlim(false);
+            var postTask = Task.Run(async () =>
+            {
+                gate.Wait(Ct);
+                try
+                {
+                    await PostAsync(_api, DevelopmentSeeder.TenantAndinaId, debit, credit,
+                        new DateOnly(2047, month, 12), $"Carrera {month}", key);
+                    return (Posted: true, Code: (string?)null);
+                }
+                catch (DomainException ex)
+                {
+                    return (Posted: false, Code: ex.Code);
+                }
+            }, Ct);
+            var closeTask = Task.Run(async () =>
+            {
+                gate.Wait(Ct);
+                return await CloseAsync(_ana, period.Id, $"cierre {month}");
+            }, Ct);
+
+            gate.Set();
+            var outcome = await postTask;
+            var endPeriod = await closeTask;
+            Assert.Equal("Closed", endPeriod.Status);
+            if (outcome.Posted)
+            {
+                Assert.Equal(1L, await CountEntryAsync(DevelopmentSeeder.TenantAndinaId, key));
+            }
+            else
+            {
+                Assert.Equal("period_closed", outcome.Code);
+                Assert.Equal(0L, await CountEntryAsync(DevelopmentSeeder.TenantAndinaId, key));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Cierre_espera_con_plazo_acotado_period_close_busy_y_admite_cancelacion()
+    {
+        var debit = await CreateAccountAsync(_ana);
+        var credit = await CreateAccountAsync(_ana);
+
+        // 1) Espera acotada (lock_timeout): responde 409 period_close_busy sin interrumpir la contabilización.
+        await using var shortTimeoutApi = new ErpApiFactory(db, new Dictionary<string, string>
+        {
+            ["Accounting:PeriodCloseLockTimeoutMs"] = "250",
+        });
+        using var shortClient = shortTimeoutApi.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+
+        var busyPeriod = await CreateAsync(shortClient, 2048, 3);
+        var locked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var busyKey = Key();
+
+        var longPosting = Task.Run(async () =>
+        {
+            await using var scope = shortTimeoutApi.Services.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<TenantSession>()
+                .ConfirmTenant(DevelopmentSeeder.TenantAndinaId, []);
+            var accountingDb = scope.ServiceProvider.GetRequiredService<AccountingDbContext>();
+            var shared = scope.ServiceProvider.GetRequiredService<SharedTenantTransactionContext>();
+            var posting = scope.ServiceProvider.GetRequiredService<IAccountingPostingService>();
+            var periods = scope.ServiceProvider.GetRequiredService<IAccountingPeriodService>();
+
+            return await accountingDb.InSharedTenantTransactionAsync(shared, async ct =>
+            {
+                await periods.RequireOpenForPostingAsync(new DateOnly(2048, 3, 10), ct);
+                locked.TrySetResult();
+                await release.Task.WaitAsync(ct);
+                return await posting.PostAsync(new PostingRequest(busyKey, "sales", "invoice",
+                    Guid.CreateVersion7(), new DateOnly(2048, 3, 10), "Operación larga",
+                    [new(debit, 20m, 0m), new(credit, 0m, 20m)]), ct);
+            }, Ct);
+        }, Ct);
+
+        await locked.Task.WaitAsync(Ct);
+        try
+        {
+            using var busyResponse = await shortClient.PostAsJsonAsync($"{Url}/{busyPeriod.Id}/close", new { reason = "cierre ocupado" }, Ct);
+            await AssertCodeAsync(busyResponse, HttpStatusCode.Conflict, "period_close_busy");
+            Assert.Equal("Open", (await GetAsync(shortClient, busyPeriod.Id)).Status);
+            Assert.Single(await HistoryAsync(shortClient, busyPeriod.Id));
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        var completed = await longPosting;
+        Assert.False(completed.AlreadyProcessed);
+        Assert.Equal(1L, await CountEntryAsync(DevelopmentSeeder.TenantAndinaId, busyKey));
+
+        // 2) Espera cancelable: cancelar el CancellationToken aborta la espera del cierre sin colgarse.
+        var cancelPeriod = await CreateAsync(_ana, 2048, 4);
+        var cancelLocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelKey = Key();
+
+        var heldPosting = Task.Run(async () =>
+        {
+            await using var scope = _api.Services.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<TenantSession>()
+                .ConfirmTenant(DevelopmentSeeder.TenantAndinaId, []);
+            var accountingDb = scope.ServiceProvider.GetRequiredService<AccountingDbContext>();
+            var shared = scope.ServiceProvider.GetRequiredService<SharedTenantTransactionContext>();
+            var posting = scope.ServiceProvider.GetRequiredService<IAccountingPostingService>();
+            var periods = scope.ServiceProvider.GetRequiredService<IAccountingPeriodService>();
+
+            return await accountingDb.InSharedTenantTransactionAsync(shared, async ct =>
+            {
+                await periods.RequireOpenForPostingAsync(new DateOnly(2048, 4, 10), ct);
+                cancelLocked.TrySetResult();
+                await cancelRelease.Task.WaitAsync(ct);
+                return await posting.PostAsync(new PostingRequest(cancelKey, "sales", "invoice",
+                    Guid.CreateVersion7(), new DateOnly(2048, 4, 10), "Operación que sigue viva",
+                    [new(debit, 30m, 0m), new(credit, 0m, 30m)]), ct);
+            }, Ct);
+        }, Ct);
+
+        await cancelLocked.Task.WaitAsync(Ct);
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+            cts.CancelAfter(150);
+            await using var closeScope = _api.Services.CreateAsyncScope();
+            closeScope.ServiceProvider.GetRequiredService<TenantSession>()
+                .ConfirmTenant(DevelopmentSeeder.TenantAndinaId, []);
+            var periodService = closeScope.ServiceProvider.GetRequiredService<AccountingPeriodService>();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                periodService.CloseAsync(cancelPeriod.Id, "cancelado", cts.Token));
+            Assert.Equal("Open", (await GetAsync(_ana, cancelPeriod.Id)).Status);
+        }
+        finally
+        {
+            cancelRelease.TrySetResult();
+        }
+
+        await heldPosting;
+        Assert.Equal(1L, await CountEntryAsync(DevelopmentSeeder.TenantAndinaId, cancelKey));
+    }
+
+    [Fact]
+    public async Task DevelopmentSeeder_completa_un_ano_parcial_con_mes_cerrado_sin_reabrir_ni_duplicar_eventos()
+    {
+        var year = DateTimeOffset.UtcNow.Year;
+        var may = await CreateAsync(_ana, year, 5);
+        var closed = await CloseAsync(_ana, may.Id, "cierre previo");
+        var seeder = new DevelopmentSeeder(new DatabaseMigrator(db.MigratorConnectionString));
+
+        await seeder.SeedAsync(Ct);
+
+        var andinaPeriods = await ListAsync(_ana, page: 1, pageSize: 100);
+        Assert.Equal(12, andinaPeriods.TotalCount);
+        var preserved = Assert.Single(andinaPeriods.Items, p => p.Id == may.Id);
+        Assert.Equal("Closed", preserved.Status);
+        Assert.Equal("cierre previo", preserved.LastReason);
+        Assert.Equal(closed.ClosedAtUtc!.Value.ToUnixTimeMilliseconds(), preserved.ClosedAtUtc!.Value.ToUnixTimeMilliseconds());
+        Assert.Equal(["Created", "Closed"], (await HistoryAsync(_ana, may.Id)).Select(h => h.Action).ToArray());
+
+        foreach (var other in andinaPeriods.Items.Where(p => p.Id != may.Id))
+        {
+            Assert.Equal("Open", other.Status);
+            Assert.Equal(["Created"], (await HistoryAsync(_ana, other.Id)).Select(h => h.Action).ToArray());
+        }
+
+        var pacificoPeriods = await ListAsync(_bruno, page: 1, pageSize: 100);
+        Assert.Equal(12, pacificoPeriods.TotalCount);
+        Assert.All(pacificoPeriods.Items, p => Assert.Equal("Open", p.Status));
+
+        // Repetir el seeder no debe duplicar eventos ni reabrir el mes cerrado.
+        await seeder.SeedAsync(Ct);
+
+        var afterRepeat = await ListAsync(_ana, page: 1, pageSize: 100);
+        Assert.Equal(12, afterRepeat.TotalCount);
+        Assert.Equal("Closed", Assert.Single(afterRepeat.Items, p => p.Id == may.Id).Status);
+        Assert.Equal(2, (await HistoryAsync(_ana, may.Id)).Count);
+        foreach (var other in afterRepeat.Items.Where(p => p.Id != may.Id))
+        {
+            Assert.Single(await HistoryAsync(_ana, other.Id));
+        }
+    }
+
+    [Fact]
+    public async Task RequireOpenForPostingAsync_sin_transaccion_rechaza_y_conserva_bloqueo_en_transaccion_local_y_compartida()
+    {
+        var jan = await CreateAsync(_ana, 2049, 1);
+        var feb = await CreateAsync(_ana, 2049, 2);
+
+        // 1) Sin transacción activa (ni del DbContext ni compartida) rechaza el uso incorrecto;
+        // FindByDateAsync sigue disponible para consultas independientes.
+        await using (var noTxScope = _api.Services.CreateAsyncScope())
+        {
+            noTxScope.ServiceProvider.GetRequiredService<TenantSession>()
+                .ConfirmTenant(DevelopmentSeeder.TenantAndinaId, []);
+            var periods = noTxScope.ServiceProvider.GetRequiredService<IAccountingPeriodService>();
+
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => periods.RequireOpenForPostingAsync(new DateOnly(2049, 1, 10), Ct));
+            Assert.Contains("transacción activa", ex.Message, StringComparison.Ordinal);
+
+            var queried = await periods.FindByDateAsync(new DateOnly(2049, 1, 10), Ct);
+            Assert.NotNull(queried);
+            Assert.Equal(jan.Id, queried.Id);
+            Assert.Null(await periods.FindByDateAsync(new DateOnly(2049, 3, 10), Ct));
+        }
+
+        // 2) En transacción local de AccountingDbContext conserva FOR SHARE hasta el commit.
+        var localLocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var localRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var localTxTask = Task.Run(async () =>
+        {
+            await using var scope = _api.Services.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<TenantSession>()
+                .ConfirmTenant(DevelopmentSeeder.TenantAndinaId, []);
+            var accountingDb = scope.ServiceProvider.GetRequiredService<AccountingDbContext>();
+            var periods = scope.ServiceProvider.GetRequiredService<IAccountingPeriodService>();
+
+            return await accountingDb.InTenantTransactionAsync(async ct =>
+            {
+                var info = await periods.RequireOpenForPostingAsync(new DateOnly(2049, 1, 10), ct);
+                localLocked.TrySetResult();
+                await localRelease.Task.WaitAsync(ct);
+                return info;
+            }, Ct);
+        }, Ct);
+
+        await localLocked.Task.WaitAsync(Ct);
+        try
+        {
+            var closeJan = CloseAsync(_ana, jan.Id, "espera bloqueo local");
+            await Task.Delay(150, Ct);
+            Assert.False(closeJan.IsCompleted, "El cierre no debe adelantarse mientras la transacción local retiene FOR SHARE.");
+            localRelease.TrySetResult();
+            await localTxTask;
+            var closedJan = await closeJan;
+            Assert.Equal("Closed", closedJan.Status);
+        }
+        finally
+        {
+            localRelease.TrySetResult();
+            await localTxTask;
+        }
+
+        // 3) En transacción compartida iniciada por otro módulo (SalesDbContext) conserva FOR SHARE
+        // hasta el commit raíz, incluso después de que RequireOpenForPostingAsync haya retornado.
+        var sharedLocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sharedRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sharedTxTask = Task.Run(async () =>
+        {
+            await using var scope = _api.Services.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<TenantSession>()
+                .ConfirmTenant(DevelopmentSeeder.TenantAndinaId, []);
+            var salesDb = scope.ServiceProvider.GetRequiredService<SalesDbContext>();
+            var shared = scope.ServiceProvider.GetRequiredService<SharedTenantTransactionContext>();
+            var periods = scope.ServiceProvider.GetRequiredService<IAccountingPeriodService>();
+
+            return await salesDb.InSharedTenantTransactionAsync(shared, async ct =>
+            {
+                var info = await periods.RequireOpenForPostingAsync(new DateOnly(2049, 2, 10), ct);
+                sharedLocked.TrySetResult();
+                await sharedRelease.Task.WaitAsync(ct);
+                return info;
+            }, Ct);
+        }, Ct);
+
+        await sharedLocked.Task.WaitAsync(Ct);
+        try
+        {
+            var closeFeb = CloseAsync(_ana, feb.Id, "espera bloqueo compartido");
+            await Task.Delay(150, Ct);
+            Assert.False(closeFeb.IsCompleted, "El cierre no debe adelantarse mientras la transacción compartida retiene FOR SHARE.");
+            sharedRelease.TrySetResult();
+            await sharedTxTask;
+            var closedFeb = await closeFeb;
+            Assert.Equal("Closed", closedFeb.Status);
+        }
+        finally
+        {
+            sharedRelease.TrySetResult();
+            await sharedTxTask;
+        }
+    }
+
+    private static string Key() => "period-test:" + Guid.NewGuid().ToString("N");
+
+    private static async Task<string> CreateAccountAsync(HttpClient client)
+    {
+        var code = "P" + Guid.NewGuid().ToString("N")[..10].ToUpperInvariant();
+        using var response = await client.PostAsJsonAsync("/api/v1/accounts",
+            new SaveAccountRequest(code, "Cuenta de períodos", "Asset", "Debit", null, true), Ct);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<AccountResponse>(Ct))!.Code;
+    }
+
+    private static Task<PostingResult> PostAsync(
+        ErpApiFactory api, Guid tenantId, string debit, string credit, DateOnly date, string description, string? key = null) =>
+        PostRawAsync(api, tenantId, new PostingRequest(
+            key ?? Key(), "sales", "invoice", Guid.CreateVersion7(), date, description,
+            [new(debit, 20m, 0m, "Debe"), new(credit, 0m, 20m, "Haber")]));
+
+    private static async Task<PostingResult> PostRawAsync(ErpApiFactory api, Guid tenantId, PostingRequest request)
+    {
+        await using var scope = api.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantSession>().ConfirmTenant(tenantId, []);
+        return await scope.ServiceProvider.GetRequiredService<IAccountingPostingService>().PostAsync(request, Ct);
+    }
+
+    private async Task<AccountingPeriodInfo?> FindByDateAsync(Guid tenantId, DateOnly date)
+    {
+        await using var scope = _api.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantSession>().ConfirmTenant(tenantId, []);
+        return await scope.ServiceProvider.GetRequiredService<IAccountingPeriodService>().FindByDateAsync(date, Ct);
+    }
+
+    private async Task<long> CountEntryAsync(Guid tenantId, string key)
+    {
+        await using var connection = new NpgsqlConnection(db.AppConnectionString);
+        await connection.OpenAsync(Ct);
+        await using var transaction = await connection.BeginTransactionAsync(Ct);
+        await using var context = new NpgsqlCommand("SELECT set_config('app.tenant_id', @tenant, true)", connection, transaction);
+        context.Parameters.AddWithValue("tenant", tenantId.ToString());
+        await context.ExecuteNonQueryAsync(Ct);
+        await using var command = new NpgsqlCommand(
+            "SELECT count(*) FROM accounting.journal_entries WHERE idempotency_key = @key", connection, transaction);
+        command.Parameters.AddWithValue("key", key);
+        return (long)(await command.ExecuteScalarAsync(Ct))!;
     }
 
     private async Task<AccountingPeriodResponse> CreateAsync(HttpClient client, int year, int month)

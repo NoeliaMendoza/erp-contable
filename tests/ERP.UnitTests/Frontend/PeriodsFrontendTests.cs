@@ -9,9 +9,9 @@ using ERP.Frontend.Shared.Session;
 namespace ERP.UnitTests.Frontend;
 
 /// <summary>
-/// Pantalla «Períodos contables» (ACC-04, segunda entrega de #36). No toca la red: el controlador
+/// Pantalla «Períodos contables» (ACC-04, #36). No toca la red: el controlador
 /// HTTP está simulado. El servidor sigue siendo la autoridad; aquí se comprueba lo que ve y envía
-/// la UI, incluida la advertencia de que cerrar todavía no bloquea contabilizaciones.
+/// la UI, incluido el aviso de bloqueo de nuevos asientos al cerrar un período.
 /// </summary>
 public sealed class PeriodsFrontendTests
 {
@@ -71,7 +71,7 @@ public sealed class PeriodsFrontendTests
     }
 
     [Fact]
-    public async Task El_cierre_envia_el_motivo_opcional_y_advierte_que_todavia_no_bloquea_asientos()
+    public async Task El_cierre_envia_el_motivo_opcional_e_informa_el_bloqueo_de_nuevos_asientos()
     {
         var sent = new List<(string Path, string Body)>();
         var vm = CreateViewModel(req => Respond(req, sent, "Closed"));
@@ -80,14 +80,14 @@ public sealed class PeriodsFrontendTests
         vm.AskTransitionCommand.Execute(vm.Periods[0]);
         Assert.True(vm.IsTransitioning);
         Assert.False(vm.IsReasonRequired);
-        Assert.Contains("todavía no impide contabilizar", vm.TransitionMessage, StringComparison.Ordinal);
+        Assert.Contains("No se podrán registrar asientos nuevos", vm.TransitionMessage, StringComparison.Ordinal);
         await vm.ConfirmTransitionCommand.ExecuteAsync(null);
 
         var call = Assert.Single(sent, s => s.Path.EndsWith("/close", StringComparison.Ordinal));
         using var body = JsonDocument.Parse(call.Body);
         Assert.Equal(JsonValueKind.Null, body.RootElement.GetProperty("reason").ValueKind);
         Assert.False(vm.IsTransitioning);
-        Assert.Contains("no impide contabilizar", vm.SuccessMessage!, StringComparison.Ordinal);
+        Assert.Contains("No se admitirán asientos nuevos", vm.SuccessMessage!, StringComparison.Ordinal);
         Assert.Null(vm.ErrorMessage);
     }
 

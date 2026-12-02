@@ -28,6 +28,8 @@ public sealed class JournalApiTests(PostgresFixture db) : IAsyncLifetime
         _api = new ErpApiFactory(db);
         _ana = _api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
         _bruno = _api.ClientFor(DevelopmentSeeder.BrunoEmail, DevelopmentSeeder.TenantPacificoId);
+        await AccountingSchemaPrerequisite.EnsureOpenYearAsync(_ana, 2026, Ct);
+        await AccountingSchemaPrerequisite.EnsureOpenYearAsync(_bruno, 2026, Ct);
     }
 
     public async ValueTask DisposeAsync()

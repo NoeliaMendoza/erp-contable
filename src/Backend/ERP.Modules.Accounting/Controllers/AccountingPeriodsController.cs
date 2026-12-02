@@ -9,14 +9,14 @@ using Microsoft.AspNetCore.Mvc;
 namespace ERP.Modules.Accounting.Controllers;
 
 /// <summary>
-/// Períodos contables de la empresa activa (ACC-04, segunda entrega de #36): catálogo mensual,
-/// cierre, reapertura e historial.
+/// Períodos contables de la empresa activa (ACC-04, #36): catálogo mensual, cierre, reapertura e historial.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Atención:</b> en esta etapa cerrar un período <b>todavía no bloquea</b> nuevas
-/// contabilizaciones. <c>AccountingPostingService</c> aún no consulta este catálogo; conectar la
-/// regla es el criterio pendiente de #36.
+/// Cerrar un período impide registrar asientos nuevos cuya fecha contable caiga en ese rango
+/// (<c>period_closed</c>, 422), sin alterar asientos existentes ni romper reintentos idempotentes.
+/// Si hay contabilizaciones en curso sobre ese período al cerrar, la operación espera de forma acotada
+/// y puede responder 409 (<c>period_close_busy</c>).
 /// </para>
 /// <para>
 /// Permisos reutilizados, sin inventar códigos nuevos: la consulta usa

@@ -7,13 +7,13 @@ using ERP.Frontend.Shared.Session;
 namespace ERP.Frontend.Modules.Accounting.ViewModels;
 
 /// <summary>
-/// «Períodos contables» (ACC-04, segunda entrega de #36): calendario mensual de la empresa activa,
+/// «Períodos contables» (ACC-04, #36): calendario mensual de la empresa activa,
 /// con cierre, reapertura e historial.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>En esta etapa cerrar un período todavía no bloquea nuevas contabilizaciones</b>: la pantalla
-/// lo advierte para no prometer un control que el servidor aún no aplica.
+/// Cerrar un período impide registrar asientos nuevos con fecha dentro de ese rango (<c>period_closed</c>,
+/// 422), sin alterar asientos existentes ni interrumpir reintentos idempotentes.
 /// </para>
 /// <para>
 /// Consultar requiere <c>accounting.entries.read</c> (el mismo permiso del libro diario) y
@@ -98,8 +98,8 @@ public sealed partial class PeriodsViewModel : ViewModelBase
 
     public string TransitionMessage => Pending is { } period
         ? period.IsOpen
-            ? "El cierre queda registrado en el historial. Atención: en esta etapa cerrar un período "
-                + "todavía no impide contabilizar asientos con fechas de ese período."
+            ? $"Se cerrará «{period.Name}». No se podrán registrar asientos nuevos con fechas del {period.RangeLabel}. "
+                + "Los asientos existentes no se modifican y los reintentos idempotentes se conservan."
             : "Indique el motivo de la reapertura; quedará en el historial junto con su usuario y la fecha."
         : string.Empty;
 
@@ -252,7 +252,7 @@ public sealed partial class PeriodsViewModel : ViewModelBase
             Reason = string.Empty;
             SuccessMessage = saved.IsOpen
                 ? $"Período «{saved.Name}» reabierto."
-                : $"Período «{saved.Name}» cerrado. Recuerde que, por ahora, esto no impide contabilizar en esas fechas.";
+                : $"Período «{saved.Name}» cerrado. No se admitirán asientos nuevos en esas fechas.";
         });
 
         if (ErrorMessage is null)

@@ -14,7 +14,7 @@
                           SuccessMessage="{Binding SuccessMessage}" RetryCommand="{Binding LoadCommand}" />
 
     <TextBlock Classes="muted small" TextWrapping="Wrap"
-               Text="Los períodos son mensuales y abarcan el mes natural completo, con el primer y el último día incluidos. Dos períodos de la misma empresa no pueden compartir ningún día. Atención: en esta etapa cerrar un período todavía NO impide contabilizar asientos con fechas de ese período; ese control sigue pendiente." />
+               Text="Los períodos son mensuales y abarcan el mes natural completo, con el primer y el último día incluidos. Dos períodos de la misma empresa no pueden compartir ningún día. Cerrar un período impide registrar asientos nuevos en ese rango sin modificar los ya contabilizados ni afectar reintentos idempotentes." />
 
     <Border Classes="card" IsVisible="{Binding CanAdminister}">
       <StackPanel Spacing="8">

@@ -10,17 +10,24 @@ using Npgsql;
 namespace ERP.Modules.Accounting.Services;
 
 /// <summary>
-/// Único camino para que otro módulo genere asientos (ACUERDO-02, ACC-03).
-/// Garantiza partida doble, cuentas válidas de la empresa activa, trazabilidad al documento origen
-/// e idempotencia por <c>(tenant_id, idempotency_key)</c>. No hace commit propio: participa en la
-/// transacción del caso de uso que la invoca y propaga las excepciones para que se revierta todo.
+/// Único camino para que otro módulo genere asientos (ACUERDO-02, ACC-03, ACC-04).
+/// Garantiza partida doble, período abierto (<c>period_not_found</c> / <c>period_closed</c>), cuentas
+/// válidas de la empresa activa, trazabilidad al documento origen e idempotencia por
+/// <c>(tenant_id, idempotency_key)</c>. No hace commit propio: participa en la transacción del caso
+/// de uso que la invoca y propaga las excepciones para que se revierta todo.
 /// </summary>
 /// <remarks>
-/// Los ajustes y reversos requieren un período abierto. El flujo anterior de contabilización
-/// mantiene su política hasta que los módulos consumidores adopten ACC-04.
+/// Los reintentos se resuelven <b>antes</b> de validar cuentas o período: un asiento ya confirmado
+/// se devuelve con su contenido original aunque el período se haya cerrado o una cuenta se haya
+/// desactivado después; un conflicto de contenido sigue devolviendo 409.
 /// </remarks>
-public sealed class AccountingPostingService(AccountingDbContext db, ITenantContext tenant, TimeProvider clock,
-    SharedTenantTransactionContext sharedTransaction, IPostingAccountMap postingAccounts)
+public sealed class AccountingPostingService(
+    AccountingDbContext db,
+    ITenantContext tenant,
+    TimeProvider clock,
+    SharedTenantTransactionContext sharedTransaction,
+    IAccountingPeriodService periods,
+    IPostingAccountMap postingAccounts)
     : IAccountingPostingService
 {
     private const string FullReversal = "reversal";
@@ -71,7 +78,7 @@ public sealed class AccountingPostingService(AccountingDbContext db, ITenantCont
 
     private async Task<string> ResolveAdjustmentInventoryAccountAsync(DateOnly date, CancellationToken ct)
     {
-        await RequireOpenPeriodAsync(date, ct);
+        await periods.RequireOpenForPostingAsync(date, ct);
         var accounts = await postingAccounts.ResolveAsync([PostingAccountFunction.Inventory], ct);
         return accounts[PostingAccountFunction.Inventory];
     }
@@ -86,21 +93,9 @@ public sealed class AccountingPostingService(AccountingDbContext db, ITenantCont
                 throw new ConflictException("journal_already_reversed", "El asiento original ya tiene un reverso.");
             }
 
-            await RequireOpenPeriodAsync(date, ct);
+            await periods.RequireOpenForPostingAsync(date, ct);
             return true;
         }, cancellationToken);
-
-    private async Task RequireOpenPeriodAsync(DateOnly date, CancellationToken ct)
-    {
-        // Mismo bloqueo que usa el cierre contable; se conserva hasta el commit compartido.
-        await db.Database.ExecuteSqlAsync(
-            $"SELECT pg_advisory_xact_lock(hashtextextended({"accounting_periods:" + tenant.RequireTenantId()}, 0))", ct);
-        if (!await db.AccountingPeriods.AsNoTracking().AnyAsync(
-                p => p.StartDate <= date && date <= p.EndDate && p.Status == AccountingPeriodStatus.Open, ct))
-        {
-            throw new DomainException("period_closed", "La corrección requiere un período contable abierto para su fecha.");
-        }
-    }
 
     /// <summary>Crea un asiento inverso completo enlazado al asiento original.</summary>
     public Task<PostingResult> ReverseAsync(Guid journalEntryId, DateOnly reversalDate, string reason, string idempotencyKey, CancellationToken cancellationToken)
@@ -212,7 +207,7 @@ public sealed class AccountingPostingService(AccountingDbContext db, ITenantCont
             throw new DomainException("journal_reversal_date_invalid", "La fecha del reverso no puede ser anterior a la del asiento original.");
         }
 
-        await RequireOpenPeriodAsync(date, ct);
+        await periods.RequireOpenForPostingAsync(date, ct);
         var reversal = JournalEntryEntity.Create(tenantId, Guid.CreateVersion7(), date, reason.Trim(), key.Trim(),
             module, documentType, original.Id, clock.GetUtcNow());
         db.JournalEntries.Add(reversal);
@@ -264,12 +259,17 @@ public sealed class AccountingPostingService(AccountingDbContext db, ITenantCont
         var tenantId = tenant.RequireTenantId();
         var lines = Normalize(request);
 
-        // El reintento se resuelve antes de validar cuentas o período: un asiento ya confirmado se
-        // devuelve aunque después se desactive una cuenta, pero eso no autoriza un asiento nuevo.
+        // El reintento se resuelve antes de validar período o cuentas: un asiento ya confirmado se
+        // devuelve aunque después se cierre el período o se desactive una cuenta, pero eso no
+        // autoriza un asiento nuevo.
         if (await FindByKeyAsync(request.IdempotencyKey, ct) is { } known)
         {
             return Reconcile(known, request, lines);
         }
+
+        // Solo para un asiento nuevo: exige período abierto para AccountingDate bajo bloqueo
+        // compartido dentro de la misma conexión y transacción.
+        await periods.RequireOpenForPostingAsync(request.AccountingDate, ct);
 
         var accounts = await ResolveAccountsAsync(lines, ct);
         var entry = JournalEntryEntity.Create(tenantId, Guid.CreateVersion7(), request.AccountingDate,

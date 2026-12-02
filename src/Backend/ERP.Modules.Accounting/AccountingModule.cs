@@ -32,9 +32,10 @@ public static class AccountingModule
         // ven IPostingAccountMap y la pantalla de Contabilidad usa además las operaciones de escritura.
         services.AddScoped<PostingAccountMapService>();
         services.AddScoped<IPostingAccountMap>(sp => sp.GetRequiredService<PostingAccountMapService>());
-        // ACC-04 (segunda entrega): catálogo de períodos. No declara permisos nuevos; reutiliza
-        // accounting.entries.read para consultar y accounting.periods.close para administrar.
+        // ACC-04 (períodos): contrato y servicio son el mismo objeto; no declara permisos nuevos y
+        // reutiliza accounting.entries.read para consultar y accounting.periods.close para administrar.
         services.AddScoped<AccountingPeriodService>();
+        services.AddScoped<IAccountingPeriodService>(sp => sp.GetRequiredService<AccountingPeriodService>());
         services.AddValidatorsFromAssemblyContaining<SaveAccountRequestValidator>();
         services.AddSingleton<IPermissionProvider, AccountingPermissionProvider>();
         return services;

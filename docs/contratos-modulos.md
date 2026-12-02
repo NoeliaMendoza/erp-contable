@@ -36,15 +36,24 @@ La desactivación conserva las relaciones y no desactiva hijos en cascada.
 DTO, errores, migración y demostración: [modulos/contabilidad.md](modulos/contabilidad.md).
 Este mantenimiento no implementa todavía el servicio de contabilización del siguiente apartado.
 
-## Accounting.Contracts — ACUERDO-02 (#12)
+## Accounting.Contracts — ACUERDO-02 (#12) y ACC-04 (#36)
 
 **Estado: base v1 e IVA aprobados por Noe e integrados en los PR #25 y #26; tarea #12 cerrada por Noe.**
 Las firmas públicas existentes se conservan. La revisión y coordinación del productor con los consumidores
-se mantiene para cambios posteriores. `IAccountingPostingService` ya está **implementado y probado** en ACC-03 (#17):
-contabilización con cuentas validadas del plan, partida doble, trazabilidad e idempotencia. Siguen fuera de #17 el
-período contable (`period_closed`, pendiente de #36), el reverso (`ReverseAsync`) y la transacción compartida
-entre módulos (PLAT-03 / #35). La confirmación de ventas requiere además el mapeo de cuentas de
-[modulos/acc03-integracion-ventas.md](modulos/acc03-integracion-ventas.md).
+se mantiene para cambios posteriores. En el estado actual:
+
+- **`IAccountingPostingService`** está implementado y probado (ACC-03 #17 + validación de períodos de #36):
+  contabilización con cuentas validadas del plan, partida doble, trazabilidad, idempotencia y **validación
+  obligatoria de período abierto** (`period_not_found` y `period_closed`, 422) dentro de la transacción
+  compartida (#35, integrada en Compras y Ventas).
+- **`IPostingAccountMap`** ya está publicado e implementado en `main` (PR #61, primera parte de #36):
+  tabla `accounting.posting_account_map`, API `/api/v1/accounting/posting-accounts` y pantalla
+  «Cuentas por operación». **Pendiente de consumo** por Ventas y Compras (ver
+  [modulos/acc04-diseno.md](modulos/acc04-diseno.md) §11.2).
+- **`IAccountingPeriodService`** publicado en `ERP.Modules.Accounting.Contracts` (`FindByDateAsync`,
+  `RequireOpenForPostingAsync`, `ListAsync`).
+- **Pendiente fuera de este bloque:** adopción de `IPostingAccountMap` en Ventas y Compras, asientos manuales
+  y balance de comprobación (segundo bloque de #36), y reversos (`ReverseAsync`, #34).
 El estado de cada decisión y la revisión requerida por Noe, Compras y Ventas constan en [modulos/acuerdo02-propuesta.md](modulos/acuerdo02-propuesta.md).
 
 ### Entrada y resultado
@@ -332,18 +341,20 @@ si una empresa tiene derecho al crédito tributario en Ecuador.
 | Líneas insuficientes o importes inválidos | `journal_min_lines`, `journal_line_negative`, `journal_line_side` o `journal_line_scale`, 422 |
 | Asiento desbalanceado | `DomainException`, `journal_unbalanced`, 422 |
 | Cuenta no disponible para esa empresa | `DomainException`, `posting_account_not_available`, 422; nuevo código propuesto |
-| Origen o clave no válidos | `DomainException`, `posting_source_invalid`, 422; nuevo código propuesto |
+| Origen o clave no válidos | `DomainException`, `posting_source_invalid`, 422 |
+| Fecha sin período contable en la empresa | `DomainException`, `period_not_found`, 422 |
 | Período cerrado | `DomainException`, `period_closed`, 422 |
-| Misma clave con contenido distinto | `ConflictException`, `posting_idempotency_conflict`, 409; nuevo código propuesto |
+| Cierre bloqueado por contabilizaciones activas | `ConflictException`, `period_close_busy`, 409 |
+| Misma clave con contenido distinto | `ConflictException`, `posting_idempotency_conflict`, 409 |
 | Cancelación, desconexión o fallo de base | No devolver un resultado de éxito; revertir la operación o consultar/reintentar con su misma identidad si el resultado quedó incierto |
 
-Los códigos `journal_*` ya existían en el dominio y los nuevos (`posting_account_not_available`,
-`posting_source_invalid`, `posting_idempotency_conflict`) están implementados en ACC-03. `period_closed` sigue
-declarado pero **no se evalúa al contabilizar**: el catálogo mensual y su historial ya están implementados
-en esta etapa de #36, pero su conexión a `AccountingPostingService` sigue pendiente de preparar los períodos
-de las empresas y verificar la transacción compartida de #35.
+Los códigos `journal_*`, `posting_*`, `period_not_found`, `period_closed` y `period_close_busy` están
+implementados y probados contra PostgreSQL real: `AccountingPostingService` resuelve primero el reintento
+idempotente (devolviendo el asiento original incluso tras cerrar un período y conservando 409 ante contenido
+distinto) y para asientos nuevos valida el período con `AccountingDate` bajo bloqueo compartido `FOR SHARE`
+en la misma conexión y transacción compartida (#35).
 
-### Catálogo de períodos contables (ACC-04, etapa de preparación)
+### Catálogo de períodos contables (ACC-04, #36)
 
 Noe confirmó períodos mensuales e historial de creación, cierre y reapertura. La API usa la empresa del
 contexto confiable; no acepta un identificador de empresa en el cuerpo.
@@ -355,19 +366,20 @@ contexto confiable; no acepta un identificador de empresa en el cuerpo.
 | `GET /api/v1/accounting/periods/{id}/history` | `accounting.entries.read` | Historial cronológico con acción, motivo, usuario e instante UTC |
 | `POST /api/v1/accounting/periods` | `accounting.periods.close` | Cuerpo `{ year, month }`; crea el mes natural abierto y devuelve 201 |
 | `POST /api/v1/accounting/periods/generate-year` | `accounting.periods.close` | Cuerpo `{ year }`; completa los meses faltantes sin sobrescribir ni reabrir los existentes |
-| `POST /api/v1/accounting/periods/{id}/close` | `accounting.periods.close` | Cuerpo `{ reason }`, motivo opcional |
+| `POST /api/v1/accounting/periods/{id}/close` | `accounting.periods.close` | Cuerpo `{ reason }`, motivo opcional; espera acotada `lock_timeout = 5s` con `FOR UPDATE` |
 | `POST /api/v1/accounting/periods/{id}/reopen` | `accounting.periods.close` | Cuerpo `{ reason }`, motivo obligatorio |
 
 Años admitidos: 2000–2100; meses: 1–12; motivos: hasta 300 caracteres. Un cuerpo inválido se rechaza con 400.
-Los conflictos `period_overlaps_existing`, `period_name_duplicated`, `period_already_closed` y
-`period_already_open` devuelven 409; un período inexistente o de otra empresa devuelve 404. La generación
-anual es atómica y devuelve `year`, `created`, `skipped` y `periods`; un solapamiento incompatible no deja
-meses creados parcialmente. Cada transición guarda su evento en la misma transacción.
+Los conflictos `period_overlaps_existing`, `period_name_duplicated`, `period_already_closed`,
+`period_already_open` y `period_close_busy` devuelven 409; un período inexistente o de otra empresa
+devuelve 404. La generación anual es atómica y devuelve `year`, `created`, `skipped` y `periods`; un
+solapamiento incompatible no deja meses creados parcialmente. Cada transición guarda su evento en la misma
+transacción.
 
-**Cerrar un período todavía no impide registrar asientos.** Esta etapa no cambia Ventas, Compras ni los
-reintentos contables; ese criterio de #36 continúa pendiente. Detalles de esquema y activación futura en
-[acc04-periodos-diseno.md](modulos/acc04-periodos-diseno.md), sección 9. No se concede automáticamente
-`accounting.entries.read` al rol «Consulta».
+**La validación de períodos está activa en `AccountingPostingService`.** Antes de desplegar en un entorno
+existente, cada empresa debe tener cargados sus períodos mensuales (pantalla «Períodos contables» o
+`POST /api/v1/accounting/periods/generate-year`): nunca se crean automáticamente al contabilizar ni se
+presume abierto un período faltante. No se concede automáticamente `accounting.entries.read` al rol «Consulta».
 
 ### Configuración de cuentas y transacción del documento
 
@@ -415,9 +427,11 @@ y la transacción raíz revierte documento, movimiento y asiento. Los contratos 
 de EF, Npgsql ni ASP.NET.
 Referencia: [transacciones entre contextos en EF Core](https://learn.microsoft.com/en-us/ef/core/saving/transactions#cross-context-transaction).
 
-La política y el mecanismo para saber si un período está abierto todavía requieren acuerdo e implementación;
-no se presume abierto por ausencia de catálogo. La llamada al SRI es externa y se recupera por estados,
-no dentro de la transacción PostgreSQL. Si se separan bases en el futuro, se requiere otro acuerdo sobre outbox/consistencia.
+La validación de período abierto está activa en `IAccountingPostingService.PostAsync`: usa `AccountingDate`
+(fecha local de Ecuador), nunca crea períodos automáticamente ni presume abierto un mes faltante, y devuelve
+`period_not_found` o `period_closed` (422) para asientos nuevos (respetando reintentos idempotentes previos).
+La llamada al SRI es externa y se recupera por estados, no dentro de la transacción PostgreSQL. Si se separan
+bases en el futuro, se requiere otro acuerdo sobre outbox/consistencia.
 
 ### Reversos y aceptación
 
@@ -426,12 +440,12 @@ nunca borrarlo ni modificar sus líneas. Fecha, motivo, permiso y período deben
 No se habilita esa operación hasta acordar la corrección del documento y sus efectos sobre inventario;
 un reverso contable por sí solo no anula una venta ni devuelve stock.
 
-Antes de aceptar #12, productor y consumidores revisan la agrupación de venta/costo/IVA, códigos por empresa,
-tarifas y crédito recuperable, política monetaria inicial, transacción compartida, períodos y errores.
-ACC-03 ya cuenta con pruebas de integración contra PostgreSQL real para: recorrido 30/20/12 con IVA 15% y con IVA cero,
-reintento idéntico y con contenido distinto, concurrencia, aislamiento entre empresas, cuentas no disponibles
-e inmutabilidad de los asientos. **Siguen sin probarse de extremo a extremo** el rollback conjunto de
-documento/stock/asiento (depende de PLAT-03 / #35) y el período cerrado (depende de #36).
+ACC-03 y ACC-04 (bloque de períodos y contratos) ya cuentan con pruebas de integración contra PostgreSQL real para:
+recorrido 30/20/12 con IVA 15% y con IVA cero, reintento idéntico y con contenido distinto (incluso tras cerrar
+el período), concurrencia, cierre concurrente con espera acotada y cancelable, aislamiento entre empresas, cuentas
+no disponibles, inmutabilidad de asientos y **rollback completo de documento, stock y asiento en Compras y Ventas**
+ante período inexistente o cerrado (#35 + #36). Siguen pendientes: la adopción de `IPostingAccountMap` por Ventas
+(#51) y Compras (#47), los asientos manuales y balance de comprobación (#36, segundo bloque) y los reversos (#34).
 
 ## Customers/Identification (Sales)
 

@@ -89,7 +89,7 @@ public sealed class InventoryStockApiTests(PostgresFixture db) : IAsyncLifetime
         using var response = await _ana.PostAsJsonAsync("/api/v1/stock/adjustments", request, Ct);
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
-        Assert.Equal("period_closed", await ProblemCodeAsync(response));
+        Assert.Equal("period_not_found", await ProblemCodeAsync(response));
         var kardex = await ReadAsync<KardexResponse>(
             await _ana.GetAsync($"/api/v1/products/{product.Id}/kardex?warehouseId={warehouse.Id}", Ct));
         Assert.Empty(kardex.Entries.Items);

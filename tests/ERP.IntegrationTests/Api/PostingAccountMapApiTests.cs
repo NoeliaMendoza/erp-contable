@@ -35,6 +35,7 @@ public sealed class PostingAccountMapApiTests(PostgresFixture db) : IAsyncLifeti
         _bruno = _api.ClientFor(DevelopmentSeeder.BrunoEmail, DevelopmentSeeder.TenantPacificoId);
         await ResetAsync(DevelopmentSeeder.TenantAndinaId);
         await ResetAsync(DevelopmentSeeder.TenantPacificoId);
+        await AccountingSchemaPrerequisite.EnsureOpenYearAsync(_ana, 2026, Ct);
     }
 
     public async ValueTask DisposeAsync()
