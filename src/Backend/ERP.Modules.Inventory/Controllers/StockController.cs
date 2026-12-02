@@ -68,6 +68,7 @@ public sealed class StockController(WarehouseService warehouses, StockReportServ
     [RequirePermission(InventoryPermissions.KardexRead)]
     public Task<KardexResponse> Kardex(
         Guid productId, [FromQuery] Guid? warehouseId = null, [FromQuery] DateOnly? from = null, [FromQuery] DateOnly? to = null,
-        [FromQuery] int page = 1, [FromQuery] int pageSize = PageRequest.DefaultPageSize, CancellationToken ct = default) =>
-        reports.GetKardexAsync(productId, warehouseId, from, to, new PageRequest(page, pageSize), ct);
+        [FromQuery] int page = 1, [FromQuery] int pageSize = PageRequest.DefaultPageSize,
+        [FromQuery] Guid? movementId = null, CancellationToken ct = default) =>
+        reports.GetKardexAsync(productId, warehouseId, from, to, new PageRequest(page, pageSize), movementId, ct);
 }

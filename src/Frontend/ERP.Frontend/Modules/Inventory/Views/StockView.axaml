@@ -8,16 +8,15 @@
   <StackPanel Spacing="16">
     <DockPanel>
       <Button DockPanel.Dock="Right" Content="Actualizar" Command="{Binding LoadCommand}" />
-      <TextBlock Classes="h1" Text="Existencias" />
+      <TextBlock Classes="h1" Text="Existencias y toma física" />
     </DockPanel>
     <TextBlock Classes="muted" TextWrapping="Wrap"
-               Text="Consulta el saldo y el costo promedio por bodega. Registra diferencias de conteo mediante un ajuste con asiento." />
+               Text="Consulta existencias y valorización por producto y bodega, registra conteos físicos, revisa diferencias y aplica ajustes con vínculo al kardex y asiento contable." />
 
     <controls:FeedbackBar IsBusy="{Binding IsBusy}"
                           ErrorMessage="{Binding ErrorMessage}"
+                          SuccessMessage="{Binding AdjustmentMessage}"
                           RetryCommand="{Binding LoadCommand}" />
-
-    <TextBlock Text="{Binding AdjustmentMessage}" IsVisible="{Binding HasAdjustmentMessage}" TextWrapping="Wrap" />
 
     <!-- Bodega y búsqueda -->
     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
@@ -31,7 +30,7 @@
         </ComboBox.ItemTemplate>
       </ComboBox>
       <controls:SearchBox Grid.Column="1" SearchText="{Binding Search, Mode=TwoWay}"
-                          PlaceholderText="Buscar por SKU o nombre"
+                          PlaceholderText="Buscar por SKU, nombre o código de barras"
                           ClearCommand="{Binding ClearSearchCommand}" />
       <Button Grid.Column="2" Content="Buscar" Command="{Binding SearchNowCommand}" />
     </Grid>
@@ -57,6 +56,7 @@
                 <TextBlock Grid.Column="0" Text="{Binding Sku}" VerticalAlignment="Center" />
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                   <TextBlock FontWeight="SemiBold" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Classes="muted small" Text="{Binding BarcodeLabel}" IsVisible="{Binding HasBarcode}" />
                   <TextBlock Classes="error small" Text="{Binding Alert}" IsVisible="{Binding BelowMinimum}" />
                 </StackPanel>
                 <TextBlock Grid.Column="2" Text="{Binding QuantityLabel}" TextAlignment="Right" VerticalAlignment="Center" />
@@ -66,6 +66,8 @@
                 <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="4">
                   <Button Content="Kardex" CommandParameter="{Binding}"
                           Command="{Binding $parent[UserControl].((vm:StockViewModel)DataContext).ShowKardexCommand}" />
+                  <Button Content="Conteo" CommandParameter="{Binding}"
+                          Command="{Binding $parent[UserControl].((vm:StockViewModel)DataContext).OpenCountsCommand}" />
                   <Button Content="Ajustar" CommandParameter="{Binding}"
                           IsVisible="{Binding $parent[UserControl].((vm:StockViewModel)DataContext).CanAdjustStock}"
                           Command="{Binding $parent[UserControl].((vm:StockViewModel)DataContext).OpenAdjustmentCommand}" />
@@ -84,6 +86,130 @@
                             CanGoNext="{Binding CanGoNext}"
                             PreviousCommand="{Binding PreviousPageCommand}"
                             NextCommand="{Binding NextPageCommand}" />
+
+    <!-- Toma física verificable por bodega (INV-05) -->
+    <Border Classes="card" IsVisible="{Binding HasCounts}" IsEnabled="{Binding !IsBusy}">
+      <StackPanel Spacing="12">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="Cerrar" Command="{Binding CloseCountsCommand}" />
+          <StackPanel>
+            <TextBlock Classes="h2" Text="{Binding CountProduct.Name, StringFormat='Toma física: {0}'}" />
+            <TextBlock Classes="muted small">
+              <TextBlock.Text>
+                <MultiBinding StringFormat="{}{0} · Bodega {1} · Existencia registrada {2} · Costo prom. USD {3:0.0000} · {4}">
+                  <Binding Path="CountProduct.Sku" />
+                  <Binding Path="SelectedWarehouse.Name" />
+                  <Binding Path="CountProduct.QuantityLabel" />
+                  <Binding Path="CountProduct.AverageCost" />
+                  <Binding Path="CountProduct.TotalValueLabel" />
+                </MultiBinding>
+              </TextBlock.Text>
+            </TextBlock>
+          </StackPanel>
+        </DockPanel>
+
+        <!-- Registro de conteo -->
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding CanRegisterCount}">
+          <controls:FormField Grid.Column="0"
+                              Label="Cantidad física contada"
+                              Hint="Registre la cantidad contada en bodega para compararla con la existencia actual antes de aplicar un ajuste.">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding CountQuantity}" PlaceholderText="0"
+                       AutomationProperties.Name="Cantidad física contada" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <Button Grid.Column="1" Content="Registrar conteo" VerticalAlignment="Bottom"
+                  Command="{Binding RegisterCountCommand}" />
+        </Grid>
+
+        <!-- Historial y comparación de conteos -->
+        <StackPanel Spacing="4">
+          <Grid ColumnDefinitions="1.3*,*,*,*,1.1*,2*,Auto" ColumnSpacing="8">
+            <TextBlock Grid.Column="0" Classes="muted" Text="Fecha" />
+            <TextBlock Grid.Column="1" Classes="muted" Text="Registrado" TextAlignment="Right" />
+            <TextBlock Grid.Column="2" Classes="muted" Text="Contado" TextAlignment="Right" />
+            <TextBlock Grid.Column="3" Classes="muted" Text="Diferencia" TextAlignment="Right" />
+            <TextBlock Grid.Column="4" Classes="muted" Text="Valor" TextAlignment="Right" />
+            <TextBlock Grid.Column="5" Classes="muted" Text="Estado · Vínculo" />
+          </Grid>
+          <TextBlock Classes="muted" Text="Todavía no hay conteos físicos registrados para este artículo en la bodega."
+                     IsVisible="{Binding !Counts.Count}" />
+          <ItemsControl ItemsSource="{Binding Counts}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="inv:PhysicalCountItem">
+                <Grid ColumnDefinitions="1.3*,*,*,*,1.1*,2*,Auto" ColumnSpacing="8" Margin="0,4">
+                  <TextBlock Grid.Column="0" Text="{Binding CreatedAtLabel}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{Binding RecordedLabel}" TextAlignment="Right" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Text="{Binding CountedLabel}" TextAlignment="Right" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="3" FontWeight="SemiBold" Text="{Binding DifferenceLabel}" TextAlignment="Right" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="4" Text="{Binding CostLabel}" TextAlignment="Right" VerticalAlignment="Center" />
+                  <StackPanel Grid.Column="5" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding StatusLabel}" />
+                    <TextBlock Classes="muted small" Text="{Binding TraceabilityLabel}" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <Button Content="Revisar" CommandParameter="{Binding}"
+                            IsVisible="{Binding Pending}"
+                            Command="{Binding $parent[UserControl].((vm:StockViewModel)DataContext).SelectCountCommand}" />
+                    <Button Content="Ver kardex" CommandParameter="{Binding}"
+                            IsVisible="{Binding HasMovement}"
+                            Command="{Binding $parent[UserControl].((vm:StockViewModel)DataContext).ShowCountKardexCommand}" />
+                  </StackPanel>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <controls:PaginationBar CurrentPage="{Binding CountPage}"
+                                  TotalPages="{Binding CountTotalPages}"
+                                  CanGoPrevious="{Binding CanGoPreviousCountPage}"
+                                  CanGoNext="{Binding CanGoNextCountPage}"
+                                  PreviousCommand="{Binding PreviousCountPageCommand}"
+                                  NextCommand="{Binding NextCountPageCommand}" />
+        </StackPanel>
+
+        <!-- Revisión de diferencias antes de aplicar ajuste -->
+        <StackPanel Spacing="8" IsVisible="{Binding CanApplyCount}">
+          <TextBlock Classes="h2" Text="Revisión previa del conteo seleccionado" />
+          <TextBlock Text="{Binding SelectedCount.Summary}" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding SelectedCount.UnitCostLabel}" TextWrapping="Wrap" />
+          <TextBlock Classes="muted small" TextWrapping="Wrap"
+                     IsVisible="{Binding SelectedCountIsShortage}"
+                     Text="Faltante de inventario: se registrará una salida al costo promedio vigente con su movimiento en kardex y asiento contable." />
+          <TextBlock Classes="muted small" TextWrapping="Wrap"
+                     IsVisible="{Binding SelectedCountHasSurplus}"
+                     Text="Sobrante de inventario: indique el costo unitario de entrada para valorizar el ajuste y contabilizar el asiento." />
+          <TextBlock Classes="muted small" TextWrapping="Wrap"
+                     IsVisible="{Binding SelectedCountNoDifference}"
+                     Text="La cantidad contada coincide con la existencia registrada. Confirmar cierra la verificación sin generar ajuste ni asiento." />
+
+          <Grid ColumnDefinitions="Auto,*,*" ColumnSpacing="8" IsVisible="{Binding SelectedCountHasDifference}">
+            <controls:FormField Grid.Column="0" Label="Fecha contable">
+              <controls:FormField.FieldContent>
+                <CalendarDatePicker SelectedDate="{Binding CountDate}"
+                                    AutomationProperties.Name="Fecha contable del conteo" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <controls:FormField Grid.Column="1" Label="Cuenta de contrapartida">
+              <controls:FormField.FieldContent>
+                <TextBox Text="{Binding CountAccountCode}" MaxLength="40" PlaceholderText="5.01"
+                         AutomationProperties.Name="Código de la cuenta de contrapartida del conteo" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <controls:FormField Grid.Column="2" Label="Costo unitario USD"
+                                IsVisible="{Binding SelectedCountHasSurplus}">
+              <controls:FormField.FieldContent>
+                <TextBox Text="{Binding CountUnitCost}" PlaceholderText="3,00"
+                         AutomationProperties.Name="Costo unitario del sobrante en dólares" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+          </Grid>
+
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Classes="primary" Content="{Binding ApplyCountButtonText}" Command="{Binding ApplyCountCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </StackPanel>
+    </Border>
 
     <Border Classes="card" IsVisible="{Binding HasAdjustment}" IsEnabled="{Binding !IsBusy}">
       <StackPanel Spacing="8">

@@ -30,6 +30,7 @@ public static class InventoryModule
         services.AddScoped<WarehouseService>();
         services.AddScoped<StockReportService>();
         services.AddScoped<StockAdjustmentService>();
+        services.AddScoped<PhysicalCountService>();
         services.AddScoped<IProductCatalog, ProductCatalog>();
         services.AddScoped<InventoryStockService>();
         services.AddScoped<IStockQueryService>(sp => sp.GetRequiredService<InventoryStockService>());

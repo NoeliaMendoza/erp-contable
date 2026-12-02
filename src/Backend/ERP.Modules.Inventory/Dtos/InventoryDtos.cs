@@ -81,7 +81,8 @@ public sealed record StockItemResponse(
     decimal AverageCost,
     decimal TotalValue,
     decimal? MinStock,
-    bool BelowMinimum);
+    bool BelowMinimum,
+    string? Barcode = null);
 
 /// <summary>Existencias de una bodega con el valor total del inventario mostrado.</summary>
 public sealed record StockReportResponse(WarehouseResponse Warehouse, PagedResult<StockItemResponse> Items, decimal TotalValue);

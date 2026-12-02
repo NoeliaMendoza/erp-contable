@@ -210,6 +210,101 @@ namespace ERP.Modules.Inventory.Data.Migrations
                     b.ToTable("inventory_movement_lines", "inventory");
                 });
 
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.PhysicalCount", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal?>("AdjustmentCost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("adjustment_cost");
+
+                    b.Property<Guid?>("AdjustmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("adjustment_id");
+
+                    b.Property<DateTimeOffset?>("AppliedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("applied_at");
+
+                    b.Property<Guid?>("AppliedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("applied_by");
+
+                    b.Property<decimal?>("AppliedUnitCost")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("applied_unit_cost");
+
+                    b.Property<long>("BalanceSequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("balance_sequence");
+
+                    b.Property<decimal>("Counted")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("counted");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid?>("JournalEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("journal_entry_id");
+
+                    b.Property<Guid?>("MovementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("movement_id");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<decimal>("Recorded")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("recorded");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("unit_cost");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("warehouse_id");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_physical_counts");
+
+                    b.HasIndex("TenantId", "MovementId")
+                        .HasDatabaseName("ix_physical_counts_tenant_id_movement_id");
+
+                    b.HasIndex("TenantId", "ProductId")
+                        .HasDatabaseName("ix_physical_counts_tenant_id_product_id");
+
+                    b.HasIndex("TenantId", "WarehouseId", "ProductId", "CreatedAt")
+                        .HasDatabaseName("ix_physical_counts_tenant_id_warehouse_id_product_id_created_at");
+
+                    b.ToTable("physical_counts", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_physical_counts_amounts", "recorded >= 0 AND counted >= 0 AND unit_cost >= 0 AND balance_sequence >= 0 AND (adjustment_cost IS NULL OR adjustment_cost >= 0)");
+
+                            t.HasCheckConstraint("ck_physical_counts_applied_links", "(applied_at IS NULL AND adjustment_cost IS NULL AND adjustment_id IS NULL AND movement_id IS NULL AND journal_entry_id IS NULL) OR (applied_at IS NOT NULL AND ((recorded = counted AND adjustment_cost = 0 AND adjustment_id IS NULL AND movement_id IS NULL AND journal_entry_id IS NULL) OR (recorded <> counted AND adjustment_cost > 0 AND adjustment_id IS NOT NULL AND movement_id IS NOT NULL AND journal_entry_id IS NOT NULL)))");
+                        });
+                });
+
             modelBuilder.Entity("ERP.Modules.Inventory.Models.Product", b =>
                 {
                     b.Property<Guid>("Id")
@@ -529,6 +624,32 @@ namespace ERP.Modules.Inventory.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_inventory_movement_lines_products_tenant_id_product_id");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.PhysicalCount", b =>
+                {
+                    b.HasOne("ERP.Modules.Inventory.Models.InventoryMovement", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "MovementId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_physical_counts_inventory_movements_tenant_id_movement_id");
+
+                    b.HasOne("ERP.Modules.Inventory.Models.Product", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ProductId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_physical_counts_products_tenant_id_product_id");
+
+                    b.HasOne("ERP.Modules.Inventory.Models.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "WarehouseId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_physical_counts_warehouses_tenant_id_warehouse_id");
                 });
 
             modelBuilder.Entity("ERP.Modules.Inventory.Models.Product", b =>
