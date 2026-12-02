@@ -40,6 +40,8 @@ public sealed class ViewLocator : IDataTemplate
         // Contabilidad (Romero)
         [typeof(AccountsViewModel)] = () => new AccountsView(),
         [typeof(JournalViewModel)] = () => new JournalView(),
+        [typeof(TrialBalanceViewModel)] = () => new TrialBalanceView(),
+        [typeof(ManualJournalViewModel)] = () => new ManualJournalView(),
         [typeof(PostingAccountsViewModel)] = () => new PostingAccountsView(),
         [typeof(PeriodsViewModel)] = () => new PeriodsView(),
 

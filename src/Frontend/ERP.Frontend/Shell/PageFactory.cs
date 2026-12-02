@@ -45,6 +45,11 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, Frontend
 
     public JournalViewModel AccountingJournal() => new(new JournalApi(api));
 
+    public TrialBalanceViewModel AccountingTrialBalance() => new(new TrialBalanceApi(api));
+
+    public ManualJournalViewModel AccountingManualJournal() =>
+        new(new ManualJournalApi(api), new AccountingApi(api), session);
+
     public PostingAccountsViewModel AccountingPostingAccounts() =>
         new(new PostingAccountsApi(api), new AccountingApi(api), session);
 

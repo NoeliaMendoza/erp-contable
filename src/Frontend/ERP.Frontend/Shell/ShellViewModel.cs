@@ -88,6 +88,12 @@ public sealed partial class ShellViewModel : ViewModelBase
         if (session.EnabledFeatures.Contains("accounting") && session.Can("accounting.entries.read"))
         {
             MenuItems.Add(new MenuEntry("Libro diario", pages.AccountingJournal));
+            MenuItems.Add(new MenuEntry("Balance de comprobación", pages.AccountingTrialBalance));
+        }
+
+        if (session.EnabledFeatures.Contains("accounting") && session.Can("accounting.entries.post"))
+        {
+            MenuItems.Add(new MenuEntry("Asiento manual", pages.AccountingManualJournal));
         }
 
         if (session.EnabledFeatures.Contains("accounting") && session.Can("accounting.accounts.read"))

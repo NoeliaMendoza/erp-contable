@@ -52,8 +52,14 @@ se mantiene para cambios posteriores. En el estado actual:
   [modulos/acc04-diseno.md](modulos/acc04-diseno.md) §11.2).
 - **`IAccountingPeriodService`** publicado en `ERP.Modules.Accounting.Contracts` (`FindByDateAsync`,
   `RequireOpenForPostingAsync`, `ListAsync`).
-- **Pendiente fuera de este bloque:** adopción de `IPostingAccountMap` en Ventas y Compras, asientos manuales
-  y balance de comprobación (segundo bloque de #36), y reversos (`ReverseAsync`, #34).
+- **`ITrialBalanceService`** publicado en `ERP.Modules.Accounting.Contracts` (`GetAsync(TrialBalanceQuery, CancellationToken)`):
+  entrega complementaria de #36 para consulta del balance de comprobación (saldo inicial, movimientos del intervalo,
+  saldo final, totales y conciliación con el libro diario) y reutilización en los estados financieros de #55.
+- **Asientos manuales y balance de comprobación** (entrega complementaria de #36 para revisión de Noe):
+  API `GET /api/v1/accounting/trial-balance`, `POST /api/v1/accounting/manual-entries` y sus pantallas en el escritorio;
+  reutilizan `IAccountingPostingService.PostAsync` y mantienen inmutable `/api/v1/journal-entries`.
+- **Pendiente fuera de Contabilidad:** adopción de `IPostingAccountMap` en Ventas y Compras por sus responsables
+  (y los estados financieros completos corresponden a #55). PR #78 ya incorporó ajustes de inventario, reversos y devoluciones.
 El estado de cada decisión y la revisión requerida por Noe, Compras y Ventas constan en [modulos/acuerdo02-propuesta.md](modulos/acuerdo02-propuesta.md).
 
 ### Entrada y resultado
@@ -381,6 +387,26 @@ existente, cada empresa debe tener cargados sus períodos mensuales (pantalla «
 `POST /api/v1/accounting/periods/generate-year`): nunca se crean automáticamente al contabilizar ni se
 presume abierto un período faltante. No se concede automáticamente `accounting.entries.read` al rol «Consulta».
 
+### Balance de comprobación y asientos manuales (entrega complementaria de #36)
+
+Aunque #36 figura cerrada en el repositorio, esta entrega complementa su alcance para revisión de Noe sin modificar
+tablas ni migraciones existentes (`accounting.accounts`, `accounting.journal_entries`, `accounting.journal_entry_lines`,
+`accounting.accounting_periods`):
+
+| Endpoint / Contrato | Permiso | Comportamiento |
+|---|---|---|
+| `GET /api/v1/accounting/trial-balance?from=&to=&account=&includeZero=` | `accounting.entries.read` | Rango inclusivo `[from, to]`. Calcula **saldo inicial** (`< from`), **movimientos del intervalo** (`[from, to]`) y **saldo final** (`<= to`), totales de columnas y conciliación contra todos los asientos contabilizados (automáticos, manuales, ajustes, devoluciones y reversos totales/parciales). Rango invertido devuelve `422 trial_balance_date_range_invalid`; una sola fecha sin su pareja devuelve `400`. |
+| `ITrialBalanceService.GetAsync(TrialBalanceQuery, CancellationToken)` | Servidor a servidor | Publicado en `ERP.Modules.Accounting.Contracts`; reutilizable directamente por los futuros estados financieros de #55. Incluye `NaturalClosingBalance`, `Totals` filtrados y `Reconciliation.LedgerTotals` globales. |
+| `POST /api/v1/accounting/manual-entries` | `accounting.entries.post` | Contabiliza asientos manuales vía `IAccountingPostingService.PostAsync`. Exige `operationId` (estable ante reintentos), `accountingDate`, `description` y `lines` (`accountCode`, `debit`, `credit`, `memo`). Devuelve `201 Created` si es nuevo y `200 OK` (`alreadyProcessed: true`) en reintento idéntico incluso tras el cierre del período, o `409 posting_idempotency_conflict` si cambia el contenido. |
+
+Reglas de seguridad y trazabilidad para asientos manuales:
+- El servidor impone `TenantId` desde el contexto activo de la sesión, el origen fijo `SourceModule = "accounting"`,
+  `SourceDocumentType = "manual"`, `SourceDocumentId = operationId` e `IdempotencyKey = "accounting:manual:{operationId:D}"`.
+  Los campos ajenos (`tenantId`, `sourceModule`, `sourceDocumentType`) se ignoran o nunca forman parte del contrato, por lo
+  que no se puede elegir empresa ni suplantar documentos de Ventas, Compras o Inventario.
+- `/api/v1/journal-entries` permanece estrictamente de solo lectura (`GET` y `GET /{id}`); `POST/PUT/DELETE` sobre
+  `/api/v1/journal-entries` siguen respondiendo `405 Method Not Allowed`. Los asientos contabilizados nunca se editan ni borran.
+
 ### Configuración de cuentas y transacción del documento
 
 `posting_account_not_configured` (422) lo lanza hoy **Ventas** (#51) al faltar una función en su mapeo provisional,
@@ -440,12 +466,15 @@ nunca borrarlo ni modificar sus líneas. Fecha, motivo, permiso y período deben
 No se habilita esa operación hasta acordar la corrección del documento y sus efectos sobre inventario;
 un reverso contable por sí solo no anula una venta ni devuelve stock.
 
-ACC-03 y ACC-04 (bloque de períodos y contratos) ya cuentan con pruebas de integración contra PostgreSQL real para:
-recorrido 30/20/12 con IVA 15% y con IVA cero, reintento idéntico y con contenido distinto (incluso tras cerrar
-el período), concurrencia, cierre concurrente con espera acotada y cancelable, aislamiento entre empresas, cuentas
-no disponibles, inmutabilidad de asientos y **rollback completo de documento, stock y asiento en Compras y Ventas**
-ante período inexistente o cerrado (#35 + #36). Siguen pendientes: la adopción de `IPostingAccountMap` por Ventas
-(#51) y Compras (#47), los asientos manuales y balance de comprobación (#36, segundo bloque) y los reversos (#34).
+ACC-03 y ACC-04 (períodos, balance de comprobación y asientos manuales) ya cuentan con pruebas de integración contra
+PostgreSQL real para: recorrido 30/20/12 con IVA 15% y con IVA cero, reintento idéntico y con contenido distinto (incluso
+tras cerrar el período), concurrencia, cierre concurrente con espera acotada y cancelable, aislamiento entre empresas,
+cuentas no disponibles, inmutabilidad de asientos, **rollback completo de documento, stock y asiento en Compras y Ventas**
+ante período inexistente o cerrado (#35 + #36), **balance de comprobación** (fechas límite inclusivas, saldo inicial,
+movimientos, saldo final, períodos sin movimientos, reversos y devoluciones, filtro por cuenta, conciliación y totales) y
+**asientos manuales** (`accounting.entries.post`, identidad estable, control de empresa/origen, validaciones y permisos).
+Quedan fuera de Contabilidad la adopción de `IPostingAccountMap` por Ventas (#51) y Compras (#47) y los estados
+financieros completos (#55).
 
 ## Customers/Identification (Sales)
 
