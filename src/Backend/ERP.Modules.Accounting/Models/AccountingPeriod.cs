@@ -1,28 +1,20 @@
 using System.Globalization;
 using ERP.BuildingBlocks.Domain;
 using ERP.BuildingBlocks.Tenancy;
+using ERP.Modules.Accounting.Contracts;
 
 namespace ERP.Modules.Accounting.Models;
 
-/// <summary>Estados de un período contable. El cierre de #36 es operativo y reversible.</summary>
-public enum AccountingPeriodStatus
-{
-    Open,
-    Closed,
-}
-
 /// <summary>
-/// Período contable de una empresa (ACC-04, segunda entrega de #36). Es un rango de <b>fechas
-/// contables</b> con ambos extremos incluidos, no un rango de instantes: por eso usa
-/// <see cref="DateOnly"/> y nunca el reloj UTC del servidor.
+/// Período contable de una empresa (ACC-04, #36). Es un rango de <b>fechas contables</b> con ambos
+/// extremos incluidos, no un rango de instantes: por eso usa <see cref="DateOnly"/> y nunca el
+/// reloj UTC del servidor.
 /// </summary>
 /// <remarks>
 /// Noe confirmó períodos <b>mensuales</b>, así que las altas se generan con <see cref="ForMonth"/>.
 /// La tabla sigue guardando rangos arbitrarios: cambiar la duración más adelante no toca el esquema.
-/// <para>
-/// En esta etapa cerrar un período <b>todavía no bloquea</b> nuevas contabilizaciones:
-/// <c>AccountingPostingService</c> no consulta este catálogo (ese criterio de #36 sigue pendiente).
-/// </para>
+/// Cerrar un período impide registrar asientos nuevos cuya <c>AccountingDate</c> caiga dentro de su
+/// rango, sin modificar los asientos ya contabilizados ni romper reintentos idempotentes.
 /// </remarks>
 public sealed class AccountingPeriod : ITenantOwned
 {

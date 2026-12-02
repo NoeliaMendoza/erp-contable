@@ -1,4 +1,5 @@
 using ERP.BuildingBlocks.Domain;
+using ERP.Modules.Accounting.Contracts;
 using ERP.Modules.Accounting.Dtos;
 using ERP.Modules.Accounting.Models;
 using ERP.Modules.Accounting.Validators;

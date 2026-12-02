@@ -10,17 +10,23 @@ using Npgsql;
 namespace ERP.Modules.Accounting.Services;
 
 /// <summary>
-/// Único camino para que otro módulo genere asientos (ACUERDO-02, ACC-03).
-/// Garantiza partida doble, cuentas válidas de la empresa activa, trazabilidad al documento origen
-/// e idempotencia por <c>(tenant_id, idempotency_key)</c>. No hace commit propio: participa en la
-/// transacción del caso de uso que la invoca y propaga las excepciones para que se revierta todo.
+/// Único camino para que otro módulo genere asientos (ACUERDO-02, ACC-03, ACC-04).
+/// Garantiza partida doble, período abierto (<c>period_not_found</c> / <c>period_closed</c>), cuentas
+/// válidas de la empresa activa, trazabilidad al documento origen e idempotencia por
+/// <c>(tenant_id, idempotency_key)</c>. No hace commit propio: participa en la transacción del caso
+/// de uso que la invoca y propaga las excepciones para que se revierta todo.
 /// </summary>
 /// <remarks>
-/// El período contable todavía no tiene catálogo ni política acordada, así que <c>period_closed</c>
-/// no se evalúa aquí; se incorporará cuando exista ese acuerdo (ver docs/contratos-modulos.md).
+/// Los reintentos se resuelven <b>antes</b> de validar cuentas o período: un asiento ya confirmado
+/// se devuelve con su contenido original aunque el período se haya cerrado o una cuenta se haya
+/// desactivado después; un conflicto de contenido sigue devolviendo 409.
 /// </remarks>
-public sealed class AccountingPostingService(AccountingDbContext db, ITenantContext tenant, TimeProvider clock,
-    SharedTenantTransactionContext sharedTransaction)
+public sealed class AccountingPostingService(
+    AccountingDbContext db,
+    ITenantContext tenant,
+    TimeProvider clock,
+    SharedTenantTransactionContext sharedTransaction,
+    IAccountingPeriodService periods)
     : IAccountingPostingService
 {
     private const string Savepoint = "accounting_posting";
@@ -47,12 +53,17 @@ public sealed class AccountingPostingService(AccountingDbContext db, ITenantCont
         var tenantId = tenant.RequireTenantId();
         var lines = Normalize(request);
 
-        // El reintento se resuelve antes de validar cuentas o período: un asiento ya confirmado se
-        // devuelve aunque después se desactive una cuenta, pero eso no autoriza un asiento nuevo.
+        // El reintento se resuelve antes de validar período o cuentas: un asiento ya confirmado se
+        // devuelve aunque después se cierre el período o se desactive una cuenta, pero eso no
+        // autoriza un asiento nuevo.
         if (await FindByKeyAsync(request.IdempotencyKey, ct) is { } known)
         {
             return Reconcile(known, request, lines);
         }
+
+        // Solo para un asiento nuevo: exige período abierto para AccountingDate bajo bloqueo
+        // compartido dentro de la misma conexión y transacción.
+        await periods.RequireOpenForPostingAsync(request.AccountingDate, ct);
 
         var accounts = await ResolveAccountsAsync(lines, ct);
         var entry = JournalEntryEntity.Create(tenantId, Guid.CreateVersion7(), request.AccountingDate,

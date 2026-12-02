@@ -1,25 +1,23 @@
 # ACC-04 · Diseño de períodos contables (#36, segunda entrega)
 
-**Autor:** Romero (joel1251) · **Fecha:** 28/11/2026 · **Actualizado:** 29/11/2026 · **Estado:** catálogo
-implementado (PR A); conexión con la contabilización todavía pendiente (PR B)
+**Autor:** Romero (joel1251) · **Fecha:** 28/11/2026 · **Actualizado:** 02/12/2026 · **Estado:** catálogo,
+contrato `IAccountingPeriodService`, validación en `AccountingPostingService`, espera acotada y rollback entre
+módulos **implementados y probados**
 
-> **Qué está implementado y qué no.** El **catálogo de períodos, su historial y su pantalla** están
-> implementados en la rama `feature/accounting-periodos` (ver §9). **Cerrar un período todavía NO impide
-> contabilizar** asientos con esa fecha: `AccountingPostingService` aún no consulta el catálogo, así que la
-> conexión de la regla (§4) sigue siendo **PROPUESTO** y es el PR B. Cada apartado marca **EXISTE** (ya está en
-> la rama), **IMPLEMENTADO (PR A)** o **PROPUESTO** (requiere acuerdo).
+> **Qué está implementado y qué queda pendiente en #36.**
 >
-> **Confirmaciones de Noe (29/11/2026):** «**Sí, mensuales y con historial**». Con eso quedan decididas **D-1**
-> (períodos mensuales) y **D-4** (tabla de eventos de auditoría), y así están implementadas.
->
-> **Estado real de los PR:** #50 (#17, contabilización) está **fusionada** en `main` (`f8da4be`), igual que #53
-> (Reporting, `e0eaaa8`) y **#61** (primera parte de #36: cuentas por operación). La rama de esta entrega sale
-> de `d55016e`. `IPostingAccountMap` **ya existe** (ver [acc04-diseno.md](acc04-diseno.md) §11), aunque Ventas y
-> Compras todavía no lo consumen: Ventas sigue leyendo el mapeo provisional de
-> `Sales:PostingAccounts:<tenantId>`.
+> - **Implementado (PR A #62 + este bloque PR B):** catálogo mensual, historial auditable, pantalla,
+>   contrato `IAccountingPeriodService` en `ERP.Modules.Accounting.Contracts`, conexión obligatoria a
+>   `AccountingPostingService` (`period_not_found` y `period_closed` 422), lectura fresca bajo `FOR SHARE`
+>   (sin valores antiguos del `ChangeTracker`), cierre coordinado con `FOR UPDATE` y `lock_timeout` acotado
+>   (5 s por defecto, `period_close_busy` 409) y cancelable, reintentos preservados antes de validar período
+>   y pruebas de rollback conjunto en Compras y Ventas (#35 ya integrado en `d4ba11e`).
+> - **Pendiente fuera de este bloque:** asientos manuales y balance de comprobación (segundo bloque de #36,
+>   después de revisar/publicar esta entrega), adopción de `IPostingAccountMap` por Michael (Ventas) y Torres
+>   (Compras), y reversos (`ReverseAsync`, #34).
 >
 > Complemento de [acc04-diseno.md](acc04-diseno.md), que cubre la configuración de cuentas por empresa.
-> **Fuera de este documento:** transacción compartida (**#35, Reyes**) y anulaciones/reversos (**#34**).
+> **Fuera de este documento:** anulaciones/reversos (**#34**) y estados financieros (**#55**).
 
 ## 1. Punto de partida comprobado
 
@@ -508,26 +506,35 @@ Nueva entrada **«Períodos contables»** en `ShellViewModel`, junto a «Plan de
 | **D-6** | ¿Hace falta un permiso nuevo para períodos? | Reutilizar `accounting.periods.close` para crear/cerrar/reabrir · añadir `accounting.periods.manage` | **Reutilizar el existente**, con motivo obligatorio al reabrir y auditoría | `accounting.periods.close` **ya existe** y su descripción declarada ya es «Cerrar y reabrir períodos contables», así que reabrir no necesita nada nuevo. Para **crear** el nombre queda algo estrecho frente a su alcance: ésa es la única parte a confirmar. Un permiso más que siempre se asigna junto al primero sólo añade configuración ambigua. |
 | **D-7** | ¿Cierre contable definitivo en #36? | Incluirlo · dejarlo fuera | **Dejarlo fuera** | Arrastra asientos de cierre de resultados y traspaso a patrimonio: es un proceso completo que no está en los criterios de aceptación de #36. |
 
-## 9. Estado de la implementación (PR A: catálogo, historial y pantalla)
+## 9. Estado de la implementación (PR A integrado + PR B en `feature/accounting-completar-36`)
 
-> **Lo que este PR NO hace:** no conecta la validación a `AccountingPostingService` (§4 sigue PROPUESTO), no
-> toca Ventas, Compras ni la infraestructura de **#35**, y no implementa asientos manuales, balance ni reversos.
-> **Cerrar un período todavía no bloquea nuevas contabilizaciones**, y tanto la pantalla como el controlador lo
-> advierten por escrito.
+> **Implementado ahora:** `IAccountingPeriodService` en `ERP.Modules.Accounting.Contracts`, validación
+> obligatoria en `AccountingPostingService` (`period_not_found` y `period_closed`, 422), reintentos
+> resueltos antes del período, bloqueo compartido `FOR SHARE` con `.AsNoTracking()`, cierre coordinado con
+> `FOR UPDATE` + `set_config('lock_timeout', ...)` (5 s por defecto → `period_close_busy`, 409) y
+> cancelable vía `CancellationToken`, siembra explícita del año en curso en `DevelopmentSeeder`, mensajes
+> actualizados en la pantalla «Períodos contables» y pruebas de integración incluyendo rollback completo en
+> `SalesApiTests` y `PurchasesApiTests`.
+>
+> **Pendiente fuera de este bloque:** asientos manuales y balance de comprobación (segundo bloque de #36),
+> consumo de `IPostingAccountMap` en Ventas y Compras, y reversos (#34).
 
 ### 9.1 Piezas entregadas
 
 | Pieza | Archivo |
 |---|---|
+| Contrato público de períodos (`IAccountingPeriodService`, `AccountingPeriodInfo`, `AccountingPeriodStatus`) | `ERP.Modules.Accounting.Contracts/IAccountingPeriodService.cs` |
 | Dominio del período (rango inclusivo, `ForMonth`, `Close`, `Reopen`) | `Models/AccountingPeriod.cs` |
 | Historial auditable | `Models/AccountingPeriodEvent.cs` |
 | Modelo y restricciones | `Data/AccountingDbContext.cs` |
 | Migración con RLS, grants, FK compuesta y exclusión | `Data/Migrations/20261129001052_AccountingPeriods.cs` |
-| Servicio (catálogo, generación anual, transiciones + historial) | `Services/AccountingPeriodService.cs` |
+| Servicio (catálogo, generación anual, transiciones + historial, `RequireOpenForPostingAsync` con `FOR SHARE`, cierre con `lock_timeout` cancelable) | `Services/AccountingPeriodService.cs` |
+| Validación en contabilización (reintentos primero, luego `RequireOpenForPostingAsync`) | `Services/AccountingPostingService.cs` |
 | DTOs y validadores | `Dtos/AccountingPeriodDtos.cs`, `Validators/AccountingPeriodValidators.cs` |
 | API | `Controllers/AccountingPeriodsController.cs` |
 | Pantalla Avalonia | `Modules/Accounting/PeriodsApi.cs`, `ViewModels/PeriodsViewModel.cs`, `Views/PeriodsView.axaml` |
 | Registro mínimo de la pantalla | `Shell/PageFactory.cs`, `Shell/ShellViewModel.cs`, `ViewLocator.cs` |
+| Siembra explícita del año en curso en desarrollo | `ERP.DbMigrator/DevelopmentSeeder.cs` |
 
 ### 9.2 API
 
@@ -573,19 +580,37 @@ la crea sin ser superusuario; una prueba de integración lo verifica leyendo `pg
 **No se ha verificado en Neon ni en ninguna base compartida** (esta entrega no las toca). Si el proveedor
 impidiera habilitar la extensión, habría que volver a **D-2** y usar la alternativa transaccional.
 
-### 9.5 Pendiente para el PR B, y una corrección al análisis anterior
+### 9.5 Carga previa de períodos antes de desplegar y comportamiento de concurrencia
 
-- **Consultar el período antes de mover inventario no sustituye a #35.** Aunque la contabilización comprobara el
-  período antes de tocar existencias, el período **podría cerrarse después**, con el documento confirmado y el
-  inventario ya movido en otra transacción. Mientras `SaleService` use transacciones independientes, activar el
-  rechazo contable puede dejar inventario movido sin asiento. Por eso la regla **no se activa** hasta que #35
-  comparta la transacción del documento.
-- **Los bloqueos de PostgreSQL dependen de la transacción, no del seguimiento de EF.** Al conectar la regla
-  habrá que **leer el estado vigente del período dentro de la transacción que guarda el asiento** (con el
-  bloqueo que corresponda, §4.5) y no reutilizar valores ya cargados en el `ChangeTracker`: una entidad leída
-  antes puede estar desactualizada y el bloqueo de fila sólo vale mientras la transacción siga abierta.
-- **Siembra de empresas sin períodos (D-3):** sigue siendo requisito antes de activar la regla. La pantalla ya
-  permite generar los doce meses de un año, que es la herramienta para prepararlas.
+- **Carga explícita por empresa antes de desplegar (D-3):** al activar la validación, toda empresa sin
+  períodos cargados recibirá 422 `period_not_found`. Nunca se crean períodos automáticamente al contabilizar
+  ni se presume abierto un mes ausente. Procedimiento de despliegue por empresa activa:
+  1. Para empresas de desarrollo/pruebas locales, `ERP.DbMigrator -- migrate seed-dev` ya siembra de forma
+     idempotente los doce meses del año en curso para `Comercial Andina Demo S.A.` y `Servicios Pacífico Demo`.
+  2. En entornos compartidos (`development` / `production`), antes o inmediatamente al desplegar, el usuario
+     con `accounting.periods.close` de **cada** empresa activa abre la pantalla **Períodos contables** y
+     pulsa **«Generar los 12 meses»** para el año operativo (o llama a
+     `POST /api/v1/accounting/periods/generate-year` con `{ "year": 2026 }`, encabezado `X-Tenant-Id` de esa
+     empresa). La operación es idempotente: conserva cerrados o existentes sin sobrescribirlos y crea solo
+     los meses faltantes.
+- **Espera acotada y cancelable al cerrar:** `AccountingPeriodService.TransitionAsync` fija
+  `set_config('lock_timeout', '<ms>ms', true)` (5 000 ms por defecto, configurable mediante
+  `Accounting:PeriodCloseLockTimeoutMs` entre 50 y 60 000 ms) antes de tomar `pg_advisory_xact_lock` y
+  `SELECT ... FOR UPDATE`, y propaga el `CancellationToken` de la solicitud hasta los comandos Npgsql/EF.
+  - Si hay contabilizaciones en curso reteniendo `FOR SHARE` que terminan dentro del plazo, el cierre espera
+    y cierra al terminar ellas.
+  - Si el plazo vence (`55P03`), PostgreSQL aborta solo la transacción de cierre y el servicio responde
+    **409 `period_close_busy`**: el período queda `Open` sin historial de cierre y las contabilizaciones en
+    curso **no** se interrumpen.
+  - Si el cliente cancela la petición, la espera se aborta con `OperationCanceledException` y el período
+    permanece `Open`.
+- **Integración con #35 y `ChangeTracker`:** `RequireOpenForPostingAsync` exige una transacción activa del
+  `DbContext` o un `SharedTenantTransactionContext` activo (lanza `InvalidOperationException` si se invoca
+  fuera de transacción, mientras `FindByDateAsync` sigue disponible para lecturas independientes) y ejecuta
+  `SELECT ... FOR SHARE` con `.AsNoTracking()` dentro de esa misma conexión y transacción; nunca reutiliza
+  entidades cacheadas en el `ChangeTracker`. Los casos 12 a 15, 19 a 23, 26 y 27 de §6 y el rollback conjunto
+  de Ventas y Compras quedan cubiertos por pruebas de integración en `AccountingPeriodApiTests`,
+  `SalesApiTests` y `PurchasesApiTests`.
 
 ## 8. Referencias
 
