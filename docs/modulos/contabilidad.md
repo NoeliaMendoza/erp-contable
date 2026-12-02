@@ -164,10 +164,16 @@ Queda abierto, y no depende de #17:
 - **#36 ([ACC-04])**:
   - **Configuración de cuentas (`IPostingAccountMap`)**: fusionada en `main` (PR #61), lista para ser consumida
     por Ventas (#51) y Compras (#47) según [acc04-diseno.md](acc04-diseno.md) §11.2.
-  - **Períodos contables y validación en `AccountingPostingService`**: catálogo e historial fusionados en
-    PR #62, y en `feature/accounting-completar-36` quedan **conectados y probados** (`IAccountingPeriodService`,
-    `period_not_found` y `period_closed` 422, reintentos preservados antes de validar período, lectura bajo
-    `FOR SHARE` sin caché de `ChangeTracker`, cierre acotado y cancelable con `period_close_busy` 409, y
-    rollback entre módulos en Ventas y Compras). Ver [acc04-periodos-diseno.md](acc04-periodos-diseno.md) §9.
-  - **Pendiente de #36 (siguiente bloque):** asientos manuales y balance de comprobación.
-- **Reverso**: `ReverseAsync` responde `journal_reverse_pending` hasta acordar #34.
+  - **Períodos contables y validación en `AccountingPostingService`**: fusionados en `main` (PR #62 y PR #77:
+    `IAccountingPeriodService`, `period_not_found` y `period_closed` 422, reintentos preservados antes de validar período,
+    lectura bajo `FOR SHARE` en transacción activa sin caché de `ChangeTracker`, cierre acotado y cancelable con
+    `period_close_busy` 409, y rollback entre módulos en Ventas y Compras). Ver [acc04-periodos-diseno.md](acc04-periodos-diseno.md) §9.
+  - **Balance de comprobación y asientos manuales (entrega complementaria de #36 para revisión de Noe):** aunque #36
+    figura cerrada en GitHub, en `feature/accounting-manual-balance` quedan implementados y probados el contrato
+    `ITrialBalanceService` (reutilizable por el futuro #55), `GET /api/v1/accounting/trial-balance`,
+    `POST /api/v1/accounting/manual-entries` (con `accounting.entries.post`, identidad estable `operationId`, empresa y
+    origen `accounting / manual` controlados en servidor) y las pantallas «Balance de comprobación» y «Asiento manual».
+- **PR #78 (reversos, devoluciones y ajustes de inventario):** ya integrado en `main` (`ReverseAsync`, `PostPurchaseReturnAsync`,
+  `PostSaleReturnAsync`, `PostInventoryAdjustmentAsync` y `ValidateZeroSaleReturnAsync`); estos asientos ya participan en el
+  libro diario y en el balance de comprobación.
+- **Estados financieros completos (#55):** fuera de esta entrega; reutilizarán `ITrialBalanceService`.
