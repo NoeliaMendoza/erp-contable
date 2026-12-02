@@ -255,10 +255,122 @@ namespace ERP.Modules.Sales.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_sale_lines");
 
-                    b.HasIndex("TenantId", "SaleId")
-                        .HasDatabaseName("ix_sale_lines_tenant_id_sale_id");
+                    b.HasAlternateKey("TenantId", "SaleId", "Id")
+                        .HasName("ak_sale_lines_tenant_id_sale_id_id");
 
                     b.ToTable("sale_lines", "sales");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SaleReturn", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid?>("JournalEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("journal_entry_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateOnly>("ReturnDate")
+                        .HasColumnType("date")
+                        .HasColumnName("return_date");
+
+                    b.Property<Guid>("SaleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sale_id");
+
+                    b.Property<decimal>("StockCost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("stock_cost");
+
+                    b.Property<Guid?>("StockMovementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("stock_movement_id");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_sale_returns");
+
+                    b.HasAlternateKey("TenantId", "SaleId", "Id")
+                        .HasName("ak_sale_returns_tenant_id_sale_id_id");
+
+                    b.ToTable("sale_returns", "sales", t =>
+                        {
+                            t.HasCheckConstraint("ck_sale_returns_reason", "length(btrim(reason)) > 0");
+
+                            t.HasCheckConstraint("ck_sale_returns_stock_cost", "stock_cost >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SaleReturnLine", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("SaleReturnId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sale_return_id");
+
+                    b.Property<Guid>("SaleLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sale_line_id");
+
+                    b.Property<decimal>("Discount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("discount");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("quantity");
+
+                    b.Property<Guid>("SaleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sale_id");
+
+                    b.Property<decimal>("Subtotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("subtotal");
+
+                    b.Property<decimal>("Tax")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("tax");
+
+                    b.HasKey("TenantId", "SaleReturnId", "SaleLineId")
+                        .HasName("pk_sale_return_lines");
+
+                    b.HasIndex("TenantId", "SaleId", "SaleLineId")
+                        .HasDatabaseName("ix_sale_return_lines_tenant_id_sale_id_sale_line_id");
+
+                    b.HasIndex("TenantId", "SaleId", "SaleReturnId")
+                        .HasDatabaseName("ix_sale_return_lines_tenant_id_sale_id_sale_return_id");
+
+                    b.ToTable("sale_return_lines", "sales", t =>
+                        {
+                            t.HasCheckConstraint("ck_sale_return_lines_amounts", "quantity > 0 AND subtotal >= 0 AND tax >= 0 AND discount >= 0");
+                        });
                 });
 
             modelBuilder.Entity("ERP.Modules.Sales.Models.SaleLine", b =>
@@ -272,7 +384,42 @@ namespace ERP.Modules.Sales.Data.Migrations
                         .HasConstraintName("fk_sale_lines_sales_tenant_id_sale_id");
                 });
 
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SaleReturn", b =>
+                {
+                    b.HasOne("ERP.Modules.Sales.Models.Sale", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SaleId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_sale_returns_sales_tenant_id_sale_id");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SaleReturnLine", b =>
+                {
+                    b.HasOne("ERP.Modules.Sales.Models.SaleLine", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SaleId", "SaleLineId")
+                        .HasPrincipalKey("TenantId", "SaleId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_sale_return_lines_sale_lines_tenant_id_sale_id_sale_line_id");
+
+                    b.HasOne("ERP.Modules.Sales.Models.SaleReturn", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("TenantId", "SaleId", "SaleReturnId")
+                        .HasPrincipalKey("TenantId", "SaleId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_sale_return_lines_sale_returns_tenant_id_sale_id_sale_retur");
+                });
+
             modelBuilder.Entity("ERP.Modules.Sales.Models.Sale", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SaleReturn", b =>
                 {
                     b.Navigation("Lines");
                 });

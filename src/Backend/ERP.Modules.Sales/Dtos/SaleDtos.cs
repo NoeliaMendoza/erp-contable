@@ -23,6 +23,34 @@ public sealed record SaleResponse(Guid Id, string Number, string CustomerName, G
     string ElectronicStatus, Guid? StockMovementId, Guid? JournalEntryId,
     IReadOnlyList<SaleLineResponse> Lines);
 
+public sealed record CancelSaleRequest(
+    [property: JsonRequired] Guid CorrectionId,
+    [property: JsonRequired] DateOnly Date,
+    string? Reason,
+    [property: JsonRequired] bool RefundConfirmed);
+
+public sealed record ReturnSaleLineRequest(
+    [property: JsonRequired] Guid SaleLineId,
+    [property: JsonRequired] decimal Quantity);
+
+public sealed record ReturnSaleRequest(
+    [property: JsonRequired] Guid CorrectionId,
+    [property: JsonRequired] DateOnly Date,
+    string? Reason,
+    [property: JsonRequired] bool RefundConfirmed,
+    [property: JsonRequired] IReadOnlyList<ReturnSaleLineRequest> Lines);
+
+public sealed record SaleReturnLineResponse(Guid SaleLineId, decimal Quantity, decimal Subtotal, decimal Tax, decimal Discount);
+
+public sealed record SaleReturnResponse(Guid SaleId, Guid CorrectionId, Guid? StockMovementId, Guid? JournalEntryId,
+    decimal StockCost, SimulatedSaleCreditNote CreditNote, IReadOnlyList<SaleReturnLineResponse> Lines, bool AlreadyProcessed);
+
+public sealed record SimulatedSaleCreditNote(string Reference, string Status, Guid OriginalSaleId,
+    DateOnly Date, decimal Subtotal, decimal TaxTotal, decimal Total);
+
+public sealed record SaleCancellationResponse(Guid SaleId, Guid CorrectionId, Guid? StockMovementId,
+    Guid JournalEntryId, decimal StockCost, SimulatedSaleCreditNote CreditNote, bool AlreadyProcessed);
+
 /// <summary>Fila resumida para reportes de ventas. No expone las líneas de la venta.</summary>
 public sealed record SalesReportItem(Guid Id, string Number, string CustomerName, DateOnly SaleDate,
     string Status, decimal Subtotal, decimal TaxTotal, decimal Total);

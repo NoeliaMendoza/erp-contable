@@ -29,10 +29,12 @@ public static class InventoryModule
         services.AddScoped<CategoryService>();
         services.AddScoped<WarehouseService>();
         services.AddScoped<StockReportService>();
+        services.AddScoped<StockAdjustmentService>();
         services.AddScoped<IProductCatalog, ProductCatalog>();
         services.AddScoped<InventoryStockService>();
         services.AddScoped<IStockQueryService>(sp => sp.GetRequiredService<InventoryStockService>());
         services.AddScoped<IInventoryMovementService>(sp => sp.GetRequiredService<InventoryStockService>());
+        services.AddScoped<IInventoryReturnService>(sp => sp.GetRequiredService<InventoryStockService>());
         services.AddValidatorsFromAssemblyContaining<SaveUnitRequestValidator>();
         services.AddSingleton<IPermissionProvider, InventoryPermissionProvider>();
         return services;
@@ -50,7 +52,7 @@ public static class InventoryPermissions
 
     public const string WarehousesManage = "inventory.warehouses.manage";
 
-    /// <summary>Reservado: los movimientos solo los registran Compras y Ventas por contrato, sin endpoint propio.</summary>
+    /// <summary>Permite registrar ajustes de inventario con asiento contable.</summary>
     public const string MovementsRegister = "inventory.movements.register";
 
     /// <summary>Bodegas, existencias y kardex (lectura).</summary>

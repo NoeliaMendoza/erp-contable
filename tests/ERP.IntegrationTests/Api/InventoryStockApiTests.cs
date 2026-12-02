@@ -1,11 +1,15 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using ERP.BuildingBlocks.Domain;
 using ERP.DbMigrator;
+using ERP.Infrastructure.Persistence;
 using ERP.Infrastructure.Tenancy;
 using ERP.IntegrationTests.Infrastructure;
+using ERP.Modules.Accounting.Dtos;
 using ERP.Modules.Inventory.Contracts;
+using ERP.Modules.Inventory.Data;
 using ERP.Modules.Inventory.Dtos;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -65,6 +69,135 @@ public sealed class InventoryStockApiTests(PostgresFixture db) : IAsyncLifetime
 
     private static async Task<WarehouseResponse> DefaultWarehouseAsync(HttpClient client) =>
         (await ReadAsync<List<WarehouseResponse>>(await client.GetAsync("/api/v1/warehouses", Ct))).Single(w => w.IsDefault);
+
+    [Fact]
+    public async Task Ajuste_json_sin_tipo_devuelve_400()
+    {
+        var body = JsonSerializer.SerializeToNode(new StockAdjustmentRequest(Guid.CreateVersion7(), Guid.CreateVersion7(),
+            Guid.CreateVersion7(), InventoryMovementKind.Entrada, Today, 2m, 3m, "Conteo", "5.01"),
+            JsonSerializerOptions.Web)!.AsObject();
+        Assert.True(body.Remove("kind"));
+        using var response = await _ana.PostAsJsonAsync("/api/v1/stock/adjustments", body, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Ajuste_con_asiento_reintenta_tras_cerrar_y_rechaza_cambios_de_motivo()
+    {
+        const string mapPath = "/api/v1/accounting/posting-accounts";
+        var map = await _ana.GetFromJsonAsync<List<PostingAccountResponse>>(mapPath, Ct);
+        var previous = Assert.Single(map!, m => m.Function == "Inventory").AccountCode;
+        var inventoryCode = NewCode("INV");
+        var offsetCode = NewCode("CON");
+        foreach (var code in new[] { inventoryCode, offsetCode })
+        {
+            using var account = await _ana.PostAsJsonAsync("/api/v1/accounts", new SaveAccountRequest(code, code, "Asset", "Debit", null, true), Ct);
+            account.EnsureSuccessStatusCode();
+        }
+
+        using var assigned = await _ana.PutAsJsonAsync($"{mapPath}/Inventory", new { accountCode = inventoryCode }, Ct);
+        assigned.EnsureSuccessStatusCode();
+        try
+        {
+            var date = new DateOnly(2088, 9, 10);
+            var period = await ReadAsync<AccountingPeriodResponse>(
+                await _ana.PostAsJsonAsync("/api/v1/accounting/periods", new { year = date.Year, month = date.Month }, Ct), HttpStatusCode.Created);
+            var product = await CreateProductAsync(_ana);
+            var warehouse = await DefaultWarehouseAsync(_ana);
+            const string path = "/api/v1/stock/adjustments";
+            var request = new StockAdjustmentRequest(Guid.CreateVersion7(), warehouse.Id, product.Id,
+                InventoryMovementKind.Entrada, date, 2m, 3m, "Diferencia de conteo", offsetCode);
+            using var invalid = await _ana.PostAsJsonAsync(path, request with { OffsetAccountCode = inventoryCode }, Ct);
+            Assert.Equal("inventory_adjustment_same_account", await ProblemCodeAsync(invalid));
+            using var response = await _ana.PostAsJsonAsync(path, request, Ct);
+            var adjustment = await ReadAsync<StockAdjustmentResponse>(response);
+            var journal = await _ana.GetFromJsonAsync<JournalEntryResponse>($"/api/v1/journal-entries/{adjustment.JournalEntryId}", Ct);
+            Assert.Equal(6m, Assert.Single(journal!.Lines, l => l.AccountCode == inventoryCode).Debit);
+            Assert.Equal(6m, Assert.Single(journal.Lines, l => l.AccountCode == offsetCode).Credit);
+
+            using var closed = await _ana.PostAsJsonAsync($"/api/v1/accounting/periods/{period.Id}/close", new { reason = "Cierre de prueba" }, Ct);
+            closed.EnsureSuccessStatusCode();
+            using var retry = await _ana.PostAsJsonAsync(path, request, Ct);
+            Assert.Equal(adjustment with { AlreadyProcessed = true }, await ReadAsync<StockAdjustmentResponse>(retry));
+            using var conflict = await _ana.PostAsJsonAsync(path, request with { Reason = "Otro motivo" }, Ct);
+            Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+            var kardex = await _ana.GetFromJsonAsync<KardexResponse>($"/api/v1/products/{product.Id}/kardex", Ct);
+            Assert.Equal(2m, kardex!.QuantityOnHand);
+            Assert.Single(kardex.Entries.Items);
+        }
+        finally
+        {
+            using var restored = previous is null
+                ? await _ana.DeleteAsync($"{mapPath}/Inventory", Ct)
+                : await _ana.PutAsJsonAsync($"{mapPath}/Inventory", new { accountCode = previous }, Ct);
+            restored.EnsureSuccessStatusCode();
+        }
+    }
+
+    [Fact]
+    public async Task Ajuste_sin_motivo_devuelve_422()
+    {
+        var request = new StockAdjustmentRequest(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(),
+            InventoryMovementKind.Entrada, Today, 2m, 3m, "   ", "5.01");
+        using var response = await _ana.PostAsJsonAsync("/api/v1/stock/adjustments", request, Ct);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal("inventory_adjustment_reason_required", await ProblemCodeAsync(response));
+    }
+
+    [Fact]
+    public async Task Ajuste_sin_periodo_abierto_no_deja_movimiento_de_inventario()
+    {
+        var product = await CreateProductAsync(_ana);
+        var warehouse = await DefaultWarehouseAsync(_ana);
+        var request = new StockAdjustmentRequest(Guid.CreateVersion7(), warehouse.Id, product.Id,
+            InventoryMovementKind.Entrada, new DateOnly(2095, 1, 1), 2m, 3m, "Diferencia de conteo", "5.01");
+        using var response = await _ana.PostAsJsonAsync("/api/v1/stock/adjustments", request, Ct);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal("period_not_found", await ProblemCodeAsync(response));
+        var kardex = await ReadAsync<KardexResponse>(
+            await _ana.GetAsync($"/api/v1/products/{product.Id}/kardex?warehouseId={warehouse.Id}", Ct));
+        Assert.Empty(kardex.Entries.Items);
+        Assert.Equal(0m, kardex.QuantityOnHand);
+    }
+
+    [Fact]
+    public async Task Devolucion_parcial_restaura_el_costo_original_y_limita_la_cantidad_acumulada()
+    {
+        var product = await CreateProductAsync(_ana);
+        var warehouse = await DefaultWarehouseAsync(_ana);
+        await RegisterAsync(Andina, Entrada(warehouse.Id, (product.Id, 10m, 3m)));
+        var original = await RegisterAsync(Andina, Salida(warehouse.Id, (product.Id, 4m)));
+        var request = new InventoryReturnRequest(Guid.CreateVersion7(), original.MovementId, "sales", Today,
+            [new InventoryReturnLine(product.Id, 2m)]);
+
+        var returned = await RegisterReturnAsync(request);
+        Assert.Equal(6m, returned.TotalCost);
+        Assert.Equal(returned with { AlreadyProcessed = true }, await RegisterReturnAsync(request));
+        var exceeded = await Assert.ThrowsAsync<DomainException>(() => RegisterReturnAsync(
+            request with { CorrectionId = Guid.CreateVersion7(), Lines = [new InventoryReturnLine(product.Id, 3m)] }));
+        Assert.Equal("inventory_return_quantity_exceeded", exceeded.Code);
+
+        var kardex = await ReadAsync<KardexResponse>(
+            await _ana.GetAsync($"/api/v1/products/{product.Id}/kardex?warehouseId={warehouse.Id}", Ct));
+        Assert.Equal(8m, kardex.QuantityOnHand);
+        Assert.Equal(3m, kardex.AverageCost);
+        var entry = Assert.Single(kardex.Entries.Items, l => l.MovementId == returned.MovementId);
+        Assert.Equal(original.MovementId, entry.SourceDocumentId);
+        Assert.Equal(2m, entry.QuantityIn);
+    }
+
+    private async Task<InventoryMovementResult> RegisterReturnAsync(InventoryReturnRequest request)
+    {
+        await using var scope = _api.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        services.GetRequiredService<TenantSession>().ConfirmTenant(Andina, []);
+        var inventory = services.GetRequiredService<InventoryDbContext>();
+        return await inventory.InSharedTenantTransactionAsync(services.GetRequiredService<SharedTenantTransactionContext>(),
+            ct => services.GetRequiredService<IInventoryReturnService>().RegisterReturnAsync(request, ct), Ct);
+    }
 
     private static InventoryMovementRequest Entrada(Guid warehouseId, params (Guid ProductId, decimal Quantity, decimal Cost)[] lines)
     {

@@ -13,10 +13,11 @@ using Microsoft.Extensions.Configuration;
 
 namespace ERP.Modules.Sales.Services;
 
-public sealed class SaleService(
+public sealed partial class SaleService(
     SalesDbContext db,
     IProductCatalog products,
     IInventoryMovementService inventory,
+    IInventoryReturnService inventoryReturns,
     IAccountingPostingService accounting,
     ITaxRateCatalogProvider taxRates,
     ITenantContext tenant,
@@ -141,6 +142,61 @@ public sealed class SaleService(
             sale.Confirm(stockResult.MovementId, posting.JournalEntryId);
             await db.SaveChangesAsync(transactionCt);
             return ToResponse(sale);
+        }, ct);
+    }
+
+    public Task<SaleCancellationResponse> CancelAsync(Guid id, CancelSaleRequest request, CancellationToken ct)
+    {
+        var reason = request.Reason?.Trim();
+        if (request.CorrectionId == Guid.Empty || request.Date == default || string.IsNullOrWhiteSpace(reason) || reason.Length > 200)
+        {
+            throw new DomainException("sale_cancellation_invalid", "Indique el identificador, la fecha y el motivo de la anulación.");
+        }
+
+        if (!request.RefundConfirmed)
+        {
+            throw new DomainException("sale_refund_not_confirmed", "Confirme el reintegro antes de anular la venta al contado.");
+        }
+
+        return db.InSharedTenantTransactionAsync(sharedTransaction, async token =>
+        {
+            await LockSaleCorrectionsAsync(id, token);
+            var sale = await db.Sales.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, token)
+                ?? throw new NotFoundException("Venta", id);
+            if (sale.Status != SaleStatus.Confirmed || sale.JournalEntryId is not { } journalId || sale.StockMovementId is null)
+            {
+                throw new DomainException("sale_cancellation_history_missing",
+                    "La venta debe estar confirmada y tener un asiento y un estado de inventario verificables.");
+            }
+
+            if (sale.ElectronicStatus != "NotRequested")
+            {
+                throw new DomainException("sale_cancellation_electronic_not_supported",
+                    "Esta anulación interna solo admite ventas sin emisión electrónica solicitada.");
+            }
+
+            if (await db.SaleReturns.AnyAsync(r => r.SaleId == id, token))
+            {
+                throw new ConflictException("sale_has_partial_returns", "La venta ya tiene devoluciones. Corrija únicamente el saldo pendiente.");
+            }
+
+            if (request.Date < sale.SaleDate || request.Date.Year != sale.SaleDate.Year || request.Date.Month != sale.SaleDate.Month)
+            {
+                throw new DomainException("sale_cancellation_date_invalid",
+                    "La fecha debe ser igual o posterior a la venta, dentro de su mismo período mensual.");
+            }
+
+            // Guid.Empty indica una venta confirmada sin artículos que controlaran inventario.
+            var movement = sale.StockMovementId.Value == Guid.Empty
+                ? null
+                : await inventoryReturns.RegisterReturnAsync(new InventoryReturnRequest(
+                    request.CorrectionId, sale.StockMovementId.Value, "sales", request.Date, [], ReturnAll: true), token);
+            var reference = $"NC-SIM-{request.CorrectionId:N}";
+            var reversal = await accounting.ReverseAsync(journalId, request.Date, $"{reference} · {reason}",
+                $"sales:cancel:{request.CorrectionId:D}", token);
+            var note = new SimulatedSaleCreditNote(reference, "Simulada", sale.Id, request.Date, sale.Subtotal, sale.TaxTotal, sale.Total);
+            return new SaleCancellationResponse(sale.Id, request.CorrectionId, movement?.MovementId, reversal.JournalEntryId,
+                movement?.TotalCost ?? 0m, note, reversal.AlreadyProcessed && (movement?.AlreadyProcessed ?? true));
         }, ct);
     }
 

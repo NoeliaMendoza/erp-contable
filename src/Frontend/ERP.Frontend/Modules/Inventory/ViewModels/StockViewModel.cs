@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ERP.Frontend.Shared.Mvvm;
@@ -6,8 +7,7 @@ using ERP.Frontend.Shared.Mvvm;
 namespace ERP.Frontend.Modules.Inventory.ViewModels;
 
 /// <summary>
-/// Existencias por bodega y kardex del artículo elegido. Solo lectura: el stock lo mueven Compras y Ventas,
-/// nunca se digita (ACUERDO-01).
+/// Existencias, kardex y ajustes de inventario para la bodega elegida.
 /// </summary>
 public sealed partial class StockViewModel : ViewModelBase
 {
@@ -15,12 +15,46 @@ public sealed partial class StockViewModel : ViewModelBase
     private const int KardexPageSize = 50;
     private readonly InventoryApi _api;
     private bool _loadingWarehouses;
+    private Guid _adjustmentId;
 
-    public StockViewModel(InventoryApi api)
+    public StockViewModel(InventoryApi api, bool canAdjustStock = false)
     {
         _api = api;
+        CanAdjustStock = canAdjustStock;
         _ = InitializeAsync();
     }
+
+    public bool CanAdjustStock { get; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAdjustment))]
+    public partial StockItem? AdjustmentItem { get; set; }
+
+    public bool HasAdjustment => AdjustmentItem is not null;
+
+    [ObservableProperty]
+    public partial bool AdjustmentIsIncrease { get; set; } = true;
+
+    [ObservableProperty]
+    public partial DateTime? AdjustmentDate { get; set; }
+
+    [ObservableProperty]
+    public partial string? AdjustmentQuantity { get; set; }
+
+    [ObservableProperty]
+    public partial string? AdjustmentUnitCost { get; set; }
+
+    [ObservableProperty]
+    public partial string? AdjustmentReason { get; set; }
+
+    [ObservableProperty]
+    public partial string? AdjustmentAccountCode { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAdjustmentMessage))]
+    public partial string? AdjustmentMessage { get; set; }
+
+    public bool HasAdjustmentMessage => AdjustmentMessage is not null;
 
     public ObservableCollection<WarehouseItem> Warehouses { get; } = [];
 
@@ -59,9 +93,15 @@ public sealed partial class StockViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasKardex))]
+    [NotifyPropertyChangedFor(nameof(CanGoPreviousKardex))]
+    [NotifyPropertyChangedFor(nameof(CanGoNextKardex))]
     public partial Kardex? SelectedKardex { get; set; }
 
     public bool HasKardex => SelectedKardex is not null;
+
+    public bool CanGoPreviousKardex => SelectedKardex?.Entries.Page > 1;
+
+    public bool CanGoNextKardex => SelectedKardex is { } kardex && kardex.Entries.Page < kardex.Entries.TotalPages;
 
     public bool CanGoPrevious => Page > 1;
 
@@ -78,6 +118,8 @@ public sealed partial class StockViewModel : ViewModelBase
 
         SelectedKardex = null;
         KardexEntries.Clear();
+        CloseAdjustment();
+        AdjustmentMessage = null;
         Page = 1;
         _ = LoadAsync();
     }
@@ -126,7 +168,9 @@ public sealed partial class StockViewModel : ViewModelBase
 
             TotalCount = report.Items.TotalCount;
             TotalPages = report.Items.TotalPages;
-            TotalValueLabel = $"Valor de esta página: USD {report.Items.Items.Sum(i => i.TotalValue):N2}";
+            TotalValueLabel = report.TotalValue is { } totalValue
+                ? $"Valor total de la consulta: USD {totalValue:N2}"
+                : $"Valor de esta página: USD {report.Items.Items.Sum(i => i.TotalValue):N2}";
             OnPropertyChanged(nameof(IsEmpty));
         });
     }
@@ -155,19 +199,134 @@ public sealed partial class StockViewModel : ViewModelBase
         return LoadAsync();
     }
 
-    /// <summary>Muestra el kardex del artículo en la bodega elegida (los 50 movimientos más antiguos primero).</summary>
     [RelayCommand]
-    private Task ShowKardexAsync(StockItem item) => RunAsync(async () =>
+    private void OpenAdjustment(StockItem item)
     {
-        var kardex = await _api.GetKardexAsync(item.ProductId, SelectedWarehouse?.Id, 1, KardexPageSize);
-        KardexEntries.Clear();
-        foreach (var entry in kardex.Entries.Items)
+        if (!CanAdjustStock || IsBusy || SelectedWarehouse is not { IsActive: true })
         {
-            KardexEntries.Add(entry);
+            return;
         }
 
-        SelectedKardex = kardex;
-    });
+        _adjustmentId = Guid.CreateVersion7();
+        AdjustmentItem = item;
+        AdjustmentIsIncrease = true;
+        AdjustmentDate = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(-5)).Date;
+        AdjustmentQuantity = null;
+        AdjustmentUnitCost = null;
+        AdjustmentReason = null;
+        AdjustmentAccountCode = null;
+        AdjustmentMessage = null;
+        ErrorMessage = null;
+    }
+
+    [RelayCommand]
+    private void CloseAdjustment() => AdjustmentItem = null;
+
+    [RelayCommand]
+    private async Task SaveAdjustmentAsync()
+    {
+        if (!CanAdjustStock || IsBusy || AdjustmentItem is not { } item || SelectedWarehouse is not { IsActive: true } warehouse)
+        {
+            return;
+        }
+
+        var reason = AdjustmentReason?.Trim();
+        var account = AdjustmentAccountCode?.Trim();
+        if (AdjustmentDate is not { } date || string.IsNullOrWhiteSpace(reason) || string.IsNullOrWhiteSpace(account))
+        {
+            ErrorMessage = "Indique la fecha contable, el motivo y el código de la cuenta de contrapartida.";
+            return;
+        }
+
+        if (!TryReadDecimal(AdjustmentQuantity, out var quantity) || quantity <= 0m)
+        {
+            ErrorMessage = "Ingrese una cantidad mayor que cero con hasta cuatro decimales.";
+            return;
+        }
+
+        decimal? unitCost = null;
+        if (AdjustmentIsIncrease)
+        {
+            if (!TryReadDecimal(AdjustmentUnitCost, out var cost) || cost <= 0m)
+            {
+                ErrorMessage = "Ingrese un costo unitario mayor que cero con hasta cuatro decimales.";
+                return;
+            }
+
+            unitCost = cost;
+        }
+
+        var direction = AdjustmentIsIncrease ? StockAdjustmentDirection.Entrada : StockAdjustmentDirection.Salida;
+        var request = new SaveStockAdjustment(_adjustmentId, warehouse.Id, item.ProductId, direction,
+            DateOnly.FromDateTime(date), quantity, unitCost, reason, account);
+        await RunAsync(async () =>
+        {
+            var result = await _api.RegisterAdjustmentAsync(request);
+            CloseAdjustment();
+            CloseKardex();
+            AdjustmentMessage = $"Ajuste registrado. Valor: USD {result.TotalCost:N2}. Asiento: {result.JournalEntryId:D}.";
+        });
+
+        if (HasAdjustment)
+        {
+            return;
+        }
+
+        await LoadAsync();
+        if (ErrorMessage is null)
+        {
+            await LoadKardexAsync(item.ProductId, 1, showLatest: true);
+        }
+    }
+
+    private static bool TryReadDecimal(string? text, out decimal value) =>
+        decimal.TryParse(text?.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value)
+        && decimal.Round(value, 4) == value;
+
+    [RelayCommand]
+    private Task ShowKardexAsync(StockItem item) => LoadKardexAsync(item.ProductId, 1);
+
+    [RelayCommand]
+    private Task PreviousKardexPageAsync() => CanGoPreviousKardex && SelectedKardex is { } kardex
+        ? LoadKardexAsync(kardex.ProductId, kardex.Entries.Page - 1)
+        : Task.CompletedTask;
+
+    [RelayCommand]
+    private Task NextKardexPageAsync() => CanGoNextKardex && SelectedKardex is { } kardex
+        ? LoadKardexAsync(kardex.ProductId, kardex.Entries.Page + 1)
+        : Task.CompletedTask;
+
+    private Task LoadKardexAsync(Guid productId, int page, bool showLatest = false)
+    {
+        if (IsBusy)
+        {
+            return Task.CompletedTask;
+        }
+
+        return RunAsync(async () =>
+        {
+            var warehouseId = SelectedWarehouse?.Id;
+            var previousKardex = SelectedKardex;
+            var kardex = await _api.GetKardexAsync(productId, warehouseId, page, KardexPageSize);
+            if (showLatest && kardex.Entries.TotalPages > 1)
+            {
+                kardex = await _api.GetKardexAsync(productId, warehouseId, kardex.Entries.TotalPages, KardexPageSize);
+            }
+
+            if (warehouseId != SelectedWarehouse?.Id || previousKardex != SelectedKardex)
+            {
+                return;
+            }
+
+            KardexEntries.Clear();
+            foreach (var entry in kardex.Entries.Items)
+            {
+                KardexEntries.Add(entry);
+            }
+
+            SelectedKardex = kardex;
+        });
+    }
 
     [RelayCommand]
     private void CloseKardex()

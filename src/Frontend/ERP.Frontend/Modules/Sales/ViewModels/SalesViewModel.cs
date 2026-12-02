@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ERP.Frontend.Modules.Inventory;
 using ERP.Frontend.Modules.Inventory.ViewModels;
+using ERP.Frontend.Modules.Ui.ViewModels;
 using ERP.Frontend.Shared.Api;
 using ERP.Frontend.Shared.Mvvm;
 using ERP.Frontend.Shared.Session;
@@ -21,11 +22,13 @@ public sealed partial class SalesViewModel : ViewModelBase
         _inventory = inventory;
         CanConfirm = session.Can("sales.invoices.issue");
         CanRead = session.Can("sales.invoices.read");
+        Corrections = new DocumentCorrectionViewModel(false, _api.CorrectAsync);
         _ = InitializeAsync();
     }
 
     public bool CanConfirm { get; }
     public bool CanRead { get; }
+    public DocumentCorrectionViewModel Corrections { get; }
     public ObservableCollection<ProductItem> Products { get; } = [];
     public ObservableCollection<CustomerItem> Customers { get; } = [];
     public ObservableCollection<WarehouseItem> Warehouses { get; } = [];
@@ -162,6 +165,16 @@ public sealed partial class SalesViewModel : ViewModelBase
         SelectedWarehouse = Warehouses.FirstOrDefault(w => w.IsDefault) ?? Warehouses.FirstOrDefault();
         _idempotencyKey = Guid.CreateVersion7().ToString();
         CanSubmit = true;
+    }
+
+    [RelayCommand]
+    private void OpenCorrection(SaleResponse? sale)
+    {
+        if (CanConfirm && sale is { CanBeCorrected: true })
+        {
+            Corrections.Open(sale.Id, sale.Number, sale.SaleDate,
+                sale.Lines.Select(l => new CorrectionLineInput(l.Id, l.Name, l.Quantity)).ToList());
+        }
     }
 
     [RelayCommand]

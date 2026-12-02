@@ -115,7 +115,18 @@ public sealed record StockItem(
     public string Alert => BelowMinimum ? "Bajo el mínimo" : string.Empty;
 }
 
-public sealed record StockReport(WarehouseItem Warehouse, PagedResult<StockItem> Items);
+public sealed record StockReport(WarehouseItem Warehouse, PagedResult<StockItem> Items, decimal? TotalValue = null);
+
+public enum StockAdjustmentDirection
+{
+    Entrada = 1,
+    Salida = 2,
+}
+
+public sealed record SaveStockAdjustment(Guid AdjustmentId, Guid WarehouseId, Guid ProductId,
+    StockAdjustmentDirection Kind, DateOnly Date, decimal Quantity, decimal? UnitCost, string Reason, string OffsetAccountCode);
+
+public sealed record StockAdjustmentResult(Guid MovementId, Guid JournalEntryId, decimal TotalCost, bool AlreadyProcessed);
 
 public sealed record KardexEntry(
     Guid MovementId,
@@ -135,6 +146,9 @@ public sealed record KardexEntry(
 {
     public string Source => SourceModule switch
     {
+        "inventory" when SourceDocumentType == "adjustment" => "Ajuste",
+        "purchases" when SourceDocumentType == "stock-return" => "Devolución de compra",
+        "sales" when SourceDocumentType == "stock-return" => "Devolución de venta",
         "purchases" => "Compra",
         "sales" => "Venta",
         _ => SourceModule,
@@ -201,6 +215,9 @@ public sealed class InventoryApi(ErpApiClient api)
 
     public Task<List<WarehouseItem>> ListWarehousesAsync(CancellationToken ct = default) =>
         api.GetAsync<List<WarehouseItem>>("api/v1/warehouses", ct);
+
+    public Task<StockAdjustmentResult> RegisterAdjustmentAsync(SaveStockAdjustment request, CancellationToken ct = default) =>
+        api.SendJsonAsync<StockAdjustmentResult>(HttpMethod.Post, "api/v1/stock/adjustments", request, ct);
 
     public Task<StockReport> GetStockAsync(Guid? warehouseId, int page, int pageSize, string? search,
         bool? belowMinimum = null, CancellationToken ct = default)

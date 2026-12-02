@@ -1,3 +1,4 @@
+using ERP.Frontend.Modules.Ui.ViewModels;
 using ERP.Frontend.Shared.Api;
 
 namespace ERP.Frontend.Modules.Purchases;
@@ -42,6 +43,7 @@ public sealed record PurchaseItem(Guid Id, string Number, Guid SupplierId, strin
     Guid? StockMovementId, Guid? JournalEntryId, IReadOnlyList<PurchaseLineItem> Lines)
 {
     public bool IsDraft => Status == "Draft";
+    public bool IsConfirmed => Status == "Confirmed";
 
     public string StatusLabel => Status switch
     {
@@ -54,6 +56,23 @@ public sealed record PurchaseItem(Guid Id, string Number, Guid SupplierId, strin
 /// <summary>Cliente del módulo Compras sobre el cliente HTTP autenticado y tenant-aware compartido.</summary>
 public sealed class PurchasesApi(ErpApiClient api)
 {
+    public async Task<DocumentCorrectionResult> CorrectAsync(Guid id, DocumentCorrectionRequest request)
+    {
+        var result = await api.SendJsonAsync<PurchaseCorrectionResult>(HttpMethod.Post,
+            $"api/v1/purchases/{id:D}/{(request.IsFull ? "cancel" : "returns")}", new
+            {
+                request.CorrectionId,
+                request.Date,
+                request.Reason,
+                SupplierCreditNoteReference = request.SupplierReference,
+                RefundConfirmed = true,
+                Lines = request.Lines.Select(l => new { PurchaseLineId = l.LineId, l.Quantity }).ToList(),
+            });
+        return new DocumentCorrectionResult(result.StockMovementId, result.JournalEntryId, result.TotalCost);
+    }
+
+    private sealed record PurchaseCorrectionResult(Guid StockMovementId, Guid JournalEntryId, decimal TotalCost);
+
     public Task<PurchaseItem> RegisterPurchaseAsync(RegisterPurchaseRequest request, CancellationToken ct = default) =>
         api.SendJsonAsync<PurchaseItem>(HttpMethod.Post, "api/v1/purchases", request, ct);
 

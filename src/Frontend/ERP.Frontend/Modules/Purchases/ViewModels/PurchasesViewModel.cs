@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ERP.Frontend.Modules.Inventory;
+using ERP.Frontend.Modules.Ui.ViewModels;
 using ERP.Frontend.Shared.Mvvm;
 using ERP.Frontend.Shared.Session;
 
@@ -19,12 +20,14 @@ public sealed partial class PurchasesViewModel : ViewModelBase
         _inventory = inventory;
         CanRegister = session.Can("purchases.documents.register");
         CanRead = session.Can("purchases.documents.read");
+        Corrections = new DocumentCorrectionViewModel(true, _purchases.CorrectAsync);
         _ = InitializeAsync();
     }
 
     public bool CanRegister { get; }
     public bool CanRead { get; }
     public bool CanViewPurchases => CanRead || CanRegister;
+    public DocumentCorrectionViewModel Corrections { get; }
     public ObservableCollection<SupplierItem> Suppliers { get; } = [];
     public ObservableCollection<ProductItem> Products { get; } = [];
     public ObservableCollection<PurchaseDraftLine> Lines { get; } = [];
@@ -161,6 +164,16 @@ public sealed partial class PurchasesViewModel : ViewModelBase
             if (index >= 0) Purchases[index] = confirmed;
             SuccessMessage = $"Recepción {confirmed.Number} confirmada por USD {confirmed.TotalCost:0.00}.";
         });
+    }
+
+    [RelayCommand]
+    private void OpenCorrection(PurchaseItem? purchase)
+    {
+        if (CanRegister && purchase is { Status: "Confirmed" })
+        {
+            Corrections.Open(purchase.Id, purchase.Number, purchase.PurchaseDate,
+                purchase.Lines.Select(l => new CorrectionLineInput(l.Id, l.Name, l.Quantity)).ToList());
+        }
     }
 
     [RelayCommand]

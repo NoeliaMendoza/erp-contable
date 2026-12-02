@@ -57,7 +57,7 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, Frontend
 
     public CategoriesViewModel InventoryCategories() => new(new InventoryApi(api), session);
 
-    public StockViewModel InventoryStock() => new(new InventoryApi(api));
+    public StockViewModel InventoryStock() => new(new InventoryApi(api), session.Can("inventory.movements.register"));
 
     public SalesViewModel Sales() => new(new SalesApi(api), new InventoryApi(api), session);
     public CustomersViewModel Customers() => new(new SalesApi(api), session);
