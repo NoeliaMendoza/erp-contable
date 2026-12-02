@@ -218,6 +218,126 @@ public sealed class PurchasesFrontendTests
         Assert.Contains(requests, request => request.Method == HttpMethod.Post && request.RequestUri!.AbsolutePath == "/api/v1/suppliers");
     }
 
+    [Fact]
+    public async Task Editar_proveedor_envia_put_y_reinicia_el_formulario()
+    {
+        var requests = new List<HttpRequestMessage>();
+        var supplier = new SupplierItem(Guid.NewGuid(), "06", "AB123", "Proveedor inicial",
+            "inicial@example.test", "123", "Quito", true);
+        var updated = supplier with { Name = "Proveedor actualizado" };
+        var vm = CreateViewModel(["purchases.suppliers.read", "purchases.suppliers.write"], requests, request =>
+            request.Method == HttpMethod.Put
+                ? Json(HttpStatusCode.OK, JsonSerializer.Serialize(updated))
+                : SupplierPage(request, supplier));
+        await WaitForIdleAsync(vm);
+
+        vm.EditCommand.Execute(Assert.Single(vm.Suppliers));
+        Assert.Equal("06", vm.IdentificationType);
+        Assert.Equal(supplier.IdentificationNumber, vm.IdentificationNumber);
+        Assert.Equal(supplier.Email, vm.Email);
+        Assert.Equal(supplier.Phone, vm.Phone);
+        Assert.Equal(supplier.Address, vm.Address);
+        vm.Name = updated.Name;
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        var put = Assert.Single(requests, request => request.Method == HttpMethod.Put);
+        Assert.Equal($"/api/v1/suppliers/{supplier.Id}", put.RequestUri!.AbsolutePath);
+        using var payload = JsonDocument.Parse(await put.Content!.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(updated.Name, payload.RootElement.GetProperty("name").GetString());
+        Assert.Null(vm.Editing);
+        Assert.Empty(vm.Name);
+        Assert.Contains(updated.Name, vm.SuccessMessage);
+        Assert.Null(vm.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task Validacion_del_servidor_muestra_errores_por_campo_y_conserva_la_edicion()
+    {
+        var requests = new List<HttpRequestMessage>();
+        var supplier = new SupplierItem(Guid.NewGuid(), "06", "AB123", "Proveedor", null, null, null, true);
+        var vm = CreateViewModel(["purchases.suppliers.write"], requests, request =>
+            request.Method == HttpMethod.Put
+                ? Json(HttpStatusCode.BadRequest, """
+                    {"errors":{"identificationType":["Tipo inválido"],"IDENTIFICATIONNUMBER":["Número inválido"],
+                    "Name":["Nombre requerido"],"email":["Correo inválido"]}}
+                    """)
+                : SupplierPage(request, supplier));
+        await WaitForIdleAsync(vm);
+        vm.EditCommand.Execute(Assert.Single(vm.Suppliers));
+        vm.Name = "";
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal("Tipo inválido", vm.IdentificationTypeError);
+        Assert.Equal("Número inválido", vm.IdentificationNumberError);
+        Assert.Equal("Nombre requerido", vm.NameError);
+        Assert.Equal("Correo inválido", vm.EmailError);
+        Assert.Equal(supplier.Id, vm.Editing?.Id);
+        Assert.Null(vm.SuccessMessage);
+        vm.NewSupplierCommand.Execute(null);
+        Assert.Null(vm.Editing);
+        Assert.Null(vm.NameError);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Confirmar_estado_envia_patch_y_cancelar_no_modifica_al_proveedor(bool isActive)
+    {
+        var requests = new List<HttpRequestMessage>();
+        var supplier = new SupplierItem(Guid.NewGuid(), "06", "AB123", "Proveedor", null, null, null, isActive);
+        var vm = CreateViewModel(["purchases.suppliers.write"], requests, request =>
+            request.Method == HttpMethod.Patch
+                ? Json(HttpStatusCode.OK, JsonSerializer.Serialize(supplier with { IsActive = !isActive }))
+                : SupplierPage(request, supplier));
+        await WaitForIdleAsync(vm);
+        var row = Assert.Single(vm.Suppliers);
+
+        vm.AskToggleCommand.Execute(row);
+        vm.CancelToggleCommand.Execute(null);
+        await vm.ConfirmToggleCommand.ExecuteAsync(null);
+        Assert.DoesNotContain(requests, request => request.Method == HttpMethod.Patch);
+        vm.AskToggleCommand.Execute(row);
+        await vm.ConfirmToggleCommand.ExecuteAsync(null);
+
+        var patch = Assert.Single(requests, request => request.Method == HttpMethod.Patch);
+        Assert.Equal($"/api/v1/suppliers/{supplier.Id}/status", patch.RequestUri!.AbsolutePath);
+        using var payload = JsonDocument.Parse(await patch.Content!.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(!isActive, payload.RootElement.GetProperty("isActive").GetBoolean());
+        Assert.Null(vm.PendingToggle);
+        Assert.Equal(isActive ? "Proveedor Proveedor desactivado." : "Proveedor Proveedor activado.", vm.SuccessMessage);
+    }
+
+    [Fact]
+    public async Task Proveedores_pagina_la_lista_y_permite_incluir_inactivos()
+    {
+        var requests = new List<HttpRequestMessage>();
+        var supplier = new SupplierItem(Guid.NewGuid(), "06", "AB123", "Proveedor", null, null, null, true);
+        var vm = CreateViewModel(["purchases.suppliers.read"], requests, request => SupplierPage(request, supplier));
+        await WaitForIdleAsync(vm);
+        Assert.True(vm.CanGoNext);
+        Assert.Contains("isActive=true", requests[0].RequestUri!.Query, StringComparison.Ordinal);
+
+        vm.IncludeInactive = true;
+        await vm.NextPageCommand.ExecuteAsync(null);
+        Assert.Equal(2, vm.Page);
+        Assert.True(vm.CanGoPrevious);
+        Assert.False(vm.CanGoNext);
+        var list = requests.Last(request => request.RequestUri!.AbsolutePath == "/api/v1/suppliers");
+        Assert.Contains("page=2", list.RequestUri!.Query, StringComparison.Ordinal);
+        Assert.DoesNotContain("isActive", list.RequestUri.Query, StringComparison.Ordinal);
+        await vm.PreviousPageCommand.ExecuteAsync(null);
+        Assert.Equal(1, vm.Page);
+        vm.Search = "Proveedor";
+        vm.ClearSearchCommand.Execute(null);
+        Assert.Null(vm.Search);
+    }
+
+    private static HttpResponseMessage SupplierPage(HttpRequestMessage request, SupplierItem supplier) =>
+        Json(HttpStatusCode.OK, request.RequestUri!.AbsolutePath.EndsWith("identification-types", StringComparison.Ordinal)
+            ? IdentificationTypes
+            : JsonSerializer.Serialize(new { items = new[] { supplier }, totalCount = 21, page = 1, pageSize = 20 }));
+
     private static SuppliersViewModel CreateViewModel(
         IReadOnlyList<string> permissions,
         List<HttpRequestMessage> requests,
