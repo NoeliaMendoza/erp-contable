@@ -259,16 +259,19 @@ public sealed partial class StockViewModel : ViewModelBase
         var direction = AdjustmentIsIncrease ? StockAdjustmentDirection.Entrada : StockAdjustmentDirection.Salida;
         var request = new SaveStockAdjustment(_adjustmentId, warehouse.Id, item.ProductId, direction,
             DateOnly.FromDateTime(date), quantity, unitCost, reason, account);
-        StockAdjustmentResult? result = null;
-        await RunAsync(async () => result = await _api.RegisterAdjustmentAsync(request));
-        if (result is null)
+        await RunAsync(async () =>
+        {
+            var result = await _api.RegisterAdjustmentAsync(request);
+            CloseAdjustment();
+            CloseKardex();
+            AdjustmentMessage = $"Ajuste registrado. Valor: USD {result.TotalCost:N2}. Asiento: {result.JournalEntryId:D}.";
+        });
+
+        if (HasAdjustment)
         {
             return;
         }
 
-        CloseAdjustment();
-        CloseKardex();
-        AdjustmentMessage = $"Ajuste registrado. Valor: USD {result.TotalCost:N2}. Asiento: {result.JournalEntryId:D}.";
         await LoadAsync();
         if (ErrorMessage is null)
         {

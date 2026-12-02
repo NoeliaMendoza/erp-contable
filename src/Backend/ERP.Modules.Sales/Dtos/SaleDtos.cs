@@ -23,12 +23,22 @@ public sealed record SaleResponse(Guid Id, string Number, string CustomerName, G
     string ElectronicStatus, Guid? StockMovementId, Guid? JournalEntryId,
     IReadOnlyList<SaleLineResponse> Lines);
 
-public sealed record CancelSaleRequest(Guid CorrectionId, DateOnly Date, string? Reason, bool RefundConfirmed);
+public sealed record CancelSaleRequest(
+    [property: JsonRequired] Guid CorrectionId,
+    [property: JsonRequired] DateOnly Date,
+    string? Reason,
+    [property: JsonRequired] bool RefundConfirmed);
 
-public sealed record ReturnSaleLineRequest(Guid SaleLineId, decimal Quantity);
+public sealed record ReturnSaleLineRequest(
+    [property: JsonRequired] Guid SaleLineId,
+    [property: JsonRequired] decimal Quantity);
 
-public sealed record ReturnSaleRequest(Guid CorrectionId, DateOnly Date, string? Reason, bool RefundConfirmed,
-    IReadOnlyList<ReturnSaleLineRequest> Lines);
+public sealed record ReturnSaleRequest(
+    [property: JsonRequired] Guid CorrectionId,
+    [property: JsonRequired] DateOnly Date,
+    string? Reason,
+    [property: JsonRequired] bool RefundConfirmed,
+    [property: JsonRequired] IReadOnlyList<ReturnSaleLineRequest> Lines);
 
 public sealed record SaleReturnLineResponse(Guid SaleLineId, decimal Quantity, decimal Subtotal, decimal Tax, decimal Discount);
 

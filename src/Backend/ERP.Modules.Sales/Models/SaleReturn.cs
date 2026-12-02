@@ -5,6 +5,8 @@ namespace ERP.Modules.Sales.Models;
 /// <summary>Corrección confirmada de una venta. Sus referencias de stock y contabilidad pueden faltar si no aplican.</summary>
 public sealed class SaleReturn : ITenantOwned
 {
+    private readonly List<SaleReturnLine> _lines = [];
+
     private SaleReturn() { }
 
     public Guid Id { get; private set; }
@@ -17,11 +19,13 @@ public sealed class SaleReturn : ITenantOwned
     public decimal StockCost { get; private set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public Guid? CreatedBy { get; private set; }
-    public IReadOnlyList<SaleReturnLine> Lines { get; private set; } = new List<SaleReturnLine>();
+    public IReadOnlyList<SaleReturnLine> Lines => _lines;
 
     internal static SaleReturn Create(Guid id, Sale sale, DateOnly date, string reason,
         Guid? movementId, Guid? journalId, decimal stockCost, DateTimeOffset now, Guid? actorId,
-        IReadOnlyList<SaleReturnLine> lines) => new()
+        IReadOnlyList<SaleReturnLine> lines)
+    {
+        var correction = new SaleReturn
         {
             Id = id,
             TenantId = sale.TenantId,
@@ -33,8 +37,10 @@ public sealed class SaleReturn : ITenantOwned
             StockCost = stockCost,
             CreatedAtUtc = now,
             CreatedBy = actorId,
-            Lines = lines.ToList(),
         };
+        correction._lines.AddRange(lines);
+        return correction;
+    }
 }
 
 public sealed class SaleReturnLine : ITenantOwned

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using ERP.Frontend.Modules.Inventory;
 using ERP.Frontend.Modules.Inventory.ViewModels;
 using ERP.Frontend.Shared.Api;
@@ -127,7 +128,72 @@ public sealed class StockFrontendTests
         Assert.Equal(("otro", "—", "—"), (antiguo.Source, antiguo.BalanceLabel, antiguo.AverageLabel));
     }
 
-    private static async Task<(StockViewModel Vm, List<string> Requests)> CreateAsync(int totalCount = 1)
+    [Theory]
+    [InlineData(true, 1, 4.25)]
+    [InlineData(false, 2, null)]
+    public async Task Ajuste_envia_bodega_articulo_y_costo_correctos_y_abre_el_ultimo_kardex(bool increase, int kind, double? cost)
+    {
+        var journalId = Guid.NewGuid();
+        string? payload = null;
+        var (vm, requests) = await CreateAsync(canAdjust: true, kardexPages: 2, adjustment: req =>
+        {
+            payload = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            return Json(HttpStatusCode.OK, $$"""{"journalEntryId":"{{journalId}}","totalCost":8.5}""");
+        });
+        vm.OpenAdjustmentCommand.Execute(Assert.Single(vm.Items));
+        vm.AdjustmentIsIncrease = increase;
+        vm.AdjustmentQuantity = "2";
+        vm.AdjustmentUnitCost = "4,25";
+        vm.AdjustmentReason = "  Conteo físico  ";
+        vm.AdjustmentAccountCode = "5.01";
+
+        await vm.SaveAdjustmentCommand.ExecuteAsync(null);
+
+        using var json = JsonDocument.Parse(Assert.IsType<string>(payload));
+        var body = json.RootElement;
+        Assert.Equal(Principal, body.GetProperty("warehouseId").GetGuid());
+        Assert.Equal(Cuaderno, body.GetProperty("productId").GetGuid());
+        Assert.Equal(kind, body.GetProperty("kind").GetInt32());
+        Assert.Equal(2m, body.GetProperty("quantity").GetDecimal());
+        Assert.Equal("Conteo físico", body.GetProperty("reason").GetString());
+        Assert.Equal(cost, body.GetProperty("unitCost").ValueKind == JsonValueKind.Null ? null : body.GetProperty("unitCost").GetDouble());
+        Assert.False(vm.HasAdjustment);
+        Assert.Contains(journalId.ToString(), vm.AdjustmentMessage, StringComparison.Ordinal);
+        Assert.Equal(2, vm.SelectedKardex!.Entries.Page);
+        Assert.Contains(requests, r => r.Contains("/kardex?page=2&", StringComparison.Ordinal));
+
+        await vm.PreviousKardexPageCommand.ExecuteAsync(null);
+        Assert.True(vm.CanGoNextKardex);
+        await vm.NextKardexPageCommand.ExecuteAsync(null);
+        Assert.True(vm.CanGoPreviousKardex);
+    }
+
+    [Fact]
+    public async Task Ajuste_con_datos_incompletos_o_periodo_rechazado_mantiene_el_formulario_abierto()
+    {
+        var (vm, requests) = await CreateAsync(canAdjust: true, adjustment: _ =>
+            Json(HttpStatusCode.UnprocessableEntity, """{"detail":"El período está cerrado"}"""));
+        vm.OpenAdjustmentCommand.Execute(Assert.Single(vm.Items));
+        await vm.SaveAdjustmentCommand.ExecuteAsync(null);
+        Assert.Contains("motivo", vm.ErrorMessage, StringComparison.Ordinal);
+        vm.AdjustmentReason = "Conteo";
+        vm.AdjustmentAccountCode = "5.01";
+        vm.AdjustmentQuantity = "0,00001";
+        await vm.SaveAdjustmentCommand.ExecuteAsync(null);
+        Assert.Contains("cantidad", vm.ErrorMessage, StringComparison.Ordinal);
+        vm.AdjustmentQuantity = "2";
+        await vm.SaveAdjustmentCommand.ExecuteAsync(null);
+        Assert.Contains("costo", vm.ErrorMessage, StringComparison.Ordinal);
+        Assert.DoesNotContain("/api/v1/stock/adjustments", requests);
+        vm.AdjustmentUnitCost = "3";
+        await vm.SaveAdjustmentCommand.ExecuteAsync(null);
+        Assert.Equal("El período está cerrado", vm.ErrorMessage);
+        Assert.True(vm.HasAdjustment);
+        Assert.Null(vm.AdjustmentMessage);
+    }
+
+    private static async Task<(StockViewModel Vm, List<string> Requests)> CreateAsync(int totalCount = 1,
+        bool canAdjust = false, int kardexPages = 1, Func<HttpRequestMessage, HttpResponseMessage>? adjustment = null)
     {
         var session = new SessionState();
         session.SignIn("ana.admin@demo.local");
@@ -147,7 +213,17 @@ public sealed class StockFrontendTests
 
                 if (url.Contains("/kardex", StringComparison.Ordinal))
                 {
-                    return Json(HttpStatusCode.OK, KardexJson);
+                    var payload = kardexPages > 1
+                        ? KardexJson.Replace("\"totalCount\":2,\"page\":1",
+                            url.Contains("?page=2&", StringComparison.Ordinal) ? "\"totalCount\":51,\"page\":2" : "\"totalCount\":51,\"page\":1",
+                            StringComparison.Ordinal)
+                        : KardexJson;
+                    return Json(HttpStatusCode.OK, payload);
+                }
+
+                if (adjustment is not null && url == "/api/v1/stock/adjustments")
+                {
+                    return adjustment(req);
                 }
 
                 return url.Contains("api/v1/warehouses", StringComparison.Ordinal)
@@ -156,7 +232,7 @@ public sealed class StockFrontendTests
             }),
         };
         var api = new ErpApiClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") });
-        var vm = new StockViewModel(new InventoryApi(api));
+        var vm = new StockViewModel(new InventoryApi(api), canAdjust);
         for (var i = 0; i < 100 && vm.Items.Count == 0; i++)
         {
             await Task.Delay(10, TestContext.Current.CancellationToken);
