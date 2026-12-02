@@ -34,3 +34,14 @@ public sealed record PurchaseResponse(
     Guid? StockMovementId,
     Guid? JournalEntryId,
     IReadOnlyList<PurchaseLineResponse> Lines);
+
+public sealed record CancelPurchaseRequest(Guid CorrectionId, DateOnly Date, string? Reason,
+    string? SupplierCreditNoteReference, bool RefundConfirmed);
+
+public sealed record PurchaseReturnLineRequest(Guid PurchaseLineId, decimal Quantity);
+
+public sealed record ReturnPurchaseRequest(Guid CorrectionId, DateOnly Date, string? Reason,
+    string? SupplierCreditNoteReference, bool RefundConfirmed, IReadOnlyList<PurchaseReturnLineRequest> Lines);
+
+public sealed record PurchaseCancellationResponse(Guid PurchaseId, Guid CorrectionId, Guid StockMovementId,
+    Guid JournalEntryId, decimal TotalCost, bool AlreadyProcessed);

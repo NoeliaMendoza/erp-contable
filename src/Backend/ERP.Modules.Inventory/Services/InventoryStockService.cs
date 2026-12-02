@@ -12,9 +12,9 @@ namespace ERP.Modules.Inventory.Services;
 /// Movimientos y existencias según ACUERDO-01 (#11): costo promedio móvil, sin stock negativo, idempotencia que
 /// compara el contenido y bloqueo de los saldos para que dos ventas simultáneas no consuman la misma unidad.
 /// </summary>
-public sealed class InventoryStockService(InventoryDbContext db, ITenantContext tenant, TimeProvider clock,
+public sealed partial class InventoryStockService(InventoryDbContext db, ITenantContext tenant, TimeProvider clock,
     SharedTenantTransactionContext sharedTransaction) :
-    IStockQueryService, IInventoryMovementService
+    IStockQueryService, IInventoryMovementService, IInventoryReturnService
 {
     /// <summary>Origen permitido por módulo: tipo de documento y tipo de movimiento (ACUERDO-01, «Quién pide qué»).</summary>
     private static readonly Dictionary<string, (string DocumentType, InventoryMovementKind Kind)> Sources = new(StringComparer.Ordinal)
@@ -49,10 +49,17 @@ public sealed class InventoryStockService(InventoryDbContext db, ITenantContext 
     public Task<WarehouseSummary> GetDefaultWarehouseAsync(CancellationToken cancellationToken) =>
         db.InTenantTransactionAsync(async ct => ToSummary(await EnsureDefaultWarehouseAsync(db, tenant, clock, ct)), cancellationToken);
 
-    public Task<InventoryMovementResult> RegisterAsync(InventoryMovementRequest request, CancellationToken cancellationToken)
+    public Task<InventoryMovementResult> RegisterAsync(InventoryMovementRequest request, CancellationToken cancellationToken) =>
+        RegisterCoreAsync(request, isAdjustment: false, cancellationToken);
+
+    internal Task<InventoryMovementResult> RegisterAdjustmentAsync(InventoryMovementRequest request, CancellationToken cancellationToken) =>
+        RegisterCoreAsync(request, isAdjustment: true, cancellationToken);
+
+    private Task<InventoryMovementResult> RegisterCoreAsync(
+        InventoryMovementRequest request, bool isAdjustment, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        Validate(request);
+        Validate(request, isAdjustment);
 
         return db.InTenantTransactionAsync(sharedTransaction, async ct =>
         {
@@ -134,15 +141,18 @@ public sealed class InventoryStockService(InventoryDbContext db, ITenantContext 
     private static StockLevel ToLevel(StockBalance s) => new(s.ProductId, s.WarehouseId, s.QuantityOnHand, s.QuantityReserved);
 
     /// <summary>Reglas que no necesitan la base: se revisan antes de abrir la transacción.</summary>
-    private static void Validate(InventoryMovementRequest request)
+    private static void Validate(InventoryMovementRequest request, bool isAdjustment)
     {
         if (request.Kind is InventoryMovementKind.Ajuste or InventoryMovementKind.Transferencia || !Enum.IsDefined(request.Kind))
         {
             throw new DomainException("inventory_movement_kind_not_supported", "Por ahora solo se registran entradas y salidas.");
         }
 
-        if (request.SourceModule is null || !Sources.TryGetValue(request.SourceModule, out var source)
-            || request.SourceDocumentType != source.DocumentType || request.Kind != source.Kind
+        var validSource = isAdjustment
+            ? request.SourceModule == "inventory" && request.SourceDocumentType == "adjustment"
+            : request.SourceModule is not null && Sources.TryGetValue(request.SourceModule, out var source)
+                && request.SourceDocumentType == source.DocumentType && request.Kind == source.Kind;
+        if (!validSource
             || request.SourceDocumentId == Guid.Empty
             || request.IdempotencyKey != $"{request.SourceModule}:{request.SourceDocumentType}:{request.SourceDocumentId:D}")
         {

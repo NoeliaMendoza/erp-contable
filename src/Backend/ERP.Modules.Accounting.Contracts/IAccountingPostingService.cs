@@ -41,6 +41,9 @@ public sealed record PostingRequest(
 /// <param name="AlreadyProcessed">true si la clave ya existía con el mismo contenido y se devolvió el asiento original.</param>
 public sealed record PostingResult(Guid JournalEntryId, bool AlreadyProcessed);
 
+/// <summary>Importes históricos que corresponden a una devolución parcial de venta.</summary>
+public sealed record SaleReturnPostingAmounts(decimal Subtotal, decimal Tax, decimal StockCost);
+
 /// <summary>
 /// Único camino para que otro módulo genere asientos. Ningún módulo inserta en tablas de Contabilidad.
 /// La implementación (Integrante 2) valida partida doble, período abierto, cuentas válidas del tenant
@@ -63,6 +66,21 @@ public interface IAccountingPostingService
 {
     Task<PostingResult> PostAsync(PostingRequest request, CancellationToken cancellationToken);
 
+    /// <summary>Contabiliza un ajuste de inventario en un período abierto, dentro de la transacción del movimiento.</summary>
+    Task<PostingResult> PostInventoryAdjustmentAsync(Guid adjustmentId, DateOnly date, string reason,
+        string offsetAccountCode, decimal amount, bool isIncrease, CancellationToken cancellationToken);
+
     /// <summary>Reverso auditable de un asiento contabilizado (nunca se elimina).</summary>
     Task<PostingResult> ReverseAsync(Guid journalEntryId, DateOnly reversalDate, string reason, string idempotencyKey, CancellationToken cancellationToken);
+
+    /// <summary>Compensa parte de una recepción al contado usando las cuentas históricas de su asiento.</summary>
+    Task<PostingResult> PostPurchaseReturnAsync(Guid journalEntryId, DateOnly date, string reason,
+        Guid correctionId, decimal amount, CancellationToken cancellationToken);
+
+    /// <summary>Compensa base, IVA y costo de venta en las cuentas históricas del asiento original.</summary>
+    Task<PostingResult> PostSaleReturnAsync(Guid journalEntryId, DateOnly date, string reason,
+        Guid correctionId, SaleReturnPostingAmounts amounts, CancellationToken cancellationToken);
+
+    /// <summary>Valida una corrección de importe cero y conserva el bloqueo de período en la transacción compartida.</summary>
+    Task ValidateZeroSaleReturnAsync(Guid journalEntryId, DateOnly date, CancellationToken cancellationToken);
 }

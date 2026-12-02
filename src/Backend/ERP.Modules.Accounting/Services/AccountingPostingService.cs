@@ -16,13 +16,15 @@ namespace ERP.Modules.Accounting.Services;
 /// transacción del caso de uso que la invoca y propaga las excepciones para que se revierta todo.
 /// </summary>
 /// <remarks>
-/// El período contable todavía no tiene catálogo ni política acordada, así que <c>period_closed</c>
-/// no se evalúa aquí; se incorporará cuando exista ese acuerdo (ver docs/contratos-modulos.md).
+/// Los ajustes y reversos requieren un período abierto. El flujo anterior de contabilización
+/// mantiene su política hasta que los módulos consumidores adopten ACC-04.
 /// </remarks>
 public sealed class AccountingPostingService(AccountingDbContext db, ITenantContext tenant, TimeProvider clock,
-    SharedTenantTransactionContext sharedTransaction)
+    SharedTenantTransactionContext sharedTransaction, IPostingAccountMap postingAccounts)
     : IAccountingPostingService
 {
+    private const string FullReversal = "reversal";
+    private const string PartialReversal = "partial-reversal";
     private const string Savepoint = "accounting_posting";
     private const string IdempotencyIndex = "ix_journal_entries_tenant_id_idempotency_key";
 
@@ -32,15 +34,230 @@ public sealed class AccountingPostingService(AccountingDbContext db, ITenantCont
     /// <summary>Asiento existente con sus líneas, para comparar el contenido de un reintento.</summary>
     private sealed record StoredEntry(JournalEntryEntity Entry, IReadOnlyList<NormalizedLine> Lines);
 
-    public Task<PostingResult> PostAsync(PostingRequest request, CancellationToken cancellationToken) =>
-        db.InTenantTransactionAsync(sharedTransaction, ct => PostCoreAsync(request, ct), cancellationToken);
+    public Task<PostingResult> PostAsync(PostingRequest request, CancellationToken cancellationToken)
+    {
+        if ((request.SourceModule?.Trim(), request.SourceDocumentType?.Trim()) is
+            ("accounting", FullReversal or PartialReversal) or ("inventory", "adjustment"))
+        {
+            throw new DomainException("posting_source_invalid", "Use el contrato de contabilización específico para este origen.");
+        }
 
-    /// <summary>
-    /// Un asiento contabilizado no se elimina ni se edita. El reverso auditable queda pendiente del
-    /// acuerdo sobre la corrección del documento y sus efectos en inventario (ACUERDO-02).
-    /// </summary>
+        return db.InTenantTransactionAsync(sharedTransaction, ct => PostCoreAsync(request, ct), cancellationToken);
+    }
+
+    public Task<PostingResult> PostInventoryAdjustmentAsync(Guid adjustmentId, DateOnly date, string reason,
+        string offsetAccountCode, decimal amount, bool isIncrease, CancellationToken cancellationToken) =>
+        db.InTenantTransactionAsync(sharedTransaction, async ct =>
+        {
+            var key = $"inventory:adjustment:{adjustmentId:D}";
+            var known = await FindByKeyAsync(key, ct);
+            var inventoryCode = known is null
+                ? await ResolveAdjustmentInventoryAccountAsync(date, ct)
+                : known.Lines[0].AccountCode;
+            var offsetCode = NormalizeCode(offsetAccountCode);
+            if (string.Equals(inventoryCode, offsetCode, StringComparison.Ordinal))
+            {
+                throw new DomainException("inventory_adjustment_same_account",
+                    "La contrapartida debe ser distinta de la cuenta de inventario.");
+            }
+
+            var request = new PostingRequest(key, "inventory", "adjustment", adjustmentId, date, reason,
+            [
+                new PostingLine(inventoryCode, isIncrease ? amount : 0m, isIncrease ? 0m : amount),
+                new PostingLine(offsetCode, isIncrease ? 0m : amount, isIncrease ? amount : 0m),
+            ]);
+            return await PostCoreAsync(request, ct);
+        }, cancellationToken);
+
+    private async Task<string> ResolveAdjustmentInventoryAccountAsync(DateOnly date, CancellationToken ct)
+    {
+        await RequireOpenPeriodAsync(date, ct);
+        var accounts = await postingAccounts.ResolveAsync([PostingAccountFunction.Inventory], ct);
+        return accounts[PostingAccountFunction.Inventory];
+    }
+
+    public Task ValidateZeroSaleReturnAsync(Guid journalEntryId, DateOnly date, CancellationToken cancellationToken) =>
+        db.InTenantTransactionAsync(sharedTransaction, async ct =>
+        {
+            await LockReversalsAsync(journalEntryId, ct);
+            if (await db.JournalEntries.AnyAsync(e => e.SourceModule == "accounting"
+                && e.SourceDocumentType == FullReversal && e.SourceDocumentId == journalEntryId, ct))
+            {
+                throw new ConflictException("journal_already_reversed", "El asiento original ya tiene un reverso.");
+            }
+
+            await RequireOpenPeriodAsync(date, ct);
+            return true;
+        }, cancellationToken);
+
+    private async Task RequireOpenPeriodAsync(DateOnly date, CancellationToken ct)
+    {
+        // Mismo bloqueo que usa el cierre contable; se conserva hasta el commit compartido.
+        await db.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({"accounting_periods:" + tenant.RequireTenantId()}, 0))", ct);
+        if (!await db.AccountingPeriods.AsNoTracking().AnyAsync(
+                p => p.StartDate <= date && date <= p.EndDate && p.Status == AccountingPeriodStatus.Open, ct))
+        {
+            throw new DomainException("period_closed", "La corrección requiere un período contable abierto para su fecha.");
+        }
+    }
+
+    /// <summary>Crea un asiento inverso completo enlazado al asiento original.</summary>
     public Task<PostingResult> ReverseAsync(Guid journalEntryId, DateOnly reversalDate, string reason, string idempotencyKey, CancellationToken cancellationToken)
-        => throw new DomainException("journal_reverse_pending", "El reverso de asientos no está habilitado todavía.");
+        => db.InTenantTransactionAsync(sharedTransaction,
+            ct => ReverseCoreAsync(journalEntryId, reversalDate, reason, idempotencyKey, null, null, ct), cancellationToken);
+
+    public Task<PostingResult> PostPurchaseReturnAsync(Guid journalEntryId, DateOnly date, string reason,
+        Guid correctionId, decimal amount, CancellationToken cancellationToken)
+    {
+        if (correctionId == Guid.Empty || amount <= 0m || !AccountingMoney.HasValidScale(amount))
+        {
+            throw new DomainException("purchase_return_amount_invalid", "La devolución debe tener un importe positivo en centavos.");
+        }
+
+        return db.InTenantTransactionAsync(sharedTransaction,
+            ct => ReverseCoreAsync(journalEntryId, date, reason, $"purchases:return:{correctionId:D}", amount, null, ct), cancellationToken);
+    }
+
+    public Task<PostingResult> PostSaleReturnAsync(Guid journalEntryId, DateOnly date, string reason,
+        Guid correctionId, SaleReturnPostingAmounts amounts, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(amounts);
+        var components = new[] { amounts.Subtotal, amounts.Tax, amounts.StockCost };
+        if (correctionId == Guid.Empty || components.Any(a => a < 0m || !AccountingMoney.HasValidScale(a))
+            || components.All(a => a == 0m))
+        {
+            throw new DomainException("sale_return_amount_invalid", "El asiento requiere importes válidos y al menos un componente positivo.");
+        }
+
+        return db.InTenantTransactionAsync(sharedTransaction,
+            ct => ReverseCoreAsync(journalEntryId, date, reason, $"sales:return:{correctionId:D}", null, amounts, ct), cancellationToken);
+    }
+
+    private async Task<PostingResult> ReverseCoreAsync(Guid journalEntryId, DateOnly date, string reason, string key,
+        decimal? partialAmount, SaleReturnPostingAmounts? saleAmounts, CancellationToken ct)
+    {
+        const string module = "accounting";
+        var documentType = partialAmount.HasValue || saleAmounts is not null ? PartialReversal : FullReversal;
+        var tenantId = tenant.RequireTenantId();
+
+        // Solo puede confirmarse un reverso total por asiento, incluso con claves distintas.
+        await LockReversalsAsync(journalEntryId, ct);
+        var original = await db.JournalEntries.AsNoTracking().SingleOrDefaultAsync(e => e.Id == journalEntryId, ct)
+            ?? throw new NotFoundException("Asiento", journalEntryId);
+        if (original.SourceModule == module && original.SourceDocumentType is FullReversal or PartialReversal)
+        {
+            throw new DomainException("journal_reversal_of_reversal", "El asiento indicado ya es un reverso.");
+        }
+
+        var originalLines = await db.JournalLines.AsNoTracking().Where(l => l.JournalEntryId == original.Id)
+            .OrderBy(l => l.LineNumber).ToListAsync(ct);
+        if (partialAmount.HasValue && (original.SourceModule != "purchases" || original.SourceDocumentType != "receipt"
+                || originalLines.Count != 2 || originalLines.Select(l => l.AccountId).Distinct().Count() != 2))
+        {
+            throw new DomainException("purchase_return_history_missing",
+                "El asiento original no corresponde a una recepción al contado con dos cuentas distintas.");
+        }
+
+        var saleComponents = saleAmounts is null ? null : GetSaleReturnComponents(original, originalLines, saleAmounts);
+        var historicalLines = originalLines.Select(l => new
+        {
+            Original = l,
+            Amount = saleComponents is null ? partialAmount ?? l.Debit + l.Credit : saleComponents[l.Memo!],
+        }).Where(l => l.Amount > 0m).ToList();
+        var request = new PostingRequest(key, module, documentType, original.Id, date, reason,
+            historicalLines.Select(l => new PostingLine(l.Original.AccountCode,
+                l.Original.Credit > 0m ? l.Amount : 0m,
+                l.Original.Debit > 0m ? l.Amount : 0m, l.Original.Memo)).ToList());
+        var lines = Normalize(request);
+        if (await FindByKeyAsync(key, ct) is { } known)
+        {
+            return Reconcile(known, request, lines);
+        }
+
+        var corrections = db.JournalEntries.AsNoTracking().Where(e => e.SourceModule == module && e.SourceDocumentId == original.Id);
+        if (await corrections.AnyAsync(e => e.SourceDocumentType == FullReversal, ct))
+        {
+            throw new ConflictException("journal_already_reversed", "El asiento original ya tiene un reverso.");
+        }
+
+        var partials = corrections.Where(e => e.SourceDocumentType == PartialReversal);
+        if (partialAmount is { } amount)
+        {
+            var compensated = await db.JournalLines.Where(l => partials.Any(e => e.Id == l.JournalEntryId)).SumAsync(l => l.Debit, ct);
+            if (compensated + amount > originalLines.Sum(l => l.Debit))
+            {
+                throw new DomainException("purchase_return_amount_exceeded", "El importe supera el saldo contable pendiente de devolver.");
+            }
+        }
+        else if (saleComponents is not null)
+        {
+            var previouslyReturned = await db.JournalLines.AsNoTracking()
+                .Where(l => partials.Any(e => e.Id == l.JournalEntryId))
+                .GroupBy(l => l.Memo).Select(g => new { Memo = g.Key, Amount = g.Sum(l => l.Debit + l.Credit) })
+                .ToListAsync(ct);
+            var used = previouslyReturned.Where(l => l.Memo is not null).ToDictionary(l => l.Memo!, l => l.Amount);
+            if (historicalLines.Any(l => used.GetValueOrDefault(l.Original.Memo!) + l.Amount > l.Original.Debit + l.Original.Credit))
+            {
+                throw new DomainException("sale_return_amount_exceeded", "Un componente supera el saldo contable pendiente.");
+            }
+        }
+        else if (await partials.AnyAsync(ct))
+        {
+            throw new ConflictException("journal_has_partial_reversals", "El asiento ya tiene devoluciones parciales. Corrija solamente el saldo pendiente.");
+        }
+
+        if (date < original.AccountingDate)
+        {
+            throw new DomainException("journal_reversal_date_invalid", "La fecha del reverso no puede ser anterior a la del asiento original.");
+        }
+
+        await RequireOpenPeriodAsync(date, ct);
+        var reversal = JournalEntryEntity.Create(tenantId, Guid.CreateVersion7(), date, reason.Trim(), key.Trim(),
+            module, documentType, original.Id, clock.GetUtcNow());
+        db.JournalEntries.Add(reversal);
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            db.JournalLines.Add(JournalEntryLineEntity.Create(tenantId, reversal.Id, i + 1,
+                historicalLines[i].Original.AccountId, line.AccountCode, line.Debit, line.Credit, line.Memo));
+        }
+
+        return await SaveAsync(reversal, request, lines, ct);
+    }
+
+    private Task<int> LockReversalsAsync(Guid journalEntryId, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({$"accounting_reversal:{tenant.RequireTenantId():D}:{journalEntryId:D}"}, 0))", ct);
+
+    private static Dictionary<string, decimal> GetSaleReturnComponents(JournalEntryEntity original,
+        List<JournalEntryLineEntity> lines, SaleReturnPostingAmounts amounts)
+    {
+        const string cash = "Caja por venta al contado";
+        const string income = "Ingresos de venta";
+        const string vat = "IVA calculado";
+        const string cost = "Costo de mercancía vendida";
+        const string stock = "Salida de inventario";
+        var components = new Dictionary<string, decimal>(StringComparer.Ordinal)
+        {
+            [cash] = amounts.Subtotal + amounts.Tax,
+            [income] = amounts.Subtotal,
+            [vat] = amounts.Tax,
+            [cost] = amounts.StockCost,
+            [stock] = amounts.StockCost,
+        };
+
+        var memos = lines.Where(l => l.Memo is not null).Select(l => l.Memo!).ToHashSet(StringComparer.Ordinal);
+        if (original.SourceModule != "sales" || original.SourceDocumentType != "sale"
+            || memos.Count != lines.Count || lines.Any(l => !components.ContainsKey(l.Memo!)
+                || ((l.Memo is cash or cost) ? l.Debit <= 0m : l.Credit <= 0m))
+            || components.Any(c => c.Value > 0m && !memos.Contains(c.Key)))
+        {
+            throw new DomainException("sale_return_history_missing", "El asiento original no contiene componentes de venta verificables.");
+        }
+
+        return components;
+    }
 
     private async Task<PostingResult> PostCoreAsync(PostingRequest request, CancellationToken ct)
     {

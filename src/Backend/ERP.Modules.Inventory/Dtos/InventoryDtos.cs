@@ -84,7 +84,7 @@ public sealed record StockItemResponse(
     bool BelowMinimum);
 
 /// <summary>Existencias de una bodega con el valor total del inventario mostrado.</summary>
-public sealed record StockReportResponse(WarehouseResponse Warehouse, PagedResult<StockItemResponse> Items);
+public sealed record StockReportResponse(WarehouseResponse Warehouse, PagedResult<StockItemResponse> Items, decimal TotalValue);
 
 /// <summary>Fila del kardex: una línea de movimiento con el saldo que dejó.</summary>
 /// <param name="Kind">"Entrada" o "Salida".</param>

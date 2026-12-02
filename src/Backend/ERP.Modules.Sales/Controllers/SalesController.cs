@@ -35,6 +35,16 @@ public sealed class SalesController(SaleService service) : ApiControllerBase
     public Task<SaleResponse> Confirm(ConfirmSaleRequest request, CancellationToken ct) =>
         service.ConfirmAsync(request, ct);
 
+    [HttpPost("{id:guid}/cancel")]
+    [RequirePermission(SalesPermissions.InvoicesIssue)]
+    public Task<SaleCancellationResponse> Cancel(Guid id, CancelSaleRequest request, CancellationToken ct) =>
+        service.CancelAsync(id, request, ct);
+
+    [HttpPost("{id:guid}/returns")]
+    [RequirePermission(SalesPermissions.InvoicesIssue)]
+    public Task<SaleReturnResponse> Return(Guid id, ReturnSaleRequest request, CancellationToken ct) =>
+        service.ReturnAsync(id, request, ct);
+
     [HttpGet("{id:guid}")]
     [RequirePermission(SalesPermissions.InvoicesRead)]
     public Task<SaleResponse> Get(Guid id, CancellationToken ct) => service.GetAsync(id, ct);

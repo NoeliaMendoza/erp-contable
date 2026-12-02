@@ -54,6 +54,8 @@ public sealed class StockReportService(InventoryDbContext db, ITenantContext ten
             }
 
             var total = await query.CountAsync(ct);
+            // Los saldos y costos son no negativos. El redondeo por artículo coincide con el valor mostrado en cada fila.
+            var totalValue = await query.SumAsync(r => Math.Floor(r.OnHand * r.Average * 100m + 0.5m) / 100m, ct);
             var rows = await query.OrderBy(r => r.Sku).ThenBy(r => r.Id)
                 .Skip(page.Skip).Take(page.SafePageSize).ToListAsync(ct);
             var items = rows.Select(r => new StockItemResponse(
@@ -62,7 +64,7 @@ public sealed class StockReportService(InventoryDbContext db, ITenantContext ten
                 .ToList();
 
             return new StockReportResponse(WarehouseService.ToResponse(warehouse),
-                new PagedResult<StockItemResponse>(items, total, page.SafePage, page.SafePageSize));
+                new PagedResult<StockItemResponse>(items, total, page.SafePage, page.SafePageSize), totalValue);
         }, cancellationToken);
 
     /// <summary>Kardex del artículo en la bodega, en el orden en que se registraron los movimientos.</summary>

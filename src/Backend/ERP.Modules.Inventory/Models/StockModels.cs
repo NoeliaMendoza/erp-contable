@@ -81,6 +81,29 @@ public sealed class StockBalance : ITenantOwned
 
     public static decimal RoundAmount(decimal amount) => decimal.Round(amount, AmountScale, MidpointRounding.AwayFromZero);
 
+    internal StockChange ApplyReturn(decimal quantity, decimal historicalUnitCost, decimal allocatedCost, bool isEntry)
+    {
+        EnsureQuantity(quantity);
+        EnsureUnitCost(historicalUnitCost);
+        if (!isEntry && quantity > Available)
+        {
+            throw new DomainException("inventory_insufficient_stock", "No hay existencia suficiente para devolver la compra.");
+        }
+
+        var quantityAfter = QuantityOnHand + (isEntry ? quantity : -quantity);
+        var valueAfter = RoundAmount(QuantityOnHand * AverageCost) + (isEntry ? allocatedCost : -allocatedCost);
+        if (valueAfter < 0m || (quantityAfter == 0m && valueAfter != 0m))
+        {
+            throw new DomainException("inventory_return_valuation_requires_review",
+                "La devolución dejaría una valoración negativa o valor residual sin existencias.");
+        }
+
+        AverageCost = quantityAfter == 0m ? 0m : decimal.Round(valueAfter / quantityAfter, CostScale, MidpointRounding.AwayFromZero);
+        QuantityOnHand = quantityAfter;
+        LastSequence++;
+        return new StockChange(historicalUnitCost, allocatedCost, QuantityOnHand, AverageCost, LastSequence);
+    }
+
     public static bool IsValidQuantity(decimal quantity) => quantity > 0m && decimal.Round(quantity, QuantityScale) == quantity;
 
     public static bool IsValidUnitCost(decimal unitCost) => unitCost >= 0m && decimal.Round(unitCost, CostScale) == unitCost;

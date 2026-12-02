@@ -13,6 +13,8 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options, ITe
     public const string Schema = "sales";
     public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<SaleLine> SaleLines => Set<SaleLine>();
+    public DbSet<SaleReturn> SaleReturns => Set<SaleReturn>();
+    public DbSet<SaleReturnLine> SaleReturnLines => Set<SaleReturnLine>();
     public DbSet<Customer> Customers => Set<Customer>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -34,6 +36,7 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options, ITe
         {
             b.ToTable("sale_lines");
             b.HasKey(x => x.Id);
+            b.HasAlternateKey(x => new { x.TenantId, x.SaleId, x.Id });
             b.Property(x => x.Sku).HasMaxLength(40).IsRequired();
             b.Property(x => x.Name).HasMaxLength(200).IsRequired();
             b.Property(x => x.Quantity).HasPrecision(18, 4);
@@ -44,6 +47,36 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options, ITe
             b.Property(x => x.LineTotal).HasPrecision(18, 2);
             b.HasOne<Sale>().WithMany(s => s.Lines).HasForeignKey(x => new { x.TenantId, x.SaleId })
                 .HasPrincipalKey(s => new { s.TenantId, s.Id }).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<SaleReturn>(b =>
+        {
+            b.ToTable("sale_returns", t =>
+            {
+                t.HasCheckConstraint("ck_sale_returns_reason", "length(btrim(reason)) > 0");
+                t.HasCheckConstraint("ck_sale_returns_stock_cost", "stock_cost >= 0");
+            });
+            b.HasKey(x => new { x.TenantId, x.Id });
+            b.HasAlternateKey(x => new { x.TenantId, x.SaleId, x.Id });
+            b.Property(x => x.Reason).HasMaxLength(200).IsRequired();
+            b.Property(x => x.StockCost).HasPrecision(18, 2);
+            b.HasOne<Sale>().WithMany().HasForeignKey(x => new { x.TenantId, x.SaleId })
+                .HasPrincipalKey(s => new { s.TenantId, s.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<SaleReturnLine>(b =>
+        {
+            b.ToTable("sale_return_lines", t =>
+            {
+                t.HasCheckConstraint("ck_sale_return_lines_amounts", "quantity > 0 AND subtotal >= 0 AND tax >= 0 AND discount >= 0");
+            });
+            b.HasKey(x => new { x.TenantId, x.SaleReturnId, x.SaleLineId });
+            b.Property(x => x.Quantity).HasPrecision(18, 4);
+            b.Property(x => x.Subtotal).HasPrecision(18, 2);
+            b.Property(x => x.Tax).HasPrecision(18, 2);
+            b.Property(x => x.Discount).HasPrecision(18, 2);
+            b.HasOne<SaleReturn>().WithMany(s => s.Lines).HasForeignKey(x => new { x.TenantId, x.SaleId, x.SaleReturnId })
+                .HasPrincipalKey(s => new { s.TenantId, s.SaleId, s.Id }).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<SaleLine>().WithMany().HasForeignKey(x => new { x.TenantId, x.SaleId, x.SaleLineId })
+                .HasPrincipalKey(s => new { s.TenantId, s.SaleId, s.Id }).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<Customer>(b =>
         {

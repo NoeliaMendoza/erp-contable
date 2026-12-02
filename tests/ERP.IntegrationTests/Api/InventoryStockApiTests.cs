@@ -3,9 +3,11 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using ERP.BuildingBlocks.Domain;
 using ERP.DbMigrator;
+using ERP.Infrastructure.Persistence;
 using ERP.Infrastructure.Tenancy;
 using ERP.IntegrationTests.Infrastructure;
 using ERP.Modules.Inventory.Contracts;
+using ERP.Modules.Inventory.Data;
 using ERP.Modules.Inventory.Dtos;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -65,6 +67,70 @@ public sealed class InventoryStockApiTests(PostgresFixture db) : IAsyncLifetime
 
     private static async Task<WarehouseResponse> DefaultWarehouseAsync(HttpClient client) =>
         (await ReadAsync<List<WarehouseResponse>>(await client.GetAsync("/api/v1/warehouses", Ct))).Single(w => w.IsDefault);
+
+    [Fact]
+    public async Task Ajuste_sin_motivo_devuelve_422()
+    {
+        var request = new StockAdjustmentRequest(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(),
+            InventoryMovementKind.Entrada, Today, 2m, 3m, "   ", "5.01");
+        using var response = await _ana.PostAsJsonAsync("/api/v1/stock/adjustments", request, Ct);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal("inventory_adjustment_reason_required", await ProblemCodeAsync(response));
+    }
+
+    [Fact]
+    public async Task Ajuste_sin_periodo_abierto_no_deja_movimiento_de_inventario()
+    {
+        var product = await CreateProductAsync(_ana);
+        var warehouse = await DefaultWarehouseAsync(_ana);
+        var request = new StockAdjustmentRequest(Guid.CreateVersion7(), warehouse.Id, product.Id,
+            InventoryMovementKind.Entrada, new DateOnly(2095, 1, 1), 2m, 3m, "Diferencia de conteo", "5.01");
+        using var response = await _ana.PostAsJsonAsync("/api/v1/stock/adjustments", request, Ct);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal("period_closed", await ProblemCodeAsync(response));
+        var kardex = await ReadAsync<KardexResponse>(
+            await _ana.GetAsync($"/api/v1/products/{product.Id}/kardex?warehouseId={warehouse.Id}", Ct));
+        Assert.Empty(kardex.Entries.Items);
+        Assert.Equal(0m, kardex.QuantityOnHand);
+    }
+
+    [Fact]
+    public async Task Devolucion_parcial_restaura_el_costo_original_y_limita_la_cantidad_acumulada()
+    {
+        var product = await CreateProductAsync(_ana);
+        var warehouse = await DefaultWarehouseAsync(_ana);
+        await RegisterAsync(Andina, Entrada(warehouse.Id, (product.Id, 10m, 3m)));
+        var original = await RegisterAsync(Andina, Salida(warehouse.Id, (product.Id, 4m)));
+        var request = new InventoryReturnRequest(Guid.CreateVersion7(), original.MovementId, "sales", Today,
+            [new InventoryReturnLine(product.Id, 2m)]);
+
+        var returned = await RegisterReturnAsync(request);
+        Assert.Equal(6m, returned.TotalCost);
+        Assert.Equal(returned with { AlreadyProcessed = true }, await RegisterReturnAsync(request));
+        var exceeded = await Assert.ThrowsAsync<DomainException>(() => RegisterReturnAsync(
+            request with { CorrectionId = Guid.CreateVersion7(), Lines = [new InventoryReturnLine(product.Id, 3m)] }));
+        Assert.Equal("inventory_return_quantity_exceeded", exceeded.Code);
+
+        var kardex = await ReadAsync<KardexResponse>(
+            await _ana.GetAsync($"/api/v1/products/{product.Id}/kardex?warehouseId={warehouse.Id}", Ct));
+        Assert.Equal(8m, kardex.QuantityOnHand);
+        Assert.Equal(3m, kardex.AverageCost);
+        var entry = Assert.Single(kardex.Entries.Items, l => l.MovementId == returned.MovementId);
+        Assert.Equal(original.MovementId, entry.SourceDocumentId);
+        Assert.Equal(2m, entry.QuantityIn);
+    }
+
+    private async Task<InventoryMovementResult> RegisterReturnAsync(InventoryReturnRequest request)
+    {
+        await using var scope = _api.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        services.GetRequiredService<TenantSession>().ConfirmTenant(Andina, []);
+        var inventory = services.GetRequiredService<InventoryDbContext>();
+        return await inventory.InSharedTenantTransactionAsync(services.GetRequiredService<SharedTenantTransactionContext>(),
+            ct => services.GetRequiredService<IInventoryReturnService>().RegisterReturnAsync(request, ct), Ct);
+    }
 
     private static InventoryMovementRequest Entrada(Guid warehouseId, params (Guid ProductId, decimal Quantity, decimal Cost)[] lines)
     {

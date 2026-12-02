@@ -719,9 +719,9 @@ su propio módulo. Cada operación de corrección es un nuevo registro asociado 
 fecha, motivo y resultado. El documento, movimiento y asiento originales permanecen consultables e inmutables.
 
 La implementación de extremo a extremo requiere PLAT-03 (#35), períodos y cuentas por empresa de ACC-04 (#36),
-INV-04 (#39) y el comportamiento de comprobantes de SAL-03 (#37). `ReverseAsync` está declarado, pero su ejecución
-está pendiente. Los períodos de ACC-04 aún deben conectarse a la persistencia. La confirmación de Ventas aún debe
-adoptar la transacción compartida. No se debe habilitar la operación completa hasta verificar estas dependencias.
+INV-04 (#39) y el comportamiento de comprobantes de SAL-03 (#37). PLAT-03 ya conecta la confirmación de Ventas
+con la transacción compartida. El reverso total y los ajustes de inventario verifican el período al contabilizar.
+Queda por conectar las correcciones comerciales y parciales antes de habilitar la operación completa.
 
 ### Anulación total y devolución parcial
 
@@ -793,9 +793,11 @@ salida para revisión autorizada. No se inventan valores históricos.
 
 Para una anulación total sin correcciones previas, el servicio contable debe crear un asiento nuevo que intercambie
 debe y haber de las líneas originales, conserve la referencia al asiento y documento de origen y use una clave
-de idempotencia propia. `ReverseAsync` es el punto de partida previsto por ACUERDO-02. Su firma actual recibe
-el identificador del asiento, la fecha del reverso, el motivo y la clave de idempotencia. Su implementación
-está pendiente y debe verificar autorización, período y participación en la transacción compartida.
+de idempotencia propia. `ReverseAsync` recibe el identificador del asiento, la fecha del reverso, el motivo y
+la clave de idempotencia. El reverso usa las mismas cuentas históricas, intercambia debe y haber y apunta al
+asiento original mediante `accounting/reversal`. Se limita a un reverso total por asiento y exige que su fecha
+no sea anterior a la original y tenga un período abierto. Un reintento idéntico recupera el resultado aunque
+el período se haya cerrado. El módulo llamador autoriza la corrección comercial y coordina la transacción.
 
 Una devolución parcial con componentes contables no nulos requiere un asiento compensatorio por sus importes
 históricos y costo devuelto. Para el caso en que todos los componentes sean cero se aplica la propuesta anterior.

@@ -2,6 +2,65 @@
 
 Responsable: **Mendoza** · Rama: `feature/inventory-productos` · Esquema PostgreSQL: `inventory`
 
+## Ajuste con asiento (INV-04)
+
+`POST /api/v1/stock/adjustments` registra una entrada o salida de un artículo en la bodega indicada.
+Requiere el permiso `inventory.movements.register`, un UUID de ajuste estable para reintentos,
+fecha en un período abierto, motivo y código de la cuenta de contrapartida. La cuenta de inventario
+se obtiene de Cuentas por operación. En una entrada se indica el costo unitario. En una salida se usa
+el promedio vigente. Si la valorización no permite un asiento de importe positivo, se rechaza el ajuste.
+La respuesta contiene los identificadores del movimiento y del asiento. Ambos se confirman juntos y
+se pueden rastrear por el identificador de ajuste. El motivo se conserva en el asiento.
+
+## Devoluciones de stock (INV-04)
+
+`IInventoryReturnService` registra el movimiento inverso dentro de la transacción compartida del módulo
+origen. La solicitud identifica la corrección, el movimiento original y la cantidad por artículo.
+El kardex guarda el identificador del movimiento original como referencia de `stock-return`.
+La clave de la corrección permite recuperar el resultado sin mover stock otra vez.
+
+El costo de cada devolución se obtiene repartiendo el importe histórico por cantidad acumulada,
+con redondeo a dos decimales. El saldo se recalcula a partir del valor en centavos y el promedio
+se conserva a cuatro decimales. Si una devolución de compra dejaría valor negativo o valor residual
+con cantidad cero, se rechaza. El módulo origen todavía debe coordinar la corrección comercial,
+la validación del período, el asiento correspondiente y el comprobante aplicable.
+
+Compras conecta este contrato a `POST /api/v1/purchases/{id}/cancel` para anular en su totalidad una compra
+al contado confirmada. La solicitud requiere el identificador de corrección, motivo, referencia de la nota de
+crédito del proveedor y confirmación de que el reintegro ya ocurrió. La fecha se limita al período mensual
+original y el período debe estar abierto para confirmar una corrección nueva. La referencia de la nota queda
+en el asiento de reverso. La respuesta enlaza el movimiento inverso y el reverso al documento de compra.
+
+`POST /api/v1/purchases/{id}/returns` admite devoluciones parciales al contado. La solicitud agrega la lista
+de líneas originales de compra y sus cantidades. El asiento compensatorio usa las cuentas históricas de
+la recepción y el costo aplicado por Inventario. Los acumulados de cantidad e importe se limitan al original.
+Las devoluciones cuyo costo redondea a cero requieren un flujo de auditoría separado y todavía se rechazan.
+
+Ventas conecta `POST /api/v1/sales/{id}/cancel` para anular una venta al contado confirmada sin emisión
+electrónica solicitada. Requiere motivo, reintegro confirmado y fecha en el mismo período mensual abierto.
+Revierte el movimiento original completo cuando existe. Los servicios se incluyen en el reverso contable.
+La respuesta contiene una nota de crédito simulada con los importes de la venta. Su referencia se conserva
+en el asiento de reverso y se recupera al repetir la solicitud.
+
+Para la devolución parcial de Ventas, `SaleReturnAllocation` distribuye por cantidad acumulada la base neta,
+el IVA y el descuento de cada línea confirmada. Calcula el bruto como base neta más descuento y conserva los
+centavos de la operación original al devolver el saldo. El prorrateo también admite líneas de servicio.
+
+La migración `SaleReturns` prepara el almacenamiento de correcciones con clave por empresa, motivo, fecha y
+resultado. Cada línea se vincula a la venta original y guarda su cantidad e importes. La migración aplica
+aislamiento por empresa y restringe cambios a los registros confirmados.
+
+`POST /api/v1/sales/{id}/returns` registra la devolución por línea, valida el saldo bajo un bloqueo por
+venta y coordina la nota simulada, el movimiento histórico y el asiento compensatorio en una transacción.
+Si base, IVA y costo son cero se conserva la devolución y se omite el asiento. Un reintento devuelve el
+resultado registrado aun después del cierre del período.
+
+En el escritorio, el botón **Corregir** del historial de Compras o Ventas abre el formulario del documento.
+Para devolver solo una parte, se ingresan las cantidades por línea. Para una anulación se marca la opción
+de documento completo. Compras pide la referencia de la nota del proveedor. Ventas muestra la referencia
+de la nota simulada y el importe en la confirmación. Si la respuesta es incierta, el formulario conserva
+la solicitud enviada para volver a intentarla con la misma clave.
+
 ## Alcance de esta entrega
 
 | Incluye | NO incluye todavía |

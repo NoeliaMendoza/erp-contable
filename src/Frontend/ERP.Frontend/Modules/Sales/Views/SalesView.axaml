@@ -3,6 +3,7 @@
              xmlns:vm="using:ERP.Frontend.Modules.Sales.ViewModels"
              xmlns:sales="using:ERP.Frontend.Modules.Sales"
              xmlns:inv="using:ERP.Frontend.Modules.Inventory"
+             xmlns:ui="using:ERP.Frontend.Modules.Ui.Views"
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
              x:Class="ERP.Frontend.Modules.Sales.Views.SalesView"
              x:DataType="vm:SalesViewModel">
@@ -11,6 +12,7 @@
     <controls:FeedbackBar IsBusy="{Binding IsBusy}"
                           ErrorMessage="{Binding ErrorMessage}"
                           SuccessMessage="{Binding SuccessMessage}" />
+    <ui:DocumentCorrectionView DataContext="{Binding Corrections}" />
     <Border Classes="card">
       <StackPanel Spacing="8" IsEnabled="{Binding CanConfirm}">
         <controls:FormField Label="Cliente">
@@ -73,12 +75,21 @@
         <ItemsControl ItemsSource="{Binding Sales}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="sales:SaleResponse">
-              <Grid ColumnDefinitions="*,*,Auto" RowDefinitions="Auto,Auto" Margin="0,4">
+              <Grid ColumnDefinitions="*,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" Margin="0,4">
                 <TextBlock Grid.Column="0" Text="{Binding Number}" FontWeight="SemiBold" />
                 <TextBlock Grid.Column="1" Text="{Binding CustomerName}" />
                 <TextBlock Grid.Column="2" Text="{Binding Status}" />
                 <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding SaleDate}" />
                 <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Total, StringFormat='USD {0:0.00}'}" />
+                <Button Grid.Column="3" Grid.RowSpan="2" Content="Corregir" CommandParameter="{Binding}"
+                        Command="{Binding $parent[UserControl].((vm:SalesViewModel)DataContext).OpenCorrectionCommand}">
+                  <Button.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                      <Binding Path="CanBeCorrected" />
+                      <Binding Path="$parent[UserControl].((vm:SalesViewModel)DataContext).CanConfirm" />
+                    </MultiBinding>
+                  </Button.IsVisible>
+                </Button>
               </Grid>
             </DataTemplate>
           </ItemsControl.ItemTemplate>

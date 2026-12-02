@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
+using ERP.Frontend.Modules.Ui.ViewModels;
 using ERP.Frontend.Shared.Api;
 
 namespace ERP.Frontend.Modules.Sales;
@@ -39,7 +40,10 @@ public sealed record SaleLineResponse(Guid Id, Guid ProductId, string Sku, strin
 public sealed record SaleResponse(Guid Id, string Number, string CustomerName, Guid? CustomerId,
     DateOnly SaleDate, string Status, decimal Subtotal, decimal TaxTotal, decimal Total,
     string ElectronicStatus, Guid? StockMovementId, Guid? JournalEntryId,
-    IReadOnlyList<SaleLineResponse> Lines);
+    IReadOnlyList<SaleLineResponse> Lines)
+{
+    public bool CanBeCorrected => Status == "Confirmed" && ElectronicStatus == "NotRequested";
+}
 
 public sealed record SalesReportItem(Guid Id, string Number, string CustomerName, DateOnly SaleDate,
     string Status, decimal Subtotal, decimal TaxTotal, decimal Total)
@@ -101,6 +105,24 @@ public sealed record IdentificationOption(string Value, string Label)
 
 public sealed class SalesApi(ErpApiClient api)
 {
+    public async Task<DocumentCorrectionResult> CorrectAsync(Guid id, DocumentCorrectionRequest request)
+    {
+        var result = await api.SendJsonAsync<SaleCorrectionResult>(HttpMethod.Post,
+            $"api/v1/sales/{id:D}/{(request.IsFull ? "cancel" : "returns")}", new
+            {
+                request.CorrectionId,
+                request.Date,
+                request.Reason,
+                RefundConfirmed = true,
+                Lines = request.Lines.Select(l => new { SaleLineId = l.LineId, l.Quantity }).ToList(),
+            });
+        return new DocumentCorrectionResult(result.StockMovementId, result.JournalEntryId, result.StockCost,
+            result.CreditNote.Reference, result.CreditNote.Total);
+    }
+
+    private sealed record SaleCorrectionResult(Guid? StockMovementId, Guid? JournalEntryId, decimal StockCost, CreditNote CreditNote);
+    private sealed record CreditNote(string Reference, decimal Total);
+
     public Task<SaleResponse> ConfirmAsync(ConfirmSaleRequest request, CancellationToken ct = default) =>
         api.SendJsonAsync<SaleResponse>(HttpMethod.Post, "api/v1/sales/confirm", request, ct);
 

@@ -100,6 +100,161 @@ public sealed class SalesApiTests(PostgresFixture db)
     }
 
     [Fact]
+    public async Task Anular_venta_mixta_devuelve_el_stock_y_emite_la_nota_simulada_una_vez()
+    {
+        var postingCodes = CreatePostingAccountCodes();
+        await using var api = new ErpApiFactory(db, SalesPostingSettings(DevelopmentSeeder.TenantAndinaId, postingCodes));
+        using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        await CreatePostingAccountsAsync(andina, postingCodes);
+        var (product, warehouse) = await CreateStockedProductAsync(api, andina);
+        var customer = await CreateCustomerAsync(andina);
+        var serviceCode = $"S-{Guid.NewGuid():N}"[..18];
+        using var created = await andina.PostAsJsonAsync("/api/v1/products",
+            new SaveProductRequest(serviceCode, "Servicio de venta", "Service", product.UnitId, 7m, "ZeroRated"), Ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var service = (await created.Content.ReadFromJsonAsync<ProductResponse>(Ct))!;
+        var date = new DateOnly(2092, 11, 20);
+        using var confirmed = await andina.PostAsJsonAsync("/api/v1/sales/confirm",
+            new ConfirmSaleRequest(customer.Id, date, $"sales-cancel:{Guid.NewGuid():D}", warehouse.Id,
+                [new SaleLineRequest(product.Id, 4m), new SaleLineRequest(service.Id, 1m)]), Ct);
+        Assert.True(confirmed.IsSuccessStatusCode, await confirmed.Content.ReadAsStringAsync(Ct));
+        var sale = (await confirmed.Content.ReadFromJsonAsync<SaleResponse>(Ct))!;
+        var path = $"/api/v1/sales/{sale.Id}/cancel";
+        var request = new CancelSaleRequest(Guid.CreateVersion7(), date, "Reintegro confirmado", true);
+
+        using var closed = await andina.PostAsJsonAsync(path, request, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, closed.StatusCode);
+        var kardexPath = $"/api/v1/products/{product.Id}/kardex?warehouseId={warehouse.Id}";
+        var before = (await andina.GetFromJsonAsync<KardexResponse>(kardexPath, Ct))!;
+        Assert.Equal(6m, before.QuantityOnHand);
+        using var period = await andina.PostAsJsonAsync("/api/v1/accounting/periods", new { year = date.Year, month = date.Month }, Ct);
+        Assert.Equal(HttpStatusCode.Created, period.StatusCode);
+
+        using var cancelled = await andina.PostAsJsonAsync(path, request, Ct);
+        Assert.True(cancelled.IsSuccessStatusCode, await cancelled.Content.ReadAsStringAsync(Ct));
+        var result = (await cancelled.Content.ReadFromJsonAsync<SaleCancellationResponse>(Ct))!;
+        Assert.False(result.AlreadyProcessed);
+        Assert.Equal(12m, result.StockCost);
+        Assert.Equal("Simulada", result.CreditNote.Status);
+        Assert.Equal(sale.Id, result.CreditNote.OriginalSaleId);
+        Assert.Equal(27m, result.CreditNote.Total);
+        var kardex = (await andina.GetFromJsonAsync<KardexResponse>(kardexPath, Ct))!;
+        Assert.Equal(10m, kardex.QuantityOnHand);
+        var returned = Assert.Single(kardex.Entries.Items, e => e.MovementId == result.StockMovementId);
+        Assert.Equal(sale.StockMovementId, returned.SourceDocumentId);
+        var reversal = (await andina.GetFromJsonAsync<JournalEntryResponse>($"/api/v1/journal-entries/{result.JournalEntryId}", Ct))!;
+        Assert.Equal(sale.JournalEntryId, reversal.SourceDocumentId);
+        Assert.Contains(result.CreditNote.Reference, reversal.Description, StringComparison.Ordinal);
+
+        using var retry = await andina.PostAsJsonAsync(path, request, Ct);
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        Assert.Equal(result with { AlreadyProcessed = true }, await retry.Content.ReadFromJsonAsync<SaleCancellationResponse>(Ct));
+    }
+
+    [Fact]
+    public async Task Devolver_dos_de_cuatro_restituye_seis_dolares_y_conserva_el_resultado_tras_cerrar()
+    {
+        var codes = CreatePostingAccountCodes();
+        await using var api = new ErpApiFactory(db, SalesPostingSettings(DevelopmentSeeder.TenantAndinaId, codes));
+        using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        await CreatePostingAccountsAsync(andina, codes);
+        var (product, warehouse) = await CreateStockedProductAsync(api, andina);
+        var customer = await CreateCustomerAsync(andina);
+        var date = new DateOnly(2090, 11, 20);
+        using var opened = await andina.PostAsJsonAsync("/api/v1/accounting/periods", new { year = date.Year, month = date.Month }, Ct);
+        Assert.Equal(HttpStatusCode.Created, opened.StatusCode);
+        var period = (await opened.Content.ReadFromJsonAsync<AccountingPeriodResponse>(Ct))!;
+        using var confirmed = await andina.PostAsJsonAsync("/api/v1/sales/confirm",
+            new ConfirmSaleRequest(customer.Id, date, $"sales-return:{Guid.NewGuid():D}", warehouse.Id,
+                [new SaleLineRequest(product.Id, 4m)]), Ct);
+        Assert.True(confirmed.IsSuccessStatusCode, await confirmed.Content.ReadAsStringAsync(Ct));
+        var sale = (await confirmed.Content.ReadFromJsonAsync<SaleResponse>(Ct))!;
+        var lineId = Assert.Single(sale.Lines).Id;
+        var path = $"/api/v1/sales/{sale.Id}/returns";
+        var request = new ReturnSaleRequest(Guid.CreateVersion7(), date, "Reintegro parcial", true,
+            [new ReturnSaleLineRequest(lineId, 2m)]);
+
+        using var returned = await andina.PostAsJsonAsync(path, request, Ct);
+        Assert.True(returned.IsSuccessStatusCode, await returned.Content.ReadAsStringAsync(Ct));
+        var correction = (await returned.Content.ReadFromJsonAsync<SaleReturnResponse>(Ct))!;
+        Assert.Equal(10m, correction.CreditNote.Total);
+        Assert.Equal(6m, correction.StockCost);
+        Assert.False(correction.AlreadyProcessed);
+        Assert.Equal(lineId, Assert.Single(correction.Lines).SaleLineId);
+        var journal = (await andina.GetFromJsonAsync<JournalEntryResponse>($"/api/v1/journal-entries/{correction.JournalEntryId}", Ct))!;
+        Assert.Equal(sale.JournalEntryId, journal.SourceDocumentId);
+        Assert.Equal(16m, journal.TotalDebit);
+        Assert.Equal(16m, journal.TotalCredit);
+        var kardex = (await andina.GetFromJsonAsync<KardexResponse>($"/api/v1/products/{product.Id}/kardex", Ct))!;
+        Assert.Equal(8m, kardex.QuantityOnHand);
+
+        using var exceeds = await andina.PostAsJsonAsync(path, request with
+        {
+            CorrectionId = Guid.CreateVersion7(),
+            Lines = [new ReturnSaleLineRequest(lineId, 3m)],
+        }, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, exceeds.StatusCode);
+        using var closed = await andina.PostAsJsonAsync($"/api/v1/accounting/periods/{period.Id}/close", new { reason = "Cierre de prueba" }, Ct);
+        Assert.Equal(HttpStatusCode.OK, closed.StatusCode);
+        using var repeated = await andina.PostAsJsonAsync(path, request, Ct);
+        Assert.Equal(HttpStatusCode.OK, repeated.StatusCode);
+        var retry = (await repeated.Content.ReadFromJsonAsync<SaleReturnResponse>(Ct))!;
+        Assert.True(retry.AlreadyProcessed);
+        Assert.Equal(correction.StockMovementId, retry.StockMovementId);
+        Assert.Equal(correction.JournalEntryId, retry.JournalEntryId);
+        Assert.Equal(correction.CreditNote, retry.CreditNote);
+    }
+
+    [Fact]
+    public async Task Devolucion_de_servicio_redondeada_a_cero_se_guarda_y_reintenta_sin_asiento()
+    {
+        var codes = CreatePostingAccountCodes();
+        await using var api = new ErpApiFactory(db, SalesPostingSettings(DevelopmentSeeder.TenantAndinaId, codes));
+        using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        await CreatePostingAccountsAsync(andina, codes);
+        var (product, warehouse) = await CreateStockedProductAsync(api, andina);
+        var customer = await CreateCustomerAsync(andina);
+        var sku = $"S-{Guid.NewGuid():N}"[..18];
+        using var created = await andina.PostAsJsonAsync("/api/v1/products",
+            new SaveProductRequest(sku, "Servicio de centavos", "Service", product.UnitId, 0.005m, "ZeroRated"), Ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var service = (await created.Content.ReadFromJsonAsync<ProductResponse>(Ct))!;
+        var date = new DateOnly(2089, 5, 10);
+        using var periodResponse = await andina.PostAsJsonAsync("/api/v1/accounting/periods", new { year = date.Year, month = date.Month }, Ct);
+        Assert.Equal(HttpStatusCode.Created, periodResponse.StatusCode);
+        var period = (await periodResponse.Content.ReadFromJsonAsync<AccountingPeriodResponse>(Ct))!;
+        using var confirmed = await andina.PostAsJsonAsync("/api/v1/sales/confirm",
+            new ConfirmSaleRequest(customer.Id, date, $"sales-zero:{Guid.NewGuid():D}", warehouse.Id,
+                [new SaleLineRequest(service.Id, 4m)]), Ct);
+        Assert.True(confirmed.IsSuccessStatusCode, await confirmed.Content.ReadAsStringAsync(Ct));
+        var sale = (await confirmed.Content.ReadFromJsonAsync<SaleResponse>(Ct))!;
+        var path = $"/api/v1/sales/{sale.Id}/returns";
+        var first = new ReturnSaleRequest(Guid.CreateVersion7(), date, "Primera devolución", true,
+            [new ReturnSaleLineRequest(Assert.Single(sale.Lines).Id, 1m)]);
+        using var firstResponse = await andina.PostAsJsonAsync(path, first, Ct);
+        Assert.True(firstResponse.IsSuccessStatusCode, await firstResponse.Content.ReadAsStringAsync(Ct));
+        Assert.NotNull((await firstResponse.Content.ReadFromJsonAsync<SaleReturnResponse>(Ct))!.JournalEntryId);
+
+        var second = first with { CorrectionId = Guid.CreateVersion7(), Reason = "Segunda devolución" };
+        using var response = await andina.PostAsJsonAsync(path, second, Ct);
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync(Ct));
+        var correction = (await response.Content.ReadFromJsonAsync<SaleReturnResponse>(Ct))!;
+        Assert.Null(correction.StockMovementId);
+        Assert.Null(correction.JournalEntryId);
+        Assert.Equal(0m, correction.CreditNote.Total);
+        Assert.Equal(1m, Assert.Single(correction.Lines).Quantity);
+
+        using var closed = await andina.PostAsJsonAsync($"/api/v1/accounting/periods/{period.Id}/close", new { reason = "Cierre de prueba" }, Ct);
+        Assert.Equal(HttpStatusCode.OK, closed.StatusCode);
+        using var repeated = await andina.PostAsJsonAsync(path, second, Ct);
+        Assert.Equal(HttpStatusCode.OK, repeated.StatusCode);
+        var retry = (await repeated.Content.ReadFromJsonAsync<SaleReturnResponse>(Ct))!;
+        Assert.True(retry.AlreadyProcessed);
+        Assert.Equal(correction.CreditNote, retry.CreditNote);
+        Assert.Null(retry.JournalEntryId);
+    }
+
+    [Fact]
     public async Task Reporte_de_ventas_filtra_por_fecha_y_pagina_en_servidor()
     {
         var postingCodes = CreatePostingAccountCodes();

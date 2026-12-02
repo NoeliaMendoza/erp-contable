@@ -146,3 +146,15 @@ public interface IInventoryMovementService
 {
     Task<InventoryMovementResult> RegisterAsync(InventoryMovementRequest request, CancellationToken cancellationToken);
 }
+
+public sealed record InventoryReturnLine(Guid ProductId, decimal Quantity);
+
+public sealed record InventoryReturnRequest(Guid CorrectionId, Guid OriginalMovementId, string SourceModule,
+    DateOnly Date, IReadOnlyList<InventoryReturnLine> Lines, bool ReturnAll = false);
+
+/// <summary>Devuelve cantidades al costo histórico dentro de una transacción iniciada por Ventas o Compras.</summary>
+public interface IInventoryReturnService
+{
+    Task<IReadOnlyList<Guid>> GetOriginalProductIdsAsync(Guid originalMovementId, string sourceModule, CancellationToken cancellationToken);
+    Task<InventoryMovementResult> RegisterReturnAsync(InventoryReturnRequest request, CancellationToken cancellationToken);
+}
