@@ -1,0 +1,123 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ERP.Frontend.Modules.Accounting.ViewModels"
+             xmlns:acc="using:ERP.Frontend.Modules.Accounting"
+             xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             x:Class="ERP.Frontend.Modules.Accounting.Views.ManualJournalView"
+             x:DataType="vm:ManualJournalViewModel">
+  <StackPanel Spacing="16" IsEnabled="{Binding !IsBusy}">
+    <DockPanel>
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+        <Button Content="Actualizar cuentas" Command="{Binding LoadAccountsCommand}"
+                IsVisible="{Binding CanReadAccounts}" />
+        <Button Content="Nuevo asiento" Command="{Binding NewEntryCommand}" />
+      </StackPanel>
+      <TextBlock Classes="h1" Text="Asiento manual" />
+    </DockPanel>
+    <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
+                          SuccessMessage="{Binding SuccessMessage}" />
+
+    <TextBlock Classes="muted small" TextWrapping="Wrap"
+               Text="Registre asientos contables manuales de la empresa activa con partida doble y dentro de un período abierto. Una vez contabilizado, el asiento queda inmutable en el libro diario y no admite edición ni borrado." />
+
+    <Border Classes="card">
+      <StackPanel Spacing="12">
+        <TextBlock Classes="muted small" Text="{Binding OperationLabel}" />
+
+        <Grid ColumnDefinitions="240,*" ColumnSpacing="12">
+          <controls:FormField Label="Fecha contable" ErrorMessage="{Binding DateError}">
+            <controls:FormField.FieldContent>
+              <CalendarDatePicker SelectedDate="{Binding AccountingDate}" HorizontalAlignment="Stretch"
+                                  AutomationProperties.Name="Fecha contable del asiento" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Grid.Column="1" Label="Glosa o descripción" ErrorMessage="{Binding DescriptionError}">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding Description}" MaxLength="300"
+                       PlaceholderText="Ej. Ajuste contable mensual o reclasificación"
+                       AutomationProperties.Name="Descripción del asiento" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+        </Grid>
+
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="Agregar línea" Command="{Binding AddLineCommand}" />
+          <StackPanel Spacing="2">
+            <TextBlock Classes="h2" Text="Líneas del asiento" VerticalAlignment="Center" />
+            <TextBlock Classes="muted small"
+                       Text="Formato numérico en Debe/Haber: use punto o coma decimal con hasta 2 decimales y sin separadores de miles (ej. 1250.50 o 1250,50)." />
+          </StackPanel>
+        </DockPanel>
+
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <StackPanel MinWidth="920" Spacing="6">
+            <Grid ColumnDefinitions="300,120,120,*,90" ColumnSpacing="8">
+              <TextBlock Classes="muted" Text="Cuenta activa (movible)" />
+              <TextBlock Grid.Column="1" Classes="muted" Text="Debe" />
+              <TextBlock Grid.Column="2" Classes="muted" Text="Haber" />
+              <TextBlock Grid.Column="3" Classes="muted" Text="Detalle" />
+              <TextBlock Grid.Column="4" Classes="muted" Text="Acción" />
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Lines}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ManualJournalLineDraft">
+                  <Grid ColumnDefinitions="300,120,120,*,90" ColumnSpacing="8" Margin="0,2">
+                    <Grid>
+                      <ComboBox ItemsSource="{Binding $parent[UserControl].((vm:ManualJournalViewModel)DataContext).SelectableAccounts}"
+                                SelectedItem="{Binding SelectedAccount}"
+                                IsVisible="{Binding $parent[UserControl].((vm:ManualJournalViewModel)DataContext).CanReadAccounts}"
+                                HorizontalAlignment="Stretch" AutomationProperties.Name="Cuenta de la línea">
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate x:DataType="acc:AccountItem">
+                            <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" />
+                          </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                      <TextBox Text="{Binding AccountCode}" PlaceholderText="Código (ej. 1.1.01)"
+                               IsVisible="{Binding !$parent[UserControl].((vm:ManualJournalViewModel)DataContext).CanReadAccounts}"
+                               AutomationProperties.Name="Código de cuenta de la línea" />
+                    </Grid>
+                    <TextBox Grid.Column="1" Text="{Binding DebitText}" PlaceholderText="0.00"
+                             AutomationProperties.Name="Debe de la línea" />
+                    <TextBox Grid.Column="2" Text="{Binding CreditText}" PlaceholderText="0.00"
+                             AutomationProperties.Name="Haber de la línea" />
+                    <TextBox Grid.Column="3" Text="{Binding Memo}" MaxLength="200"
+                             PlaceholderText="Detalle opcional" AutomationProperties.Name="Detalle de la línea" />
+                    <Button Grid.Column="4" Content="Quitar" CommandParameter="{Binding}"
+                            Command="{Binding $parent[UserControl].((vm:ManualJournalViewModel)DataContext).RemoveLineCommand}" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+
+        <TextBlock Classes="muted small" Text="{Binding LinesError}"
+                   IsVisible="{Binding LinesError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Classes="primary" Content="Contabilizar asiento"
+                  Command="{Binding PostCommand}" IsEnabled="{Binding CanPost}" IsDefault="True" />
+          <StackPanel Spacing="2" VerticalAlignment="Center">
+            <TextBlock Classes="h2" Text="{Binding BalanceSummaryLabel}" />
+            <TextBlock Classes="muted small"
+                       Text="Si ocurre un error temporal y reintenta sin pulsar «Nuevo asiento», se conserva el identificador de operación para evitar duplicados." />
+          </StackPanel>
+        </DockPanel>
+      </StackPanel>
+    </Border>
+
+    <Border Classes="card" IsVisible="{Binding HasLastPosted}">
+      <StackPanel Spacing="6">
+        <TextBlock Classes="h2" Text="Último asiento contabilizado" />
+        <TextBlock Text="{Binding LastPosted.Entry.Description}" />
+        <TextBlock Classes="muted"
+                   Text="{Binding LastPosted.Entry.DateLabel, StringFormat='Fecha contable: {0}'}" />
+        <TextBlock Classes="muted"
+                   Text="{Binding LastPosted.Entry.SourceLabel, StringFormat='Origen controlado por el servidor: {0}'}" />
+        <TextBlock Classes="muted"
+                   Text="{Binding LastPosted.Entry.TotalLabel, StringFormat='Total Debe/Haber: {0}'}" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

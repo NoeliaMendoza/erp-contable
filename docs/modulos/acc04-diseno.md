@@ -441,13 +441,15 @@ Entregado en `feature/accounting-configuracion`, **sin tocar Ventas ni Compras**
 | API `GET/PUT/DELETE /api/v1/accounting/posting-accounts` | `Controllers/PostingAccountsController.cs` |
 | Pantalla «Cuentas por operación» | `Modules/Accounting/{PostingAccountsApi.cs, ViewModels, Views}` |
 
-Lo que **no** entra en esta etapa y queda repartido así:
-- **Períodos contables y bloqueo en `AccountingPostingService`** (entrega 2 de §8): **implementados** en el
-  primer bloque de #36 (ver [acc04-periodos-diseno.md](acc04-periodos-diseno.md) §9), junto con el contrato
-  `IAccountingPeriodService`.
-- **Asientos manuales y balance de comprobación** (entregas 3 y 4 de §8): **pendientes** para el segundo bloque
-  de #36 tras revisar y publicar períodos/contratos.
-- **Reversos (#34)**: **pendientes** (`journal_reverse_pending`).
+Lo complementado respecto a la etapa inicial:
+- **Períodos contables y bloqueo en `AccountingPostingService`** (entrega 2 de §8): **integrados en `main`** (PR #62 y PR #77),
+  junto con el contrato `IAccountingPeriodService` y pruebas de rollback entre módulos.
+- **Balance de comprobación y asientos manuales** (entregas 3 y 4 de §8): **implementados en esta entrega complementaria**
+  (`ITrialBalanceService`, `GET /api/v1/accounting/trial-balance`, `POST /api/v1/accounting/manual-entries` y pantallas
+  en el escritorio) para revisión de Noe, conservando #36 tal como figura en GitHub y sin anticipar #55 (`ITrialBalanceService`
+  queda listo para ser reutilizado por #55).
+- **Reversos, devoluciones y ajustes de inventario (PR #78):** ya implementados en `main` sobre `IAccountingPostingService`
+  y contabilizados en las mismas tablas, por lo que el balance de comprobación los incluye y concilia automáticamente.
 
 ### 11.1 Ajustes respecto a este diseño (y por qué)
 
