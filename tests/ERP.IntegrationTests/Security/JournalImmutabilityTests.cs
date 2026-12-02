@@ -30,6 +30,7 @@ public sealed class JournalImmutabilityTests(PostgresFixture db) : IAsyncLifetim
         await AccountingSchemaPrerequisite.RequireAsync(db, Ct);
         _api = new ErpApiFactory(db);
         _ana = _api.ClientFor(DevelopmentSeeder.AnaEmail, A);
+        await AccountingSchemaPrerequisite.EnsureOpenYearAsync(_ana, 2026, Ct);
     }
 
     public async ValueTask DisposeAsync()

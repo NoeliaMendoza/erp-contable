@@ -43,21 +43,21 @@ public sealed record PostingResult(Guid JournalEntryId, bool AlreadyProcessed);
 
 /// <summary>
 /// Único camino para que otro módulo genere asientos. Ningún módulo inserta en tablas de Contabilidad.
-/// La implementación (Integrante 2) valida partida doble, período abierto, cuentas válidas del tenant
-/// e idempotencia, y participa en la transacción del caso de uso que la invoca.
-/// Estado: <b>firmas y acuerdo operativo #12 definidos; contabilización implementada en #17</b>.
-/// Quedan fuera de esa entrega el período contable (<c>period_closed</c> no se evalúa todavía, #36),
-/// <see cref="ReverseAsync"/> (#34) y la transacción compartida entre módulos (PLAT-03, #35).
+/// La implementación (Integrante 2) valida partida doble, período abierto (<c>period_not_found</c> /
+/// <c>period_closed</c>, 422), cuentas válidas del tenant e idempotencia, y participa en la
+/// transacción compartida del caso de uso que la invoca (<see cref="ReverseAsync"/> sigue pendiente en #34).
 /// </summary>
 /// <remarks>
 /// ACUERDO-02 se documenta en docs/contratos-modulos.md y docs/modulos/acuerdo02-propuesta.md.
 /// Sin IVA, la propuesta define compra de dos líneas y venta de cuatro líneas (ingreso y costo juntos).
 /// Cuando aplica IVA se agregan sus líneas en el mismo asiento y con la misma clave del documento.
-/// Misma empresa/clave/contenido devuelve el asiento existente; misma clave con datos distintos es conflicto.
-/// Compartir la base no basta para atomicidad: el coordinador debe compartir conexión y transacción entre módulos.
-/// Las excepciones se propagan para revertir el caso de uso; no se devuelve éxito parcial.
-/// <see cref="PostAsync"/> cumple estas reglas y cuenta con pruebas de integración contra PostgreSQL real.
-/// El consumidor debe enviar <b>códigos del plan de cuentas de la empresa activa</b>, no nombres de cuenta.
+/// Misma empresa/clave/contenido devuelve el asiento existente incluso si después se cerró el período
+/// o se desactivó una cuenta; misma clave con datos distintos es conflicto 409.
+/// Para asientos nuevos, exige un período abierto para <see cref="PostingRequest.AccountingDate"/> bajo
+/// bloqueo compartido dentro de la misma conexión y transacción compartida: ante cualquier excepción,
+/// el coordinador revierte documento, inventario y asiento juntos.
+/// El consumidor debe enviar <b>códigos del plan de cuentas de la empresa activa</b>, no nombres de cuenta
+/// (ver <see cref="IPostingAccountMap"/>).
 /// </remarks>
 public interface IAccountingPostingService
 {

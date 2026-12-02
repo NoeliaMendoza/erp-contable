@@ -2,6 +2,7 @@ using ERP.BuildingBlocks.Security;
 using ERP.Infrastructure.Persistence;
 using ERP.Infrastructure.Tenancy;
 using ERP.Modules.Accounting;
+using ERP.Modules.Accounting.Services;
 using ERP.Modules.Inventory;
 using ERP.Modules.Inventory.Contracts;
 using ERP.Modules.Inventory.Data;
@@ -78,6 +79,21 @@ public sealed class DevelopmentSeeder(DatabaseMigrator migrator, string? demoPas
             ReadOnly: [CarlaId]), now, cancellationToken);
 
         await SeedInventoryAsync(TenantAndinaId, now, cancellationToken);
+        await SeedAccountingPeriodsAsync(TenantAndinaId, now.Year, cancellationToken);
+        await SeedAccountingPeriodsAsync(TenantPacificoId, now.Year, cancellationToken);
+    }
+
+    /// <summary>
+    /// Completa de forma idempotente los doce períodos mensuales abiertos del año en curso para cada
+    /// empresa de demostración, conservando intactos los meses ya existentes y su estado. Nunca se
+    /// crean períodos automáticamente al contabilizar.
+    /// </summary>
+    private async Task SeedAccountingPeriodsAsync(Guid tenantId, int year, CancellationToken ct)
+    {
+        var session = TenantSession.ForSystem(tenantId);
+        await using var db = migrator.CreateAccountingContext(session);
+        var service = new AccountingPeriodService(db, session, TimeProvider.System, new SharedTenantTransactionContext());
+        await service.GenerateYearAsync(year, ct);
     }
 
     private static async Task SyncSystemRolePermissionsAsync(ERP.Modules.Platform.Data.PlatformDbContext db, Guid tenantId, CancellationToken ct)

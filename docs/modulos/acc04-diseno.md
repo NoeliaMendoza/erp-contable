@@ -441,9 +441,13 @@ Entregado en `feature/accounting-configuracion`, **sin tocar Ventas ni Compras**
 | API `GET/PUT/DELETE /api/v1/accounting/posting-accounts` | `Controllers/PostingAccountsController.cs` |
 | Pantalla «Cuentas por operación» | `Modules/Accounting/{PostingAccountsApi.cs, ViewModels, Views}` |
 
-Lo que **no** entra en esta etapa y sigue como propuesta: períodos contables (§8, entrega 2), asientos
-manuales (entrega 3), balance de comprobación (entrega 4) y el reverso de #34. `period_closed` continúa
-declarado y **sin evaluar**.
+Lo que **no** entra en esta etapa y queda repartido así:
+- **Períodos contables y bloqueo en `AccountingPostingService`** (entrega 2 de §8): **implementados** en el
+  primer bloque de #36 (ver [acc04-periodos-diseno.md](acc04-periodos-diseno.md) §9), junto con el contrato
+  `IAccountingPeriodService`.
+- **Asientos manuales y balance de comprobación** (entregas 3 y 4 de §8): **pendientes** para el segundo bloque
+  de #36 tras revisar y publicar períodos/contratos.
+- **Reversos (#34)**: **pendientes** (`journal_reverse_pending`).
 
 ### 11.1 Ajustes respecto a este diseño (y por qué)
 
@@ -494,3 +498,15 @@ var cashCode = accounts[PostingAccountFunction.Cash];               // Compras: 
 
 El paso 4 de §6 (limpiar la mención al mapeo provisional en docs/contratos-modulos.md) sigue siendo de Romero y
 sólo se hace cuando los dos consumidores hayan migrado.
+
+Además, con la activación de períodos de #36, tanto Michael (Ventas) como Torres (Compras) deben tener en cuenta
+que `IAccountingPostingService.PostAsync` ahora evalúa el período sobre `AccountingDate` y puede propagar
+`DomainException` (422) con `period_not_found` o `period_closed` dentro de `InSharedTenantTransactionAsync`
+(lo cual revierte automáticamente el documento y el movimiento de inventario):
+
+- Las pruebas de integración que confirman ventas o compras deben crear/asegurar previamente los períodos
+  abiertos del año o mes correspondiente (`POST /api/v1/accounting/periods/generate-year` o
+  `POST /api/v1/accounting/periods`).
+- Si desean consultar o mostrar el estado del período antes de confirmar, pueden inyectar
+  `IAccountingPeriodService` (`FindByDateAsync`), recordando que la garantía real contra cierres concurrentes
+  sigue siendo `PostAsync` dentro de la transacción compartida.

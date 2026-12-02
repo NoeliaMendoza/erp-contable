@@ -61,6 +61,7 @@ public sealed class SalesApiTests(PostgresFixture db)
         await using var api = new ErpApiFactory(db, SalesPostingSettings(DevelopmentSeeder.TenantAndinaId, postingCodes));
         using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
         using var pacifico = api.ClientFor(DevelopmentSeeder.BrunoEmail, DevelopmentSeeder.TenantPacificoId);
+        await EnsureOpenYearAsync(andina, 2026);
         await CreatePostingAccountsAsync(andina, postingCodes);
         var (product, warehouse) = await CreateStockedProductAsync(api, andina);
         var customer = await CreateCustomerAsync(andina);
@@ -105,6 +106,7 @@ public sealed class SalesApiTests(PostgresFixture db)
         var postingCodes = CreatePostingAccountCodes();
         await using var api = new ErpApiFactory(db, SalesPostingSettings(DevelopmentSeeder.TenantAndinaId, postingCodes));
         using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        await EnsureOpenYearAsync(andina, 2026);
         await CreatePostingAccountsAsync(andina, postingCodes);
         var (product, warehouse) = await CreateStockedProductAsync(api, andina);
         var customer = await CreateCustomerAsync(andina);
@@ -167,6 +169,7 @@ public sealed class SalesApiTests(PostgresFixture db)
         var postingCodes = CreatePostingAccountCodes();
         await using var api = new ErpApiFactory(db, SalesPostingSettings(DevelopmentSeeder.TenantAndinaId, postingCodes));
         using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        await EnsureOpenYearAsync(andina, 2026);
         var (product, warehouse) = await CreateStockedProductAsync(api, andina);
         var customer = await CreateCustomerAsync(andina);
         var idempotencyKey = $"sales-rollback:{Guid.NewGuid():D}";
@@ -270,6 +273,106 @@ public sealed class SalesApiTests(PostgresFixture db)
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, System.Text.Json.JsonElement>>(Ct);
         Assert.Equal("sale_customer_inactive", problem!["code"].GetString());
+    }
+
+    [Fact]
+    public async Task Confirmar_venta_en_periodo_inexistente_o_cerrado_revierte_venta_e_inventario()
+    {
+        var postingCodes = CreatePostingAccountCodes();
+        await using var api = new ErpApiFactory(db, SalesPostingSettings(DevelopmentSeeder.TenantAndinaId, postingCodes));
+        using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        await CreatePostingAccountsAsync(andina, postingCodes);
+        var (product, warehouse) = await CreateStockedProductAsync(api, andina);
+        var customer = await CreateCustomerAsync(andina);
+
+        var missingDate = new DateOnly(2031, 5, 10);
+        var missingKey = $"sales-missing-period:{Guid.NewGuid():D}";
+        using var missingResponse = await andina.PostAsJsonAsync("/api/v1/sales/confirm",
+            new ConfirmSaleRequest(customer.Id, missingDate, missingKey, warehouse.Id, [new SaleLineRequest(product.Id, 2m)]), Ct);
+        await AssertErrorAndRollbackAsync(api, andina, missingResponse, "period_not_found", missingKey, product, warehouse);
+
+        var period = await CreatePeriodAsync(andina, 2031, 5);
+        await ClosePeriodAsync(andina, period.Id);
+        var closedKey = $"sales-closed-period:{Guid.NewGuid():D}";
+        using var closedResponse = await andina.PostAsJsonAsync("/api/v1/sales/confirm",
+            new ConfirmSaleRequest(customer.Id, missingDate, closedKey, warehouse.Id, [new SaleLineRequest(product.Id, 2m)]), Ct);
+        await AssertErrorAndRollbackAsync(api, andina, closedResponse, "period_closed", closedKey, product, warehouse);
+    }
+
+    [Fact]
+    public async Task Reintentar_venta_confirmada_despues_de_cerrar_el_periodo_conserva_su_resultado()
+    {
+        var postingCodes = CreatePostingAccountCodes();
+        await using var api = new ErpApiFactory(db, SalesPostingSettings(DevelopmentSeeder.TenantAndinaId, postingCodes));
+        using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        await CreatePostingAccountsAsync(andina, postingCodes);
+        var period = await CreatePeriodAsync(andina, 2031, 7);
+        var (product, warehouse) = await CreateStockedProductAsync(api, andina);
+        var customer = await CreateCustomerAsync(andina);
+        var request = new ConfirmSaleRequest(customer.Id, new DateOnly(2031, 7, 15),
+            $"sales-retry-closed:{Guid.NewGuid():D}", warehouse.Id, [new SaleLineRequest(product.Id, 3m)]);
+
+        using var first = await andina.PostAsJsonAsync("/api/v1/sales/confirm", request, Ct);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        var confirmed = (await first.Content.ReadFromJsonAsync<SaleResponse>(Ct))!;
+
+        await ClosePeriodAsync(andina, period.Id);
+        using var retry = await andina.PostAsJsonAsync("/api/v1/sales/confirm", request, Ct);
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        var retried = (await retry.Content.ReadFromJsonAsync<SaleResponse>(Ct))!;
+        Assert.Equal(confirmed.Id, retried.Id);
+        Assert.Equal(confirmed.StockMovementId, retried.StockMovementId);
+        Assert.Equal(confirmed.JournalEntryId, retried.JournalEntryId);
+    }
+
+    private static async Task EnsureOpenYearAsync(HttpClient client, int year)
+    {
+        using var response = await client.PostAsJsonAsync("/api/v1/accounting/periods/generate-year", new { year }, Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    private static async Task<AccountingPeriodResponse> CreatePeriodAsync(HttpClient client, int year, int month)
+    {
+        using var response = await client.PostAsJsonAsync("/api/v1/accounting/periods", new { year, month }, Ct);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<AccountingPeriodResponse>(Ct))!;
+    }
+
+    private static async Task ClosePeriodAsync(HttpClient client, Guid periodId)
+    {
+        using var response = await client.PostAsJsonAsync($"/api/v1/accounting/periods/{periodId:D}/close", new { reason = "cierre de prueba" }, Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    private static async Task AssertErrorAndRollbackAsync(
+        ErpApiFactory api,
+        HttpClient client,
+        HttpResponseMessage response,
+        string expectedCode,
+        string idempotencyKey,
+        ProductResponse product,
+        WarehouseResponse warehouse)
+    {
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, System.Text.Json.JsonElement>>(Ct);
+        Assert.Equal(expectedCode, problem!["code"].GetString());
+
+        var stock = await client.GetFromJsonAsync<StockReportResponse>(
+            $"/api/v1/stock?search={product.Sku}&warehouseId={warehouse.Id:D}", Ct);
+        Assert.Equal(10m, Assert.Single(stock!.Items.Items).QuantityOnHand);
+
+        await using var scope = api.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantSession>()
+            .ConfirmTenant(DevelopmentSeeder.TenantAndinaId, []);
+        var sales = scope.ServiceProvider.GetRequiredService<SalesDbContext>();
+        var inventory = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
+        var accounting = scope.ServiceProvider.GetRequiredService<AccountingDbContext>();
+        Assert.Equal(0, await sales.InTenantTransactionAsync(
+            token => sales.Sales.CountAsync(sale => sale.IdempotencyKey == idempotencyKey, token), Ct));
+        Assert.Equal(0, await inventory.InTenantTransactionAsync(
+            token => inventory.InventoryMovements.CountAsync(movement => movement.IdempotencyKey == idempotencyKey, token), Ct));
+        Assert.Equal(0, await accounting.InTenantTransactionAsync(
+            token => accounting.JournalEntries.CountAsync(entry => entry.IdempotencyKey == idempotencyKey, token), Ct));
     }
 
     private static async Task<CustomerResponse> CreateCustomerAsync(HttpClient client)

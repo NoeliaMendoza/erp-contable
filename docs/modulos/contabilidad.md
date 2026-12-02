@@ -154,25 +154,20 @@ diario por empresa con filtro de fechas (API y pantalla).
 
 Queda abierto, y no depende de #17:
 
-- **Ventas ya confirma** (PR #51, Michael): `SaleService` envía **códigos** resueltos de
-  `Sales:PostingAccounts:<tenantId>:<Function>` y valida la configuración antes de mover inventario. El
-  bloqueo descrito en [acc03-integracion-ventas.md](acc03-integracion-ventas.md) quedó **resuelto**; ese
-  mapeo es **provisional** hasta #36.
-- **PLAT-03 (#35)**: conexión y transacción compartidas para documento, stock y asiento. **Sigue pendiente.**
-  Compras ya usa `InSharedTenantTransactionAsync`, pero **Ventas sigue con transacción local**, así que el
-  PR #51 **no** demuestra rollback completo de Ventas.
-- **#36 ([ACC-04])**: su **primera parte está fusionada** en `main` (PR #61): configuración de las ocho
-  funciones contables por empresa (`accounting.posting_account_map`, API
-  `/api/v1/accounting/posting-accounts`, pantalla «Cuentas por operación») y el contrato
-  `IPostingAccountMap`, que **ya existe** en `ERP.Modules.Accounting.Contracts`. Detalles y ajustes en
-  [acc04-diseno.md](acc04-diseno.md) §11.
-  Su **segunda parte** está implementada en `feature/accounting-periodos`: catálogo de **períodos contables**
-  mensuales con historial de cierres y reaperturas (`accounting.accounting_periods`,
-  `accounting.accounting_period_events`, API `/api/v1/accounting/periods`, pantalla «Períodos contables»), según
-  [acc04-periodos-diseno.md](acc04-periodos-diseno.md) §9. **Atención:** cerrar un período **todavía no impide
-  contabilizar** con esa fecha —`AccountingPostingService` aún no consulta el catálogo—, así que
-  `period_closed` continúa declarado pero sin evaluar; conectarlo depende de #35.
-  **#36 no está terminada**: la conexión de la regla, los asientos manuales y el balance de comprobación siguen
-  pendientes. Ventas y Compras **aún** resuelven sus códigos desde configuración; adoptar el contrato es tarea
-  de cada responsable (acc04-diseno.md §11.2) y en esta etapa no se tocaron sus servicios.
-- **Reverso**: `ReverseAsync` responde `journal_reverse_pending` hasta acordar la corrección del documento.
+- **Ventas ya confirma** (PR #51, Michael) y **adopta `InSharedTenantTransactionAsync`** (PR #76, #35 cerrada):
+  `SaleService` envía **códigos** resueltos de `Sales:PostingAccounts:<tenantId>:<Function>` y valida la
+  configuración antes de mover inventario. Ese mapeo sigue siendo **provisional** hasta que Ventas y Compras
+  adopten `IPostingAccountMap`.
+- **PLAT-03 (#35)**: **cerrada** (PR #76). Compras y Ventas comparten conexión y transacción con Inventario y
+  Contabilidad mediante `InSharedTenantTransactionAsync`; el rollback completo ante fallo contable está probado
+  de extremo a extremo en ambos módulos.
+- **#36 ([ACC-04])**:
+  - **Configuración de cuentas (`IPostingAccountMap`)**: fusionada en `main` (PR #61), lista para ser consumida
+    por Ventas (#51) y Compras (#47) según [acc04-diseno.md](acc04-diseno.md) §11.2.
+  - **Períodos contables y validación en `AccountingPostingService`**: catálogo e historial fusionados en
+    PR #62, y en `feature/accounting-completar-36` quedan **conectados y probados** (`IAccountingPeriodService`,
+    `period_not_found` y `period_closed` 422, reintentos preservados antes de validar período, lectura bajo
+    `FOR SHARE` sin caché de `ChangeTracker`, cierre acotado y cancelable con `period_close_busy` 409, y
+    rollback entre módulos en Ventas y Compras). Ver [acc04-periodos-diseno.md](acc04-periodos-diseno.md) §9.
+  - **Pendiente de #36 (siguiente bloque):** asientos manuales y balance de comprobación.
+- **Reverso**: `ReverseAsync` responde `journal_reverse_pending` hasta acordar #34.

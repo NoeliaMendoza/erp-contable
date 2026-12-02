@@ -114,6 +114,7 @@ public sealed class AccountingAgreementScenarioTests(PostgresFixture db) : IAsyn
     public async Task Compra_30_venta_20_y_costo_12_sin_IVA_se_contabilizan_cuadrados()
     {
         using var client = _api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        await AccountingSchemaPrerequisite.EnsureOpenYearAsync(client, 2026, Ct);
         await PlanAsync(client);
         var (purchase, sale) = Scenario(Catalog(0m), new DateOnly(2026, 3, 15), Guid.CreateVersion7(), Guid.CreateVersion7());
 
@@ -142,6 +143,7 @@ public sealed class AccountingAgreementScenarioTests(PostgresFixture db) : IAsyn
     public async Task El_mismo_recorrido_con_IVA_del_15_separa_el_impuesto_del_ingreso_y_del_costo()
     {
         using var client = _api.ClientFor(DevelopmentSeeder.BrunoEmail, DevelopmentSeeder.TenantPacificoId);
+        await AccountingSchemaPrerequisite.EnsureOpenYearAsync(client, 2026, Ct);
         await PlanAsync(client);
         var purchaseId = Guid.CreateVersion7();
         var saleId = Guid.CreateVersion7();
@@ -200,6 +202,7 @@ public sealed class AccountingAgreementScenarioTests(PostgresFixture db) : IAsyn
     public async Task Los_nombres_de_cuenta_que_envia_Ventas_hoy_se_rechazan(string nombre)
     {
         using var client = _api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        await AccountingSchemaPrerequisite.EnsureOpenYearAsync(client, 2026, Ct);
         await PlanAsync(client);
         var saleId = Guid.CreateVersion7();
         var request = new PostingRequest($"sales:invoice:{saleId:D}", "sales", "invoice", saleId,

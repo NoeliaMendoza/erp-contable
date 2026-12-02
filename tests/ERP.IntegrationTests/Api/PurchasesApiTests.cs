@@ -110,6 +110,7 @@ public sealed class PurchasesApiTests(PostgresFixture db)
         await using var configured = WithAccounts(api, inventoryCode, cashCode);
         using var andina = configured.CreateClient();
         SetAndinaHeaders(andina);
+        await EnsureOpenYearAsync(andina, DateTime.UtcNow.Year);
         using var pacifico = api.ClientFor(DevelopmentSeeder.BrunoEmail, DevelopmentSeeder.TenantPacificoId);
         await CreateAccountAsync(andina, inventoryCode);
         await CreateAccountAsync(andina, cashCode);
@@ -143,6 +144,7 @@ public sealed class PurchasesApiTests(PostgresFixture db)
         await using var configured = WithAccounts(api, inventoryCode, cashCode);
         using var andina = configured.CreateClient();
         SetAndinaHeaders(andina);
+        await EnsureOpenYearAsync(andina, DateTime.UtcNow.Year);
         await CreateAccountAsync(andina, inventoryCode);
         var (purchase, product) = await CreateDraftAsync(andina);
         if (failStock)
@@ -171,6 +173,79 @@ public sealed class PurchasesApiTests(PostgresFixture db)
         }
     }
 
+    [Fact]
+    public async Task Confirmar_compra_en_periodo_inexistente_o_cerrado_conserva_borrador_sin_entrada_ni_asiento()
+    {
+        await using var api = new ErpApiFactory(db);
+        var inventoryCode = $"INV-{Guid.NewGuid():N}"[..24];
+        var cashCode = $"CAJA-{Guid.NewGuid():N}"[..24];
+        await using var configured = WithAccounts(api, inventoryCode, cashCode);
+        using var andina = configured.CreateClient();
+        SetAndinaHeaders(andina);
+        await CreateAccountAsync(andina, inventoryCode);
+        await CreateAccountAsync(andina, cashCode);
+
+        var purchaseDate = new DateOnly(2031, 8, 12);
+        var (purchase, product) = await CreateDraftAsync(andina, purchaseDate);
+        var path = $"/api/v1/purchases/{purchase.Id}";
+
+        using var missing = await andina.PostAsync($"{path}/confirm", null, Ct);
+        await AssertRejectedPurchaseAsync(missing, "period_not_found", andina, path, purchase, product);
+
+        var period = await CreatePeriodAsync(andina, 2031, 8);
+        await ClosePeriodAsync(andina, period.Id);
+        using var closed = await andina.PostAsync($"{path}/confirm", null, Ct);
+        await AssertRejectedPurchaseAsync(closed, "period_closed", andina, path, purchase, product);
+
+        await ReopenPeriodAsync(andina, period.Id, "habilitar recepción");
+        var confirmed = await ConfirmAsync(andina, $"{path}/confirm");
+        await AssertReceiptAsync(purchase, product, confirmed, inventoryCode, cashCode);
+
+        await ClosePeriodAsync(andina, period.Id);
+        var retried = await ConfirmAsync(andina, $"{path}/confirm");
+        Assert.Equal(confirmed.StockMovementId, retried.StockMovementId);
+        Assert.Equal(confirmed.JournalEntryId, retried.JournalEntryId);
+    }
+
+    private static async Task EnsureOpenYearAsync(HttpClient client, int year)
+    {
+        using var response = await client.PostAsJsonAsync("/api/v1/accounting/periods/generate-year", new { year }, Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    private static async Task<AccountingPeriodResponse> CreatePeriodAsync(HttpClient client, int year, int month)
+    {
+        using var response = await client.PostAsJsonAsync("/api/v1/accounting/periods", new { year, month }, Ct);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<AccountingPeriodResponse>(Ct))!;
+    }
+
+    private static async Task ClosePeriodAsync(HttpClient client, Guid periodId)
+    {
+        using var response = await client.PostAsJsonAsync($"/api/v1/accounting/periods/{periodId:D}/close", new { reason = "cierre de prueba" }, Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    private static async Task ReopenPeriodAsync(HttpClient client, Guid periodId, string reason)
+    {
+        using var response = await client.PostAsJsonAsync($"/api/v1/accounting/periods/{periodId:D}/reopen", new { reason }, Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    private async Task AssertRejectedPurchaseAsync(
+        HttpResponseMessage response, string expectedCode, HttpClient client, string path,
+        PurchaseResponse purchase, ProductResponse product)
+    {
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, System.Text.Json.JsonElement>>(Ct);
+        Assert.Equal(expectedCode, problem!["code"].GetString());
+        var draft = await client.GetFromJsonAsync<PurchaseResponse>(path, Ct);
+        Assert.Equal("Draft", draft!.Status);
+        Assert.Null(draft.StockMovementId);
+        Assert.Null(draft.JournalEntryId);
+        await AssertReceiptAsync(purchase, product);
+    }
+
     private static WebApplicationFactory<Program> WithAccounts(
         ErpApiFactory api, string inventoryCode, string cashCode) =>
         api.WithWebHostBuilder(builder =>
@@ -193,7 +268,8 @@ public sealed class PurchasesApiTests(PostgresFixture db)
         response.EnsureSuccessStatusCode();
     }
 
-    private static async Task<(PurchaseResponse Purchase, ProductResponse Product)> CreateDraftAsync(HttpClient client)
+    private static async Task<(PurchaseResponse Purchase, ProductResponse Product)> CreateDraftAsync(
+        HttpClient client, DateOnly? purchaseDate = null)
     {
         var products = await client.GetFromJsonAsync<PagedResult<ProductResponse>>("/api/v1/products?search=CUAD-001", Ct);
         var notebook = Assert.Single(products!.Items, product => product.Sku == "CUAD-001");
@@ -206,7 +282,7 @@ public sealed class PurchasesApiTests(PostgresFixture db)
         supplierResponse.EnsureSuccessStatusCode();
         var supplier = (await supplierResponse.Content.ReadFromJsonAsync<SupplierResponse>(Ct))!;
         using var response = await client.PostAsJsonAsync("/api/v1/purchases",
-            new RegisterPurchaseRequest(supplier.Id, null, [new RegisterPurchaseLineRequest(product.Id, 10m, 3m)]), Ct);
+            new RegisterPurchaseRequest(supplier.Id, purchaseDate, [new RegisterPurchaseLineRequest(product.Id, 10m, 3m)]), Ct);
         response.EnsureSuccessStatusCode();
         return ((await response.Content.ReadFromJsonAsync<PurchaseResponse>(Ct))!, product);
     }

@@ -3,37 +3,48 @@ using ERP.BuildingBlocks.Domain;
 using ERP.BuildingBlocks.Paging;
 using ERP.BuildingBlocks.Tenancy;
 using ERP.Infrastructure.Persistence;
+using ERP.Modules.Accounting.Contracts;
 using ERP.Modules.Accounting.Data;
 using ERP.Modules.Accounting.Dtos;
 using ERP.Modules.Accounting.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Npgsql;
 
 namespace ERP.Modules.Accounting.Services;
 
 /// <summary>
-/// Catálogo de períodos contables por empresa e historial de sus transiciones
-/// (ACC-04, segunda entrega de #36, PR A).
+/// Catálogo de períodos contables por empresa, historial auditable de transiciones y validación de
+/// período abierto bajo bloqueo compartido para la contabilización (ACC-04, #36).
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Esta etapa no bloquea contabilizaciones.</b> <c>AccountingPostingService</c> todavía no
-/// consulta este catálogo, así que cerrar un período aún no impide asientos nuevos con esa fecha.
-/// Conectar la regla es el PR B y depende de #35 y de la siembra de períodos de cada empresa.
+/// Todas las operaciones corren dentro de <c>InTenantTransactionAsync</c> (participando en
+/// <see cref="SharedTenantTransactionContext"/> cuando hay una transacción compartida activa), de modo
+/// que la empresa sale del <see cref="ITenantContext"/> confiable y RLS filtra en la base.
 /// </para>
 /// <para>
-/// Todas las operaciones corren dentro de <c>InTenantTransactionAsync</c>, de modo que la empresa
-/// sale del <see cref="ITenantContext"/> confiable y RLS filtra en la base. La transición y su
-/// evento de historial se guardan en la <b>misma</b> transacción.
+/// El cierre toma <c>FOR UPDATE</c> con espera acotada (<c>lock_timeout</c> de 5 s por defecto,
+/// cancelable vía <see cref="CancellationToken"/>) para coordinarse con las contabilizaciones en curso
+/// que retienen <c>FOR SHARE</c> hasta el commit de su transacción. Si se agota el plazo, el cierre
+/// falla con <c>period_close_busy</c> (409) sin interrumpir ni revertir las contabilizaciones activas.
 /// </para>
 /// </remarks>
-public sealed class AccountingPeriodService(AccountingDbContext db, ITenantContext tenant, TimeProvider clock)
+public sealed class AccountingPeriodService(
+    AccountingDbContext db,
+    ITenantContext tenant,
+    TimeProvider clock,
+    SharedTenantTransactionContext sharedTransaction,
+    IConfiguration? configuration = null)
+    : IAccountingPeriodService
 {
+    public const int DefaultCloseLockTimeoutMs = 5000;
+    private const string CloseLockTimeoutConfigKey = "Accounting:PeriodCloseLockTimeoutMs";
     private const string OverlapConstraint = "ex_accounting_periods_no_overlap";
     private const string NameIndex = "ix_accounting_periods_tenant_id_name";
 
     public Task<PagedResult<AccountingPeriodResponse>> ListAsync(PageRequest page, CancellationToken cancellationToken) =>
-        db.InTenantTransactionAsync(async ct =>
+        db.InTenantTransactionAsync(sharedTransaction, async ct =>
         {
             var query = db.AccountingPeriods.AsNoTracking();
             var count = await query.CountAsync(ct);
@@ -44,6 +55,69 @@ public sealed class AccountingPeriodService(AccountingDbContext db, ITenantConte
                 .ToListAsync(ct);
             return new PagedResult<AccountingPeriodResponse>(items, count, page.SafePage, page.SafePageSize);
         }, cancellationToken);
+
+    async Task<IReadOnlyList<AccountingPeriodInfo>> IAccountingPeriodService.ListAsync(
+        int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var request = new PageRequest(page, pageSize);
+        return await db.InTenantTransactionAsync(sharedTransaction, async ct =>
+            (IReadOnlyList<AccountingPeriodInfo>)await db.AccountingPeriods.AsNoTracking()
+                .OrderByDescending(p => p.StartDate).ThenByDescending(p => p.Id)
+                .Skip(request.Skip).Take(request.SafePageSize)
+                .Select(p => new AccountingPeriodInfo(p.Id, p.Name, p.StartDate, p.EndDate, p.Status))
+                .ToListAsync(ct), cancellationToken);
+    }
+
+    public Task<AccountingPeriodInfo?> FindByDateAsync(DateOnly accountingDate, CancellationToken cancellationToken) =>
+        db.InTenantTransactionAsync(sharedTransaction, async ct =>
+        {
+            var period = await db.AccountingPeriods.AsNoTracking()
+                .SingleOrDefaultAsync(p => p.StartDate <= accountingDate && accountingDate <= p.EndDate, ct);
+            return period is null ? null : ToInfo(period);
+        }, cancellationToken);
+
+    public Task<AccountingPeriodInfo> RequireOpenForPostingAsync(
+        DateOnly accountingDate, CancellationToken cancellationToken)
+    {
+        if (db.Database.CurrentTransaction is null && !sharedTransaction.IsActive)
+        {
+            throw new InvalidOperationException(
+                "RequireOpenForPostingAsync requiere una transacción activa del DbContext o un SharedTenantTransactionContext activo para conservar el bloqueo FOR SHARE hasta el commit del asiento.");
+        }
+
+        return db.InTenantTransactionAsync(sharedTransaction, async ct =>
+        {
+            var tenantId = tenant.RequireTenantId();
+
+            // AsNoTracking evita reutilizar valores previos del ChangeTracker; FOR SHARE bloquea la
+            // fila en PostgreSQL dentro de la misma conexión y transacción que guardará el asiento,
+            // impidiendo que un cierre concurrente cambie el estado antes del commit.
+            var period = await db.AccountingPeriods
+                .FromSqlInterpolated($"""
+                    SELECT * FROM accounting.accounting_periods
+                    WHERE tenant_id = {tenantId}
+                      AND start_date <= {accountingDate}
+                      AND {accountingDate} <= end_date
+                    FOR SHARE
+                    """)
+                .AsNoTracking()
+                .SingleOrDefaultAsync(ct);
+
+            if (period is null)
+            {
+                throw new DomainException("period_not_found",
+                    $"No hay período contable que contenga {accountingDate:yyyy-MM-dd} en esta empresa.");
+            }
+
+            if (!period.IsOpen)
+            {
+                throw new DomainException("period_closed",
+                    $"El período contable de {accountingDate:yyyy-MM-dd} está cerrado.");
+            }
+
+            return ToInfo(period);
+        }, cancellationToken);
+    }
 
     public Task<AccountingPeriodResponse> GetAsync(Guid id, CancellationToken cancellationToken) =>
         db.InTenantTransactionAsync(async ct => ToResponse(await FindAsync(id, ct)), cancellationToken);
@@ -131,10 +205,51 @@ public sealed class AccountingPeriodService(AccountingDbContext db, ITenantConte
         Guid id, AccountingPeriodAction action, string? reason, CancellationToken cancellationToken) =>
         db.InTenantTransactionAsync(async ct =>
         {
-            // El bloqueo por empresa serializa las transiciones: dos cierres simultáneos no pueden
-            // leer «Open» a la vez y dejar dos eventos de cierre para el mismo período.
-            await LockPeriodsAsync(ct);
-            var period = await FindAsync(id, ct);
+            var tenantId = tenant.RequireTenantId();
+
+            // Espera acotada y cancelable: se aplica a la transacción local (is_local = true) antes de
+            // adquirir bloqueos para que ni pg_advisory_xact_lock ni FOR UPDATE esperen indefinidamente
+            // cuando hay contabilizaciones en vuelo con FOR SHARE.
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT set_config('lock_timeout', {CloseLockTimeoutSetting()}, true)", ct);
+
+            // Descartar cualquier entidad ya rastreada para leer el estado vigente bajo FOR UPDATE.
+            foreach (var tracked in db.ChangeTracker.Entries<AccountingPeriod>()
+                .Where(e => e.Entity.Id == id).ToList())
+            {
+                tracked.State = EntityState.Detached;
+            }
+
+            AccountingPeriod? period;
+            try
+            {
+                // El bloqueo por empresa serializa las transiciones de catálogo; FOR UPDATE serializa
+                // este período frente a contabilizaciones concurrentes (FOR SHARE).
+                await LockPeriodsAsync(ct);
+                period = await db.AccountingPeriods
+                    .FromSqlInterpolated($"""
+                        SELECT * FROM accounting.accounting_periods
+                        WHERE tenant_id = {tenantId} AND id = {id}
+                        FOR UPDATE
+                        """)
+                    .SingleOrDefaultAsync(ct);
+            }
+            catch (Exception ex) when (FindPostgresException(ex) is { SqlState: PostgresErrorCodes.LockNotAvailable })
+            {
+                throw new ConflictException("period_close_busy",
+                    "Hay operaciones contabilizando en este período. Vuelve a intentarlo.");
+            }
+            catch (Exception ex) when (ct.IsCancellationRequested
+                && (ex is OperationCanceledException || FindPostgresException(ex) is { SqlState: PostgresErrorCodes.QueryCanceled }))
+            {
+                throw new OperationCanceledException(ct);
+            }
+
+            if (period is null)
+            {
+                throw new NotFoundException("Período contable", id);
+            }
+
             var now = clock.GetUtcNow();
             if (action == AccountingPeriodAction.Closed)
             {
@@ -150,6 +265,29 @@ public sealed class AccountingPeriodService(AccountingDbContext db, ITenantConte
             await db.SaveChangesAsync(ct);
             return ToResponse(period);
         }, cancellationToken);
+
+    private static PostgresException? FindPostgresException(Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is PostgresException pg)
+            {
+                return pg;
+            }
+        }
+
+        return null;
+    }
+
+    private string CloseLockTimeoutSetting()
+    {
+        var ms = configuration?.GetValue<int?>(CloseLockTimeoutConfigKey) ?? DefaultCloseLockTimeoutMs;
+        var clamped = Math.Clamp(ms, 50, 60_000);
+        return $"{clamped}ms";
+    }
+
+    private static AccountingPeriodInfo ToInfo(AccountingPeriod p) =>
+        new(p.Id, p.Name, p.StartDate, p.EndDate, p.Status);
 
     private void Add(AccountingPeriod period, AccountingPeriodAction action, string? reason)
     {
