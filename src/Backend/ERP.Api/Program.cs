@@ -109,7 +109,7 @@ app.MapErpOidcEndpoints();
 // Controladores MVC de todos los módulos (cada módulo registra su ensamblado en Add<Modulo>Module).
 app.MapControllers();
 
-app.Run();
+await app.RunAsync();
 
 /// <summary>Punto de entrada expuesto para WebApplicationFactory en pruebas de integración.</summary>
 public partial class Program;

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Encodings.Web;
 using System.Text.Unicode;
 using Microsoft.AspNetCore.Antiforgery;
@@ -53,7 +54,8 @@ internal static class LoginPage
         headers.XContentTypeOptions = "nosniff";
         headers["Referrer-Policy"] = "no-referrer";
         // Sin form-action: tras el envío el navegador debe poder seguir la redirección final a http://localhost (escritorio).
-        headers.ContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'";
+        var styleNonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(18));
+        headers.ContentSecurityPolicy = $"default-src 'none'; style-src 'nonce-{styleNonce}'; frame-ancestors 'none'; base-uri 'none'";
 
         var page = $$"""
             <!doctype html>
@@ -62,7 +64,7 @@ internal static class LoginPage
               <meta charset="utf-8">
               <meta name="viewport" content="width=device-width, initial-scale=1">
               <title>Orvix · Iniciar sesión</title>
-              <style>
+              <style nonce="{{styleNonce}}">
                 :root { color-scheme: light; font-family: "Segoe UI", system-ui, sans-serif; }
                 body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f3f5f8; color: #1d2733; }
                 main { width: min(380px, calc(100vw - 32px)); background: #fff; border-radius: 12px; padding: 28px;

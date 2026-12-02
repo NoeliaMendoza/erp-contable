@@ -24,7 +24,7 @@ internal static class MigratorProgram
         var connectionString = configuration.GetConnectionString(PersistenceRegistration.MigratorConnectionName);
         if (string.IsNullOrWhiteSpace(connectionString))
         {
-            Console.Error.WriteLine($"Falta ConnectionStrings:{PersistenceRegistration.MigratorConnectionName}. Ver README > Base de datos local.");
+            await Console.Error.WriteLineAsync($"Falta ConnectionStrings:{PersistenceRegistration.MigratorConnectionName}. Ver README > Base de datos local.");
             return 1;
         }
 
