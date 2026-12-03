@@ -41,7 +41,7 @@ public sealed class ManualJournalService(
         }
 
         var lines = request.Lines
-            .Select(l => new PostingLine(l.AccountCode, l.Debit, l.Credit, l.Memo))
+            .Select(l => new PostingLine(l.AccountCode, l.Debit, l.Credit, l.Memo, l.CostCenterId))
             .ToArray();
 
         var postingRequest = new PostingRequest(

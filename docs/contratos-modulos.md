@@ -926,3 +926,24 @@ Mendoza revisa costos y kardex. Casas revisa ventas y comprobantes simulados. To
 al proveedor. Romero revisa períodos, asientos, redondeo y valoración residual. Cada responsable debe confirmar
 los casos que afecten a su módulo. El acuerdo se considera aceptado cuando el equipo documente esas revisiones y
 resuelva las decisiones pendientes. INV-04 y los módulos consumidores podrán entonces implementar lo acordado.
+
+## Centros de costos y presupuesto (PRES-01, #66)
+
+`PostingLine` añade `Guid? CostCenterId = null` al final del contrato. Los consumidores existentes
+pueden seguir sin enviar centro. Solo se admite en cuentas `Income`/`Expense` de la empresa activa,
+con centro activo; no se admite en bancos, IVA, inventario ni orígenes de inventario. El centro forma
+parte de la idempotencia, y las correcciones copian el centro histórico sin exigir que siga activo.
+No hay edición posterior de líneas contabilizadas. Las líneas antiguas permanecen «sin centro».
+
+`IBudgetExecutionService.GetAsync(BudgetExecutionQuery)` permite a Reportes consultar presupuesto,
+ejecución y variación por año, mes, cuenta y centro (incluido «sin centro»), sin acceder a tablas
+de Accounting. Los importes son finales: ingresos = haber - debe; costos/gastos = debe - haber;
+variación = real - presupuesto. Se conservan signos de cuentas correctoras y se publican ingresos,
+gastos y resultado separados, con resumen mensual y conciliación global asignado + sin centro.
+
+El presupuesto se guarda por empresa/año/mes/cuenta/centro. La regla conservadora confirmada por
+Joel bloquea altas y modificaciones en meses cerrados o con cualquier ejecución contabilizada.
+Los bloqueos mensuales compartidos de contabilización y exclusivos de presupuesto evitan carreras;
+la escritura de presupuesto requiere READ COMMITTED para leer los commits posteriores a la espera.
+Permisos propios: `accounting.cost-centers.read/.write` y `accounting.budgets.read/.write`.
+Ver [reglas, API y migración](modulos/pres01-centros-presupuesto.md).

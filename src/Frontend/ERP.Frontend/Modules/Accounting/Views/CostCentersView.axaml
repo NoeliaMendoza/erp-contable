@@ -1,0 +1,49 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ERP.Frontend.Modules.Accounting.ViewModels" xmlns:acc="using:ERP.Frontend.Modules.Accounting"
+             xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             x:Class="ERP.Frontend.Modules.Accounting.Views.CostCentersView" x:DataType="vm:CostCentersViewModel">
+  <StackPanel Spacing="16">
+    <TextBlock Classes="h1" Text="Centros de costos" />
+    <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}" RetryCommand="{Binding LoadCommand}" />
+    <TextBlock Text="{Binding SuccessMessage}" TextWrapping="Wrap" />
+    <Border Classes="card" IsVisible="{Binding CanWrite}">
+      <StackPanel Spacing="10" IsEnabled="{Binding !IsBusy}">
+        <TextBlock Classes="h2" Text="Crear o editar centro" />
+        <Grid ColumnDefinitions="180,*,Auto,Auto" ColumnSpacing="8">
+          <controls:FormField Label="Código"><controls:FormField.FieldContent><TextBox Text="{Binding Code}" MaxLength="40" /></controls:FormField.FieldContent></controls:FormField>
+          <controls:FormField Grid.Column="1" Label="Nombre"><controls:FormField.FieldContent><TextBox Text="{Binding Name}" MaxLength="160" /></controls:FormField.FieldContent></controls:FormField>
+          <Button Grid.Column="2" Content="Guardar" Classes="primary" Command="{Binding SaveCommand}" VerticalAlignment="Bottom" />
+          <Button Grid.Column="3" Content="Nuevo" Command="{Binding NewCenterCommand}" VerticalAlignment="Bottom" />
+        </Grid>
+        <TextBlock Text="{Binding FormError}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+    <controls:ConfirmationDialog IsVisible="{Binding PendingToggle, Converter={x:Static ObjectConverters.IsNotNull}}"
+        Title="Cambiar estado del centro" Message="El cambio conserva los presupuestos y asientos anteriores. Un centro inactivo no se podrá asignar a operaciones nuevas."
+        IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
+        ConfirmCommand="{Binding ConfirmToggleCommand}" CancelCommand="{Binding CancelToggleCommand}" />
+    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" IsEnabled="{Binding !IsBusy}">
+      <TextBox Text="{Binding Search}" PlaceholderText="Buscar por código o nombre" />
+      <CheckBox Grid.Column="1" Content="Incluir inactivos" IsChecked="{Binding IncludeInactive}" />
+      <Button Grid.Column="2" Content="Buscar" Command="{Binding FilterCommand}" />
+    </Grid>
+    <controls:EmptyState IsVisible="{Binding IsEmpty}" Title="Sin centros" Message="Cree un centro o cambie los filtros de búsqueda." />
+    <Border Classes="card">
+      <ItemsControl ItemsSource="{Binding Centers}">
+        <ItemsControl.ItemTemplate><DataTemplate x:DataType="acc:CostCenterItem">
+          <Grid ColumnDefinitions="*,100,Auto,Auto" ColumnSpacing="8" Margin="0,6">
+            <TextBlock Text="{Binding Display}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <TextBlock Grid.Column="1" Text="{Binding StatusLabel}" VerticalAlignment="Center" />
+            <Button Grid.Column="2" Content="Editar" CommandParameter="{Binding}" IsVisible="{Binding $parent[UserControl].((vm:CostCentersViewModel)DataContext).CanWrite}"
+                Command="{Binding $parent[UserControl].((vm:CostCentersViewModel)DataContext).EditCommand}" />
+            <Button Grid.Column="3" Content="Cambiar estado" CommandParameter="{Binding}" IsVisible="{Binding $parent[UserControl].((vm:CostCentersViewModel)DataContext).CanWrite}"
+                Command="{Binding $parent[UserControl].((vm:CostCentersViewModel)DataContext).RequestToggleCommand}" />
+          </Grid>
+        </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Border>
+    <TextBlock Classes="muted" Text="{Binding PageLabel}" />
+    <controls:PaginationBar CurrentPage="{Binding Page}" TotalPages="{Binding TotalPages}" CanGoPrevious="{Binding CanGoPrevious}" CanGoNext="{Binding CanGoNext}"
+        PreviousCommand="{Binding PreviousCommand}" NextCommand="{Binding NextCommand}" />
+  </StackPanel>
+</UserControl>

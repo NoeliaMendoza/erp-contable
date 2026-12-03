@@ -15,6 +15,8 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
     public DbSet<JournalEntryLineEntity> JournalLines => Set<JournalEntryLineEntity>();
 
     public DbSet<Account> Accounts => Set<Account>();
+    public DbSet<CostCenter> CostCenters => Set<CostCenter>();
+    public DbSet<BudgetLine> BudgetLines => Set<BudgetLine>();
 
     /// <summary>Configuración «función contable → cuenta» por empresa (ACC-04).</summary>
     public DbSet<PostingAccountMapEntry> PostingAccountMap => Set<PostingAccountMapEntry>();
@@ -74,6 +76,40 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             // si alguien intentara borrar la cuenta.
             b.HasOne<Account>().WithMany().HasForeignKey(x => new { x.TenantId, x.AccountId })
                 .HasPrincipalKey(a => new { a.TenantId, a.Id }).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<CostCenter>().WithMany().HasForeignKey(x => new { x.TenantId, x.CostCenterId })
+                .HasPrincipalKey(c => new { c.TenantId, c.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<CostCenter>(b =>
+        {
+            b.ToTable("cost_centers", t =>
+            {
+                t.HasCheckConstraint("ck_cost_centers_code", "code ~ '^[A-Z0-9._-]{1,40}$'");
+                t.HasCheckConstraint("ck_cost_centers_name", "length(btrim(name)) BETWEEN 1 AND 160");
+            });
+            b.HasKey(x => x.Id);
+            b.HasAlternateKey(x => new { x.TenantId, x.Id });
+            b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+            b.Property(x => x.Code).HasMaxLength(40).IsRequired();
+            b.Property(x => x.Name).HasMaxLength(160).IsRequired();
+        });
+        modelBuilder.Entity<BudgetLine>(b =>
+        {
+            b.ToTable("budget_lines", t =>
+            {
+                t.HasCheckConstraint("ck_budget_lines_year", "year BETWEEN 2000 AND 2100");
+                t.HasCheckConstraint("ck_budget_lines_month", "month BETWEEN 1 AND 12");
+            });
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Amount).HasPrecision(18, 2);
+            b.HasIndex(x => new { x.TenantId, x.Year, x.Month, x.AccountId, x.CostCenterId }).IsUnique()
+                .HasFilter("cost_center_id IS NOT NULL");
+            b.HasIndex(x => new { x.TenantId, x.Year, x.Month, x.AccountId }).IsUnique()
+                .HasFilter("cost_center_id IS NULL");
+            b.HasOne<Account>().WithMany().HasForeignKey(x => new { x.TenantId, x.AccountId })
+                .HasPrincipalKey(a => new { a.TenantId, a.Id }).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<CostCenter>().WithMany().HasForeignKey(x => new { x.TenantId, x.CostCenterId })
+                .HasPrincipalKey(c => new { c.TenantId, c.Id }).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Account>(b =>

@@ -100,6 +100,16 @@ public sealed partial class ShellViewModel : ViewModelBase
             MenuItems.Add(new MenuEntry("Asiento manual", pages.AccountingManualJournal));
         }
 
+        if (session.EnabledFeatures.Contains("accounting") && session.Can("accounting.cost-centers.read"))
+        {
+            MenuItems.Add(new MenuEntry("Centros de costos", pages.AccountingCostCenters));
+        }
+
+        if (session.EnabledFeatures.Contains("accounting") && session.Can("accounting.budgets.read"))
+        {
+            MenuItems.Add(new MenuEntry("Presupuesto y ejecución", pages.AccountingBudgets));
+        }
+
         if (session.EnabledFeatures.Contains("accounting") && session.Can("accounting.accounts.read"))
         {
             MenuItems.Add(new MenuEntry("Cuentas por operación", pages.AccountingPostingAccounts));

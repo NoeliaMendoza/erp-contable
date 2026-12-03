@@ -67,14 +67,18 @@ public sealed class JournalService(AccountingDbContext db)
             return [];
         }
 
-        var rows = await db.JournalLines.AsNoTracking()
-            .Where(l => entryIds.Contains(l.JournalEntryId))
-            .Join(db.Accounts.AsNoTracking(), l => l.AccountId, a => a.Id, (l, a) => new
-            {
-                l.JournalEntryId,
-                Line = new JournalLineResponse(l.LineNumber, l.AccountId, l.AccountCode, a.Name, l.Debit, l.Credit, l.Memo),
-            })
-            .ToListAsync(ct);
+        var rows = await (from line in db.JournalLines.AsNoTracking()
+                          join account in db.Accounts.AsNoTracking() on line.AccountId equals account.Id
+                          join center in db.CostCenters.AsNoTracking() on line.CostCenterId equals (Guid?)center.Id into centers
+                          from center in centers.DefaultIfEmpty()
+                          where entryIds.Contains(line.JournalEntryId)
+                          select new
+                          {
+                              line.JournalEntryId,
+                              Line = new JournalLineResponse(line.LineNumber, line.AccountId, line.AccountCode, account.Name,
+                                  line.Debit, line.Credit, line.Memo, line.CostCenterId,
+                                  center == null ? null : center.Code, center == null ? null : center.Name),
+                          }).ToListAsync(ct);
 
         return rows
             .GroupBy(r => r.JournalEntryId)

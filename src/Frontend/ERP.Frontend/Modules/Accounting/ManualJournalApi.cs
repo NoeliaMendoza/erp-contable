@@ -9,7 +9,8 @@ public sealed record CreateManualJournalLinePayload(
     string AccountCode,
     decimal Debit,
     decimal Credit,
-    string? Memo);
+    string? Memo,
+    Guid? CostCenterId = null);
 
 public sealed record CreateManualJournalEntryPayload(
     Guid OperationId,
