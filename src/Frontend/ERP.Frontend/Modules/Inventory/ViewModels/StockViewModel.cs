@@ -158,22 +158,24 @@ public sealed partial class StockViewModel : ViewModelBase
             return Task.CompletedTask;
         }
 
-        return RunAsync(async () =>
-        {
-            var report = await _api.GetStockAsync(SelectedWarehouse?.Id, Page, PageSize, Search);
-            Items.Clear();
-            foreach (var item in report.Items.Items)
-            {
-                Items.Add(item);
-            }
+        return RunAsync(LoadStockCoreAsync);
+    }
 
-            TotalCount = report.Items.TotalCount;
-            TotalPages = report.Items.TotalPages;
-            TotalValueLabel = report.TotalValue is { } totalValue
-                ? $"Valor total de la consulta: USD {totalValue:N2}"
-                : $"Valor de esta página: USD {report.Items.Items.Sum(i => i.TotalValue):N2}";
-            OnPropertyChanged(nameof(IsEmpty));
-        });
+    private async Task LoadStockCoreAsync()
+    {
+        var report = await _api.GetStockAsync(SelectedWarehouse?.Id, Page, PageSize, Search);
+        Items.Clear();
+        foreach (var item in report.Items.Items)
+        {
+            Items.Add(item);
+        }
+
+        TotalCount = report.Items.TotalCount;
+        TotalPages = report.Items.TotalPages;
+        TotalValueLabel = report.TotalValue is { } totalValue
+            ? $"Valor total de la consulta: USD {totalValue:N2}"
+            : $"Valor de esta página: USD {report.Items.Items.Sum(i => i.TotalValue):N2}";
+        OnPropertyChanged(nameof(IsEmpty));
     }
 
     [RelayCommand]
@@ -305,29 +307,31 @@ public sealed partial class StockViewModel : ViewModelBase
             return Task.CompletedTask;
         }
 
-        return RunAsync(async () =>
+        return RunAsync(() => LoadKardexCoreAsync(productId, page, showLatest, movementId));
+    }
+
+    private async Task LoadKardexCoreAsync(Guid productId, int page, bool showLatest = false, Guid? movementId = null)
+    {
+        var warehouseId = SelectedWarehouse?.Id;
+        var previousKardex = SelectedKardex;
+        var kardex = await _api.GetKardexAsync(productId, warehouseId, page, KardexPageSize, movementId: movementId);
+        if (showLatest && kardex.Entries.TotalPages > 1)
         {
-            var warehouseId = SelectedWarehouse?.Id;
-            var previousKardex = SelectedKardex;
-            var kardex = await _api.GetKardexAsync(productId, warehouseId, page, KardexPageSize, movementId: movementId);
-            if (showLatest && kardex.Entries.TotalPages > 1)
-            {
-                kardex = await _api.GetKardexAsync(productId, warehouseId, kardex.Entries.TotalPages, KardexPageSize);
-            }
+            kardex = await _api.GetKardexAsync(productId, warehouseId, kardex.Entries.TotalPages, KardexPageSize);
+        }
 
-            if (warehouseId != SelectedWarehouse?.Id || previousKardex != SelectedKardex)
-            {
-                return;
-            }
+        if (warehouseId != SelectedWarehouse?.Id || previousKardex != SelectedKardex)
+        {
+            return;
+        }
 
-            KardexEntries.Clear();
-            foreach (var entry in kardex.Entries.Items)
-            {
-                KardexEntries.Add(entry);
-            }
+        KardexEntries.Clear();
+        foreach (var entry in kardex.Entries.Items)
+        {
+            KardexEntries.Add(entry);
+        }
 
-            SelectedKardex = kardex;
-        });
+        SelectedKardex = kardex;
     }
 
     [RelayCommand]

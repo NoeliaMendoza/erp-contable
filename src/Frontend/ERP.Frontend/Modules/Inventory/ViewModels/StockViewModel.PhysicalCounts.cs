@@ -195,27 +195,21 @@ public sealed partial class StockViewModel
             }
         }
 
-        PhysicalCountItem? applied = null;
         await RunAsync(async () =>
         {
-            applied = await _api.ApplyPhysicalCountAsync(count.Id, new ApplyPhysicalCount(date, account, unitCost));
+            var applied = await _api.ApplyPhysicalCountAsync(count.Id, new ApplyPhysicalCount(date, account, unitCost));
             AdjustmentMessage = applied.MovementId is { } movementId
                 ? $"Conteo aplicado ({applied.CostLabel}). Ajuste: {applied.AdjustmentId:D}. Movimiento: {movementId:D}. Asiento: {applied.JournalEntryId:D}."
                 : "Conteo físico confirmado sin diferencias.";
             await LoadCountsAsync(CountPage, count.Id);
+            await LoadStockCoreAsync();
+            CountProduct = Items.FirstOrDefault(i => i.ProductId == product.ProductId) ?? product;
+
+            if (applied.MovementId is { } appliedMovementId)
+            {
+                await LoadKardexCoreAsync(product.ProductId, 1, movementId: appliedMovementId);
+            }
         });
-
-        if (applied is null || ErrorMessage is not null)
-        {
-            return;
-        }
-
-        await LoadAsync();
-        CountProduct = Items.FirstOrDefault(i => i.ProductId == product.ProductId) ?? product;
-        if (applied.MovementId is { } appliedMovementId && ErrorMessage is null)
-        {
-            await LoadKardexAsync(product.ProductId, 1, movementId: appliedMovementId);
-        }
     }
 
     private async Task LoadCountsAsync(int page, Guid? selectedId = null)

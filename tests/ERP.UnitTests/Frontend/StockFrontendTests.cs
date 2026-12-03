@@ -321,6 +321,28 @@ public sealed class StockFrontendTests
         Assert.Equal("Cód. barras: 786123", stockWithBarcode.BarcodeLabel);
     }
 
+    [Fact]
+    public async Task Conteo_desactualizado_muestra_error_y_no_recarga_existencias()
+    {
+        var pending = CountJson(Guid.NewGuid(), 6m, 6m, 0m, 3m, null, null, null, null, null);
+        const string error = "Hubo movimientos después del registro.";
+        var (vm, requests) = await CreateAsync(
+            canAdjust: true,
+            counts: req => req.Method == HttpMethod.Post
+                ? Json(HttpStatusCode.Conflict, $$"""{"detail":"{{error}}","code":"physical_count_stale"}""")
+                : Json(HttpStatusCode.OK, $$"""{"items":[{{pending}}],"totalCount":1,"page":1,"pageSize":10}"""));
+
+        await vm.OpenCountsCommand.ExecuteAsync(Assert.Single(vm.Items));
+        var requestsBeforeApply = requests.Count;
+
+        await vm.ApplyCountCommand.ExecuteAsync(null);
+
+        Assert.Equal(error, vm.ErrorMessage);
+        Assert.True(vm.CanApplyCount);
+        Assert.False(vm.IsBusy);
+        Assert.EndsWith("/apply", Assert.Single(requests.Skip(requestsBeforeApply)), StringComparison.Ordinal);
+    }
+
     private static string CountJson(
         Guid id,
         decimal recorded,
