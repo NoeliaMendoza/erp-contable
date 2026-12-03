@@ -1,4 +1,3 @@
-using System.Data;
 using ERP.BuildingBlocks.Domain;
 using ERP.Infrastructure.Persistence;
 using ERP.Modules.Accounting.Contracts;
@@ -29,22 +28,7 @@ public sealed class TrialBalanceService(
                 "La fecha inicial no puede ser posterior a la final.");
         }
 
-        return ExecuteInSnapshotAsync(ct => ComputeAsync(query, ct), cancellationToken);
-    }
-
-    private async Task<T> ExecuteInSnapshotAsync<T>(
-        Func<CancellationToken, Task<T>> operation,
-        CancellationToken cancellationToken)
-    {
-        if (db.Database.CurrentTransaction is not null || sharedTransaction.IsActive)
-        {
-            return await db.InTenantTransactionAsync(sharedTransaction, operation, cancellationToken);
-        }
-
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
-        var result = await operation(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return result;
+        return db.InRepeatableSnapshotAsync(sharedTransaction, ct => ComputeAsync(query, ct), cancellationToken);
     }
 
     private async Task<TrialBalanceReport> ComputeAsync(TrialBalanceQuery query, CancellationToken ct)

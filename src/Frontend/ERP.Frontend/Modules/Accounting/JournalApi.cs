@@ -58,4 +58,7 @@ public sealed class JournalApi(ErpApiClient api)
 
         return api.GetAsync<PagedResult<JournalEntryItem>>("api/v1/journal-entries?" + query, ct);
     }
+
+    public Task<JournalEntryItem> GetAsync(Guid id, CancellationToken ct = default) =>
+        api.GetAsync<JournalEntryItem>($"api/v1/journal-entries/{id:D}", ct);
 }

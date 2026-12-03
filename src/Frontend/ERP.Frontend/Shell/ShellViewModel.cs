@@ -24,6 +24,7 @@ public sealed partial class ShellViewModel : ViewModelBase
     {
         _session = session;
         _pages = pages;
+        _pages.OpenShellPage = page => Content = page;
         _auth = auth;
         _api = api;
         TenantName = tenant.Name;
@@ -88,7 +89,10 @@ public sealed partial class ShellViewModel : ViewModelBase
         if (session.EnabledFeatures.Contains("accounting") && session.Can("accounting.entries.read"))
         {
             MenuItems.Add(new MenuEntry("Libro diario", pages.AccountingJournal));
+            MenuItems.Add(new MenuEntry("Libro mayor", pages.AccountingGeneralLedger));
             MenuItems.Add(new MenuEntry("Balance de comprobación", pages.AccountingTrialBalance));
+            MenuItems.Add(new MenuEntry("Estado de resultados", pages.AccountingIncomeStatement));
+            MenuItems.Add(new MenuEntry("Situación financiera", pages.AccountingBalanceSheet));
         }
 
         if (session.EnabledFeatures.Contains("accounting") && session.Can("accounting.entries.post"))
