@@ -588,7 +588,8 @@ public sealed class InventoryStockApiTests(PostgresFixture db) : IAsyncLifetime
     {
         await WithInventoryAccountsAsync(_ana, async (inventoryCode, offsetCode) =>
         {
-            var date = new DateOnly(2089, 5, 15);
+            // Período exclusivo: Ventas usa y cierra mayo de 2089 en esta misma base compartida.
+            var date = new DateOnly(2089, 7, 15);
             await ReadAsync<AccountingPeriodResponse>(
                 await _ana.PostAsJsonAsync("/api/v1/accounting/periods", new { year = date.Year, month = date.Month }, Ct),
                 HttpStatusCode.Created);
