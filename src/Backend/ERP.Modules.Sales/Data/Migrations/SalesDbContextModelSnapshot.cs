@@ -56,8 +56,8 @@ namespace ERP.Modules.Sales.Data.Migrations
 
                     b.Property<string>("IdentificationType")
                         .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
                         .HasColumnName("identification_type");
 
                     b.Property<bool>("IsActive")
@@ -107,6 +107,11 @@ namespace ERP.Modules.Sales.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("AccessKey")
+                        .HasMaxLength(49)
+                        .HasColumnType("character varying(49)")
+                        .HasColumnName("access_key");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at_utc");
@@ -130,10 +135,33 @@ namespace ERP.Modules.Sales.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("electronic_status");
 
+                    b.Property<string>("EmissionPointCode")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("emission_point_code");
+
+                    b.Property<string>("EstablishmentCode")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("establishment_code");
+
                     b.Property<string>("IdempotencyKey")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("idempotency_key");
+
+                    b.Property<string>("InvoiceSchemaVersion")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("invoice_schema_version");
+
+                    b.Property<long?>("InvoiceSequential")
+                        .HasColumnType("bigint")
+                        .HasColumnName("invoice_sequential");
+
+                    b.Property<string>("InvoiceXml")
+                        .HasColumnType("text")
+                        .HasColumnName("invoice_xml");
 
                     b.Property<Guid?>("JournalEntryId")
                         .HasColumnType("uuid")
@@ -183,6 +211,10 @@ namespace ERP.Modules.Sales.Data.Migrations
 
                     b.HasAlternateKey("TenantId", "Id")
                         .HasName("ak_sales_tenant_id_id");
+
+                    b.HasIndex("TenantId", "AccessKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_sales_tenant_id_access_key");
 
                     b.HasIndex("TenantId", "IdempotencyKey")
                         .IsUnique()
@@ -370,6 +402,38 @@ namespace ERP.Modules.Sales.Data.Migrations
                     b.ToTable("sale_return_lines", "sales", t =>
                         {
                             t.HasCheckConstraint("ck_sale_return_lines_amounts", "quantity > 0 AND subtotal >= 0 AND tax >= 0 AND discount >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SalesInvoiceSequence", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("EstablishmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("establishment_id");
+
+                    b.Property<Guid>("EmissionPointId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("emission_point_id");
+
+                    b.Property<string>("DocumentTypeCode")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("document_type_code");
+
+                    b.Property<long>("LastNumber")
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_number");
+
+                    b.HasKey("TenantId", "EstablishmentId", "EmissionPointId", "DocumentTypeCode")
+                        .HasName("pk_invoice_sequences");
+
+                    b.ToTable("invoice_sequences", "sales", t =>
+                        {
+                            t.HasCheckConstraint("ck_invoice_sequences_number", "last_number >= 0 AND last_number <= 999999999");
                         });
                 });
 

@@ -11,6 +11,7 @@
     <Project Path="src/Backend/ERP.Modules.Inventory.Contracts/ERP.Modules.Inventory.Contracts.csproj" />
     <Project Path="src/Backend/ERP.Modules.Inventory/ERP.Modules.Inventory.csproj" />
     <Project Path="src/Backend/ERP.Modules.Platform/ERP.Modules.Platform.csproj" />
+    <Project Path="src/Backend/ERP.Modules.Platform.Contracts/ERP.Modules.Platform.Contracts.csproj" />
     <Project Path="src/Backend/ERP.Modules.Purchases/ERP.Modules.Purchases.csproj" />
     <Project Path="src/Backend/ERP.Modules.Reporting/ERP.Modules.Reporting.csproj" />
     <Project Path="src/Backend/ERP.Modules.Sales/ERP.Modules.Sales.csproj" />

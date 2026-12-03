@@ -24,6 +24,12 @@ public sealed class Sale : ITenantOwned
     public Guid? JournalEntryId { get; private set; }
     public Guid? StockMovementId { get; private set; }
     public string ElectronicStatus { get; private set; } = "NotRequested";
+    public string? EstablishmentCode { get; private set; }
+    public string? EmissionPointCode { get; private set; }
+    public long? InvoiceSequential { get; private set; }
+    public string? AccessKey { get; private set; }
+    public string? InvoiceXml { get; private set; }
+    public string? InvoiceSchemaVersion { get; private set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public Guid? CreatedBy { get; private set; }
     public IReadOnlyList<SaleLine> Lines => _lines;
@@ -71,6 +77,34 @@ public sealed class Sale : ITenantOwned
         Status = SaleStatus.Confirmed;
         StockMovementId = stockMovementId;
         JournalEntryId = journalEntryId;
+    }
+
+    public void RecordSimulatedInvoice(long sequential, string accessKey, string xml, string schemaVersion,
+        string establishmentCode, string emissionPointCode)
+    {
+        if (ElectronicStatus != "NotRequested")
+            throw new DomainException("sale_electronic_invoice_already_requested", "La factura electrónica simulada ya fue generada.");
+        InvoiceSequential = sequential;
+        AccessKey = accessKey;
+        InvoiceXml = xml;
+        InvoiceSchemaVersion = schemaVersion;
+        EstablishmentCode = establishmentCode;
+        EmissionPointCode = emissionPointCode;
+        ElectronicStatus = "SimulatedGenerated";
+    }
+
+    public void MarkSimulatedInvoiceSigned()
+    {
+        if (ElectronicStatus != "SimulatedGenerated")
+            throw new DomainException("sale_electronic_invoice_state_invalid", "La factura debe estar generada antes de simular la firma.");
+        ElectronicStatus = "SimulatedSigned";
+    }
+
+    public void MarkSimulatedInvoiceAuthorized()
+    {
+        if (ElectronicStatus != "SimulatedSigned")
+            throw new DomainException("sale_electronic_invoice_state_invalid", "La firma simulada debe completarse antes de simular autorización.");
+        ElectronicStatus = "SimulatedAuthorized";
     }
 }
 

@@ -64,6 +64,7 @@
       <StackPanel Spacing="4">
         <TextBlock Classes="h2" Text="{Binding LastSale.Number}" />
         <TextBlock Text="{Binding LastSale.Status, StringFormat='Estado: {0}'}" />
+        <TextBlock Text="{Binding LastSale.ElectronicStatusLabel}" />
         <TextBlock Text="{Binding LastSale.Subtotal, StringFormat='Subtotal: USD {0:0.00}'}" />
         <TextBlock Text="{Binding LastSale.TaxTotal, StringFormat='IVA: USD {0:0.00}'}" />
         <TextBlock Text="{Binding LastSale.Total, StringFormat='Total: USD {0:0.00}'}" />

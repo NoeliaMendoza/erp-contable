@@ -4,12 +4,13 @@ using ERP.BuildingBlocks.Tenancy;
 using ERP.Infrastructure.Persistence;
 using ERP.Modules.Accounting.Contracts;
 using ERP.Modules.Inventory.Contracts;
+using ERP.Modules.Platform.Contracts;
 using ERP.Modules.Sales.Data;
 using ERP.Modules.Sales.Dtos;
 using ERP.Modules.Sales.Models;
+using ERP.Tributario.Sri;
 using ERP.Tributario.Tax;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 
 namespace ERP.Modules.Sales.Services;
 
@@ -22,14 +23,13 @@ public sealed partial class SaleService(
     ITaxRateCatalogProvider taxRates,
     ITenantContext tenant,
     TimeProvider clock,
-    IConfiguration configuration,
-    SharedTenantTransactionContext sharedTransaction)
+    SharedTenantTransactionContext sharedTransaction,
+    IPostingAccountMap postingAccountMap,
+    IElectronicInvoiceIssuerProvider invoiceIssuerProvider,
+    IAccessKeyGenerator accessKeyGenerator,
+    IElectronicDocumentXmlBuilder invoiceXmlBuilder)
 {
-    private const string CashAccount = "Cash";
-    private const string RevenueAccount = "Revenue";
-    private const string InventoryAccount = "Inventory";
-    private const string CostOfGoodsSoldAccount = "CostOfGoodsSold";
-    private const string VatPayableAccount = "VatPayable";
+    private const string InvoiceDocumentTypeCode = "01";
 
     public async Task<SaleResponse> ConfirmAsync(ConfirmSaleRequest request, CancellationToken ct)
     {
@@ -88,6 +88,14 @@ public sealed partial class SaleService(
 
             sale.SetTotals(subtotal, taxTotal);
 
+            var requiredAccountFunctions = new List<PostingAccountFunction>
+            {
+                PostingAccountFunction.Cash,
+                PostingAccountFunction.Revenue,
+            };
+            if (taxTotal > 0m)
+                requiredAccountFunctions.Add(PostingAccountFunction.VatPayable);
+
             // ACUERDO-01: solo artículos con control de inventario, una línea por artículo y sin costo
             // (Inventario aplica el costo promedio y lo devuelve en TotalCost).
             var inventoryLines = request.Lines
@@ -95,19 +103,18 @@ public sealed partial class SaleService(
                 .GroupBy(l => l.ProductId)
                 .Select(g => new InventoryMovementLine(g.Key, g.Sum(l => l.Quantity), null))
                 .ToArray();
-
-            var requiredAccountFunctions = new List<string> { CashAccount, RevenueAccount };
-            if (taxTotal > 0m)
-                requiredAccountFunctions.Add(VatPayableAccount);
             if (inventoryLines.Length > 0)
             {
-                requiredAccountFunctions.Add(CostOfGoodsSoldAccount);
-                requiredAccountFunctions.Add(InventoryAccount);
+                requiredAccountFunctions.Add(PostingAccountFunction.CostOfGoodsSold);
+                requiredAccountFunctions.Add(PostingAccountFunction.Inventory);
             }
 
-            // La configuración se valida antes de mover stock. La consulta es provisional hasta que
-            // ACC-04 publique IPostingAccountMap en Accounting.Contracts.
-            var postingAccounts = ResolvePostingAccounts(tenantId, requiredAccountFunctions);
+            // Resolver las funciones en una sola llamada de ACC-04, antes de tocar inventario.
+            var postingAccounts = await postingAccountMap.ResolveAsync(requiredAccountFunctions, transactionCt);
+
+            if (request.SimulateElectronicInvoice)
+                await GenerateSimulatedInvoiceAsync(sale, customer, request, saleDate, transactionCt);
+
             await db.SaveChangesAsync(transactionCt);
 
             InventoryMovementResult stockResult = new(Guid.Empty, true, 0m);
@@ -121,17 +128,17 @@ public sealed partial class SaleService(
 
             var postingLines = new List<PostingLine>
             {
-                new(postingAccounts[CashAccount], sale.Total, 0m, "Caja por venta al contado"),
-                new(postingAccounts[RevenueAccount], 0m, subtotal, "Ingresos de venta"),
+                new(postingAccounts[PostingAccountFunction.Cash], sale.Total, 0m, "Caja por venta al contado"),
+                new(postingAccounts[PostingAccountFunction.Revenue], 0m, subtotal, "Ingresos de venta"),
             };
             if (taxTotal > 0)
-                postingLines.Add(new PostingLine(postingAccounts[VatPayableAccount], 0m, taxTotal, "IVA calculado"));
+                postingLines.Add(new PostingLine(postingAccounts[PostingAccountFunction.VatPayable], 0m, taxTotal, "IVA calculado"));
 
             var costOfGoodsSold = stockResult.TotalCost;
             if (costOfGoodsSold > 0)
             {
-                postingLines.Add(new PostingLine(postingAccounts[CostOfGoodsSoldAccount], costOfGoodsSold, 0m, "Costo de mercancía vendida"));
-                postingLines.Add(new PostingLine(postingAccounts[InventoryAccount], 0m, costOfGoodsSold, "Salida de inventario"));
+                postingLines.Add(new PostingLine(postingAccounts[PostingAccountFunction.CostOfGoodsSold], costOfGoodsSold, 0m, "Costo de mercancía vendida"));
+                postingLines.Add(new PostingLine(postingAccounts[PostingAccountFunction.Inventory], 0m, costOfGoodsSold, "Salida de inventario"));
             }
 
             var posting = await accounting.PostAsync(new PostingRequest(
@@ -225,23 +232,62 @@ public sealed partial class SaleService(
                 page.SafePage, page.SafePageSize);
         }, ct);
 
-    private Dictionary<string, string> ResolvePostingAccounts(Guid tenantId, IReadOnlyCollection<string> functions)
+    private async Task GenerateSimulatedInvoiceAsync(Sale sale, Customer customer, ConfirmSaleRequest request,
+        DateOnly saleDate, CancellationToken ct)
     {
-        var accounts = configuration.GetSection($"Sales:PostingAccounts:{tenantId:D}");
-        var missing = functions.Where(function => string.IsNullOrWhiteSpace(accounts[function])).ToArray();
-        if (missing.Length > 0)
-        {
-            throw new DomainException("posting_account_not_configured",
-                $"Configure las cuentas contables requeridas para la empresa: {string.Join(", ", missing)}.");
-        }
+        var issuer = await invoiceIssuerProvider.ResolveAsync(request.EstablishmentId, request.EmissionPointId, ct);
+        if (string.IsNullOrWhiteSpace(issuer.EstablishmentAddress))
+            throw new DomainException("sales_issuer_address_missing", "Complete la dirección del establecimiento antes de simular la factura.");
 
-        return functions.ToDictionary(function => function,
-            function => accounts[function]!.Trim().ToUpperInvariant(), StringComparer.Ordinal);
+        const string documentTypeCode = InvoiceDocumentTypeCode;
+        var tenantId = tenant.RequireTenantId();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO sales.invoice_sequences (tenant_id, establishment_id, emission_point_id, document_type_code, last_number)
+            VALUES ({tenantId}, {issuer.EstablishmentId}, {issuer.EmissionPointId}, {documentTypeCode}, 0)
+            ON CONFLICT (tenant_id, establishment_id, emission_point_id, document_type_code) DO NOTHING
+            """, ct);
+        var sequence = await db.InvoiceSequences.FromSqlInterpolated($"""
+            SELECT * FROM sales.invoice_sequences
+            WHERE tenant_id = {tenantId}
+              AND establishment_id = {issuer.EstablishmentId}
+              AND emission_point_id = {issuer.EmissionPointId}
+              AND document_type_code = {documentTypeCode}
+            FOR UPDATE
+            """).SingleAsync(ct);
+        var sequential = sequence.Advance();
+
+        var emitter = new EmitterReference(tenantId, issuer.TaxpayerId, issuer.Ruc,
+            issuer.EstablishmentCode, issuer.EmissionPointCode);
+        var accessKey = accessKeyGenerator.Generate(emitter, ElectronicDocumentType.Factura,
+            saleDate, sequential, SriEnvironment.Pruebas);
+        var lines = sale.Lines.Select(line => new SriInvoiceLine(line.Sku, line.Name, line.Quantity,
+            line.UnitPrice, line.Discount, ResolveSriVatPercentageCode(line.TaxRate), line.TaxRate, line.TaxAmount)).ToArray();
+        var document = new SriInvoiceXmlData(accessKey, saleDate, issuer.Ruc, issuer.LegalName,
+            issuer.TradeName, issuer.EstablishmentAddress, issuer.EstablishmentAddress, issuer.EstablishmentCode,
+            issuer.EmissionPointCode, sequential, SriEnvironment.Pruebas, issuer.SpecialTaxpayerResolution,
+            issuer.KeepsAccounting, customer.IdentificationType, customer.IdentificationNumber,
+            customer.Name, customer.Address, "01", lines);
+        var xml = await invoiceXmlBuilder.BuildAsync(document, ct);
+
+        sale.RecordSimulatedInvoice(sequential, accessKey, xml, invoiceXmlBuilder.SchemaVersion,
+            issuer.EstablishmentCode, issuer.EmissionPointCode);
+        sale.MarkSimulatedInvoiceSigned();
+        sale.MarkSimulatedInvoiceAuthorized();
+        await db.SaveChangesAsync(ct);
     }
+
+    private static string ResolveSriVatPercentageCode(decimal percentage) => percentage switch
+    {
+        0m => "0",
+        15m => "4",
+        _ => throw new DomainException("sales_sri_tax_rate_unmapped",
+            $"La tarifa de IVA {percentage:0.####}% aún no tiene un código SRI verificado para el XML simulado."),
+    };
 
     private static SaleResponse ToResponse(Sale sale) => new(
         sale.Id, sale.Number, sale.CustomerName, sale.CustomerId, sale.SaleDate, sale.Status.ToString(),
         sale.Subtotal, sale.TaxTotal, sale.Total, sale.ElectronicStatus, sale.StockMovementId, sale.JournalEntryId,
+        sale.InvoiceSequential, sale.AccessKey, sale.EstablishmentCode, sale.EmissionPointCode,
         sale.Lines.Select(l => new SaleLineResponse(l.Id, l.ProductId, l.Sku, l.Name, l.Quantity,
             l.UnitPrice, l.Discount, l.TaxRate, l.TaxAmount, l.LineTotal)).ToList());
 }

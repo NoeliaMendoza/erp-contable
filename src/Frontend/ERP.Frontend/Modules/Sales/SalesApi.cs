@@ -17,7 +17,8 @@ public sealed class SaleLineRequest(Guid productId, decimal quantity, decimal di
 }
 
 public sealed class ConfirmSaleRequest(Guid customerId, DateOnly? saleDate,
-    string idempotencyKey, Guid warehouseId, IReadOnlyList<SaleLineRequest> lines)
+    string idempotencyKey, Guid warehouseId, IReadOnlyList<SaleLineRequest> lines,
+    bool simulateElectronicInvoice = true)
 {
     [JsonRequired]
     public Guid CustomerId { get; init; } = customerId;
@@ -32,6 +33,8 @@ public sealed class ConfirmSaleRequest(Guid customerId, DateOnly? saleDate,
 
     [JsonRequired]
     public IReadOnlyList<SaleLineRequest> Lines { get; init; } = lines;
+
+    public bool SimulateElectronicInvoice { get; init; } = simulateElectronicInvoice;
 }
 
 public sealed record SaleLineResponse(Guid Id, Guid ProductId, string Sku, string Name, decimal Quantity,
@@ -40,9 +43,19 @@ public sealed record SaleLineResponse(Guid Id, Guid ProductId, string Sku, strin
 public sealed record SaleResponse(Guid Id, string Number, string CustomerName, Guid? CustomerId,
     DateOnly SaleDate, string Status, decimal Subtotal, decimal TaxTotal, decimal Total,
     string ElectronicStatus, Guid? StockMovementId, Guid? JournalEntryId,
+    long? InvoiceSequential, string? AccessKey, string? EstablishmentCode, string? EmissionPointCode,
     IReadOnlyList<SaleLineResponse> Lines)
 {
     public bool CanBeCorrected => Status == "Confirmed" && ElectronicStatus == "NotRequested";
+
+    public string ElectronicStatusLabel => ElectronicStatus switch
+    {
+        "SimulatedGenerated" => "Factura generada (simulación)",
+        "SimulatedSigned" => "Firma simulada",
+        "SimulatedAuthorized" => "Autorización simulada; sin envío al SRI",
+        "NotRequested" => "Sin factura electrónica",
+        _ => ElectronicStatus,
+    };
 }
 
 public sealed record SalesReportItem(Guid Id, string Number, string CustomerName, DateOnly SaleDate,
@@ -81,7 +94,7 @@ public sealed record CustomerItem(
 {
     public string Status => IsActive ? "Activo" : "Inactivo";
 
-    public string Display => $"{Name} — {IdentificationType} {IdentificationNumber}";
+    public string Display => $"{Name} — {IdentificationOption.All.FirstOrDefault(type => type.Value == IdentificationType)?.Label ?? IdentificationType} {IdentificationNumber}";
 }
 
 public sealed record SaveCustomer(
@@ -96,10 +109,11 @@ public sealed record IdentificationOption(string Value, string Label)
 {
     public static readonly IReadOnlyList<IdentificationOption> All =
     [
-        new("Ruc", "RUC"),
-        new("Cedula", "Cédula"),
-        new("Pasaporte", "Pasaporte"),
-        new("ConsumidorFinal", "Consumidor final"),
+        new("04", "RUC"),
+        new("05", "Cédula"),
+        new("06", "Pasaporte"),
+        new("07", "Consumidor final"),
+        new("08", "Identificación del exterior"),
     ];
 }
 

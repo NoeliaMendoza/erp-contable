@@ -44,7 +44,7 @@ public enum ElectronicDocumentStatus
 }
 
 /// <summary>Identifica al emisor para generar comprobantes (sin datos secretos).</summary>
-public sealed record EmitterReference(Guid TenantId, Guid TaxpayerId, string EstablishmentCode, string EmissionPointCode);
+public sealed record EmitterReference(Guid TenantId, Guid TaxpayerId, string Ruc, string EstablishmentCode, string EmissionPointCode);
 
 /// <summary>Referencia opaca a un certificado de firma (p. ej. PKCS#12) guardado fuera del repositorio.</summary>
 public sealed record CertificateReference(Guid TenantId, Guid TaxpayerId, string SecretName);

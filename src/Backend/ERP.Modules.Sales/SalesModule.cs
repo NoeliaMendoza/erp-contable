@@ -3,6 +3,7 @@ using ERP.Infrastructure.Persistence;
 using ERP.Modules.Sales.Data;
 using ERP.Modules.Sales.Services;
 using ERP.Modules.Sales.Validators;
+using ERP.Tributario.Sri;
 using ERP.Tributario.Tax;
 using FluentValidation;
 using Microsoft.Extensions.Configuration;
@@ -27,6 +28,8 @@ public static class SalesModule
         services.AddModuleDbContext<SalesDbContext>(configuration, SalesDbContext.Schema);
         // Tarifas de IVA sintéticas hasta verificar la fuente oficial (SaleService las necesita para calcular el IVA).
         services.AddSingleton<ITaxRateCatalogProvider, SalesTaxRateCatalogProvider>();
+        services.AddSingleton<IAccessKeyGenerator, SriAccessKeyGenerator>();
+        services.AddSingleton<IElectronicDocumentXmlBuilder, SriInvoiceXmlBuilder>();
         services.AddScoped<SaleService>();
         services.AddScoped<SalesReportService>();
         services.AddScoped<CustomerService>();
