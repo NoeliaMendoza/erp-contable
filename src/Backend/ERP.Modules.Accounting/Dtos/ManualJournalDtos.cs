@@ -6,12 +6,13 @@ namespace ERP.Modules.Accounting.Dtos;
 public sealed record CreateManualJournalLineRequest
 {
     [SetsRequiredMembers]
-    public CreateManualJournalLineRequest(string accountCode, decimal debit, decimal credit, string? memo = null)
+    public CreateManualJournalLineRequest(string accountCode, decimal debit, decimal credit, string? memo = null, Guid? costCenterId = null)
     {
         AccountCode = accountCode;
         Debit = debit;
         Credit = credit;
         Memo = memo;
+        CostCenterId = costCenterId;
     }
 
     public required string AccountCode { get; init; }
@@ -21,6 +22,7 @@ public sealed record CreateManualJournalLineRequest
     public required decimal Credit { get; init; }
 
     public string? Memo { get; init; }
+    public Guid? CostCenterId { get; init; }
 }
 
 /// <summary>

@@ -27,6 +27,8 @@ public sealed class ViewLocator : IDataTemplate
 {
     private static readonly Dictionary<Type, Func<Control>> Views = new()
     {
+        [typeof(CostCentersViewModel)] = () => new CostCentersView(),
+        [typeof(BudgetsViewModel)] = () => new BudgetsView(),
         [typeof(LoginViewModel)] = () => new LoginView(),
         [typeof(TenantSelectionViewModel)] = () => new TenantSelectionView(),
         [typeof(ShellViewModel)] = () => new ShellView(),

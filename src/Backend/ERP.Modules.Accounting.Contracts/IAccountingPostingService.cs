@@ -9,7 +9,8 @@ namespace ERP.Modules.Accounting.Contracts;
 /// <param name="Debit">Debe no negativo. Exactamente uno de Debit/Credit es positivo.</param>
 /// <param name="Credit">Haber no negativo. Exactamente uno de Debit/Credit es positivo.</param>
 /// <param name="Memo">Descripción opcional de la línea.</param>
-public sealed record PostingLine(string AccountCode, decimal Debit, decimal Credit, string? Memo = null);
+/// <param name="CostCenterId">Centro opcional de la misma empresa para ingresos/costos/gastos; forma parte del contenido idempotente.</param>
+public sealed record PostingLine(string AccountCode, decimal Debit, decimal Credit, string? Memo = null, Guid? CostCenterId = null);
 
 /// <summary>
 /// Solicitud de contabilización de un documento de negocio (factura, compra, pago, movimiento...).

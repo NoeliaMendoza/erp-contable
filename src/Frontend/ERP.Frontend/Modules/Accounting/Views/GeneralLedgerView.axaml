@@ -169,7 +169,10 @@
                 <DataTemplate x:DataType="acc:JournalLineItem">
                   <Grid ColumnDefinitions="40,300,110,110,*" ColumnSpacing="8" Margin="0,2">
                     <TextBlock Text="{Binding LineNumber}" />
-                    <TextBlock Grid.Column="1" Text="{Binding Account}" TextWrapping="Wrap" />
+                    <StackPanel Grid.Column="1" Spacing="2">
+                      <TextBlock Text="{Binding Account}" TextWrapping="Wrap" />
+                      <TextBlock Classes="muted small" Text="{Binding CenterLabel}" TextWrapping="Wrap" />
+                    </StackPanel>
                     <TextBlock Grid.Column="2" Text="{Binding DebitLabel}" HorizontalAlignment="Right" />
                     <TextBlock Grid.Column="3" Text="{Binding CreditLabel}" HorizontalAlignment="Right" />
                     <TextBlock Grid.Column="4" Classes="muted" Text="{Binding MemoLabel}" TextWrapping="Wrap" />

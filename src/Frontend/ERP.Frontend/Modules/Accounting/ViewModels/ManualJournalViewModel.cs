@@ -30,12 +30,22 @@ public sealed partial class ManualJournalLineDraft : ObservableObject
     [ObservableProperty]
     public partial string? Memo { get; set; }
 
+    [ObservableProperty]
+    public partial CostCenterChoice? SelectedCenter { get; set; }
+
+    public bool CanAssignCenter => SelectedAccount is null || SelectedAccount.Kind is "Income" or "Expense";
+
+    partial void OnSelectedCenterChanged(CostCenterChoice? value) => _onChanged();
+
     partial void OnSelectedAccountChanged(AccountItem? value)
     {
         if (value is not null)
         {
             AccountCode = value.Code;
         }
+
+        if (!CanAssignCenter) { SelectedCenter = null; }
+        OnPropertyChanged(nameof(CanAssignCenter));
 
         _onChanged();
     }
@@ -131,16 +141,20 @@ public sealed partial class ManualJournalViewModel : ViewModelBase
     private readonly ManualJournalApi _api;
     private readonly AccountingApi _accounts;
     private readonly TimeProvider _time;
+    private readonly BudgetApi? _costCentersApi;
 
     public ManualJournalViewModel(
         ManualJournalApi api,
         AccountingApi accounts,
         SessionState session,
-        TimeProvider? time = null)
+        TimeProvider? time = null,
+        BudgetApi? costCentersApi = null)
     {
         _api = api;
         _accounts = accounts;
         _time = time ?? TimeProvider.System;
+        _costCentersApi = costCentersApi;
+        CanReadCenters = costCentersApi is not null && session.Can("accounting.cost-centers.read");
         CanPost = session.Can("accounting.entries.post");
         CanReadAccounts = session.Can("accounting.accounts.read");
         ResetDraft();
@@ -148,11 +162,17 @@ public sealed partial class ManualJournalViewModel : ViewModelBase
         {
             _ = LoadAccountsCommand.ExecuteAsync(null);
         }
+        else if (CanReadCenters)
+        {
+            _ = LoadCentersCommand.ExecuteAsync(null);
+        }
     }
 
     public bool CanPost { get; }
 
     public bool CanReadAccounts { get; }
+    public bool CanReadCenters { get; }
+    public ObservableCollection<CostCenterChoice> CostCenters { get; } = [];
 
     public ObservableCollection<AccountItem> SelectableAccounts { get; } = [];
 
@@ -248,7 +268,30 @@ public sealed partial class ManualJournalViewModel : ViewModelBase
             {
                 SelectableAccounts.Add(account);
             }
+
+            if (CanReadCenters) { await FetchCentersAsync(); }
         });
+    }
+
+    [RelayCommand]
+    private async Task LoadCentersAsync()
+    {
+        if (!CanReadCenters || IsBusy) { return; }
+        await RunAsync(FetchCentersAsync);
+    }
+
+    private async Task FetchCentersAsync()
+    {
+        var all = new List<CostCenterChoice> { new(null, "Sin centro") };
+        var page = 1;
+        PagedResult<CostCenterItem> result;
+        do
+        {
+            result = await _costCentersApi!.CentersAsync(page++, SelectorPageSize, null, true);
+            all.AddRange(result.Items.Select(c => new CostCenterChoice(c.Id, c.Display)));
+        } while (page <= result.TotalPages);
+        CostCenters.Clear();
+        foreach (var choice in all) { CostCenters.Add(choice); }
     }
 
     [RelayCommand]
@@ -343,7 +386,7 @@ public sealed partial class ManualJournalViewModel : ViewModelBase
                 code,
                 debit,
                 credit,
-                string.IsNullOrWhiteSpace(line.Memo) ? null : line.Memo.Trim()));
+                string.IsNullOrWhiteSpace(line.Memo) ? null : line.Memo.Trim(), line.SelectedCenter?.Id));
         }
 
         if (totalDebit != totalCredit || totalDebit <= 0m)
