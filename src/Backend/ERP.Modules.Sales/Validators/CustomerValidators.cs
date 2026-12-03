@@ -1,6 +1,7 @@
 using System.Net.Mail;
 using ERP.Modules.Sales.Dtos;
 using ERP.Modules.Sales.Models;
+using ERP.Tributario.Identification;
 using FluentValidation;
 
 namespace ERP.Modules.Sales.Validators;
@@ -11,12 +12,11 @@ public sealed class SaveCustomerRequestValidator : AbstractValidator<SaveCustome
     {
         RuleFor(x => x.IdentificationType)
             .Must(ParseIdentificationType)
-            .WithMessage("El tipo debe ser Ruc, Cedula, Pasaporte o ConsumidorFinal.");
+            .WithMessage("Seleccione un código de identificación del catálogo tributario.");
 
         RuleFor(x => x.IdentificationNumber).Cascade(CascadeMode.Stop)
             .Must(n => !string.IsNullOrWhiteSpace(n)).WithMessage("Ingrese el número de identificación.")
-            .Must((request, number) => ParseIdentificationType(request.IdentificationType)
-                && ValidIdentificationNumber(request.IdentificationType, number))
+            .Must((request, number) => ValidIdentificationNumber(request.IdentificationType, number))
             .WithMessage("El número de identificación no corresponde al formato acordado.");
 
         RuleFor(x => x.Name).Cascade(CascadeMode.Stop)
@@ -41,26 +41,12 @@ public sealed class SaveCustomerRequestValidator : AbstractValidator<SaveCustome
 
     public static bool ParseIdentificationType(string? value) =>
         !string.IsNullOrWhiteSpace(value)
-        && Enum.TryParse(value.Trim(), ignoreCase: true, out IdentificationType type)
-        && Enum.IsDefined(type);
+        && EcuadorIdentificationCatalog.TryGetType(value, out _);
 
     public static bool ValidIdentificationNumber(string? typeValue, string? number)
     {
-        if (!ParseIdentificationType(typeValue)
-            || !Enum.TryParse(typeValue!.Trim(), ignoreCase: true, out IdentificationType type))
-        {
-            return false;
-        }
-
-        try
-        {
-            Customer.NormalizeIdentificationNumber(type, number);
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
+        var result = EcuadorIdentificationCatalog.Validate(typeValue, number, EcuadorIdentificationSubject.Customer);
+        return result.IsValid && result.NormalizedNumber.Length <= Customer.IdentificationNumberMaxLength;
     }
 
     private static bool IsValidEmail(string? email)

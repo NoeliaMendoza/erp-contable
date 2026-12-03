@@ -81,3 +81,13 @@ Antes de conectar el servicio oficial se deben disponer y verificar los siguient
 
 La versión exacta de ficha/XSD y los endpoints concretos deben fijarse en una revisión posterior;
 consultar el portal sin completar ese dato no habilita la emisión.
+
+## Adenda SAL-03 (#37)
+
+Para la simulación de Ventas se verificó el portal SRI el 2026-12-03: la ficha off-line 2.34
+indica actualización a julio de 2026; el portal publica los XSD de factura 1.0.0, 1.1.0, 2.0.0
+y 2.1.0 (febrero de 2022). SAL-03 fija la validación local del XML con el XSD 2.1.0 adjunto y
+la generación de la clave de 49 dígitos con módulo 11. El flujo "generado → firmado → autorizado"
+de esta tarea es únicamente simulado: no realiza firma criptográfica ni conexión al SRI, y su estado
+no acredita autorización ni validez tributaria. La ficha 2.34 debe revisarse completa antes de habilitar
+un ambiente de pruebas real.

@@ -19,7 +19,7 @@ public sealed class SalesFrontendTests
 
     private static readonly ProductItem Product = new(ProductId, "CUAD-001", "Cuaderno", "Product",
         Guid.NewGuid(), "UND", "Unidad", 5m, true, "ZeroRated", null, null, null, null, 3m, true, null);
-    private static readonly CustomerItem Customer = new(CustomerId, "Cedula", "1234567890", "Cliente",
+    private static readonly CustomerItem Customer = new(CustomerId, "05", "1234567890", "Cliente",
         null, null, null, true, null);
     private static readonly List<WarehouseItem> Warehouses =
     [
@@ -39,7 +39,7 @@ public sealed class SalesFrontendTests
         Assert.True(vm.CanRead);
         Assert.Equal(ProductId, Assert.Single(vm.Products).Id);
         Assert.Equal(CustomerId, Assert.Single(vm.Customers).Id);
-        Assert.Equal("Cliente — Cedula 1234567890", Customer.Display);
+        Assert.Equal("Cliente — Cédula 1234567890", Customer.Display);
         Assert.Equal(2, vm.Warehouses.Count);
         Assert.Equal(MainWarehouseId, vm.SelectedWarehouse!.Id);
         Assert.Equal(3, vm.SalesTotalPages);
@@ -229,7 +229,7 @@ public sealed class SalesFrontendTests
 
     private static SaleResponse ConfirmedSale() =>
         new(Guid.NewGuid(), "V-TEST", Customer.Name, CustomerId, new DateOnly(2026, 11, 28),
-            "Confirmed", 5m, 0m, 5m, "NotRequested", null, Guid.NewGuid(), []);
+            "Confirmed", 5m, 0m, 5m, "NotRequested", null, Guid.NewGuid(), null, null, null, null, []);
 
     private static HttpResponseMessage Json(HttpStatusCode status, string body) =>
         new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };

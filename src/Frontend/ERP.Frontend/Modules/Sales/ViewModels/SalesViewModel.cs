@@ -139,7 +139,7 @@ public sealed partial class SalesViewModel : ViewModelBase
             var sale = await _api.ConfirmAsync(request);
             LastSale = sale;
             SuccessMessage = sale.Status == "Confirmed"
-                ? $"Venta confirmada {sale.Number}: USD {sale.Total:0.00}. Estado SRI: pendiente de acuerdo."
+                ? $"Venta confirmada {sale.Number}: USD {sale.Total:0.00}. {sale.ElectronicStatusLabel}."
                 : $"Venta registrada en estado {sale.Status}.";
             _idempotencyKey = Guid.CreateVersion7().ToString();
             SalesPage = 1;

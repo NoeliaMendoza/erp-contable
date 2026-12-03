@@ -13,7 +13,10 @@ public sealed record ConfirmSaleRequest(
     DateOnly? SaleDate,
     [property: JsonRequired] string IdempotencyKey,
     [property: JsonRequired] Guid WarehouseId,
-    [property: JsonRequired] IReadOnlyList<SaleLineRequest> Lines);
+    [property: JsonRequired] IReadOnlyList<SaleLineRequest> Lines,
+    Guid? EstablishmentId = null,
+    Guid? EmissionPointId = null,
+    bool SimulateElectronicInvoice = false);
 
 public sealed record SaleLineResponse(Guid Id, Guid ProductId, string Sku, string Name, decimal Quantity,
     decimal UnitPrice, decimal Discount, decimal TaxRate, decimal TaxAmount, decimal LineTotal);
@@ -21,6 +24,7 @@ public sealed record SaleLineResponse(Guid Id, Guid ProductId, string Sku, strin
 public sealed record SaleResponse(Guid Id, string Number, string CustomerName, Guid? CustomerId,
     DateOnly SaleDate, string Status, decimal Subtotal, decimal TaxTotal, decimal Total,
     string ElectronicStatus, Guid? StockMovementId, Guid? JournalEntryId,
+    long? InvoiceSequential, string? AccessKey, string? EstablishmentCode, string? EmissionPointCode,
     IReadOnlyList<SaleLineResponse> Lines);
 
 public sealed record CancelSaleRequest(

@@ -496,15 +496,16 @@ ACUERDO con Compras (Torres): el catálogo compartido de tipos de identificació
 
 | Valor API | Texto visible | Número máximo | Normalización |
 |---|---|---|---|
-| `Ruc` | RUC | 13 caracteres | Trim; solo dígitos; la estructura ecuatoriana se valida como advertencia |
-| `Cedula` | Cédula | 10 caracteres | Trim; solo dígitos; el validador ecuatoriano se usa como advertencia |
-| `Pasaporte` | Pasaporte | 20 caracteres | Trim; MAYÚSCULAS |
-| `ConsumidorFinal` | Consumidor final | 20 caracteres | Trim; MAYÚSCULAS |
+| `04` | RUC | 13 caracteres | Código SRI; normalización y validación por `EcuadorIdentificationCatalog` |
+| `05` | Cédula | 10 caracteres | Código SRI; normalización y validación por `EcuadorIdentificationCatalog` |
+| `06` | Pasaporte | 20 caracteres | Código SRI; compacta y normaliza a MAYÚSCULAS |
+| `07` | Consumidor final | 13 caracteres | Código SRI; debe ser `9999999999999` |
+| `08` | Identificación del exterior | longitud abierta | Código SRI; compacta espacios y guiones |
 
-El cliente usa el mismo catálogo que los proveedores futuros. `EcuadorIdValidator` nunca rechaza
-un documento por sí solo en esta entrega: su resultado se puede mostrar como advertencia y el
-registro persiste. RUC, cédula, pasaporte y consumidor final son texto; no se usan identificadores
-numéricos ni algoritmos locales como barreras de alta.
+Clientes y Proveedores persisten los códigos del catálogo compartido `EcuadorIdentificationCatalog`.
+La migración convierte los valores antiguos `Ruc`, `Cedula`, `Pasaporte` y `ConsumidorFinal` a
+`04`, `05`, `06` y `07`, respectivamente. RUC y cédula se validan con el catálogo tributario común;
+no se mantiene un enum de identificación propio de Ventas.
 
 Reglas comunes:
 
@@ -761,6 +762,30 @@ La fuente temporal de los códigos contables para confirmar una venta se documen
 por nombre ni se usan códigos universales.
 En `POST /api/v1/customers`, `identificationType`, `identificationNumber` y `name` son obligatorios; los datos
 de contacto son opcionales. Las pantallas del escritorio deben usar un cliente registrado y activo para confirmar.
+
+### Ventas: secuenciales y factura simulada (SAL-03 · #37)
+
+`POST /api/v1/sales/confirm` acepta opcionalmente `establishmentId`, `emissionPointId` y
+`simulateElectronicInvoice` (por defecto `false` para mantener compatibilidad). Si se solicita la simulación,
+Ventas consulta el proveedor interno `IElectronicInvoiceIssuerProvider` de `Platform.Contracts`; la empresa,
+RUC y datos del emisor siempre salen del contexto y perfil del servidor. Los IDs permiten elegir una serie
+habilitada; no se acepta RUC ni `tenantId` del cuerpo. Cuando hay más de una serie elegible, el cliente debe
+indicar establecimiento y punto de emisión.
+
+La respuesta `SaleResponse` agrega `invoiceSequential`, `accessKey`, `establishmentCode` y
+`emissionPointCode`. Las transiciones son locales y simuladas (`SimulatedGenerated` → `SimulatedSigned` →
+`SimulatedAuthorized`); no se firma criptográficamente ni se transmite al SRI. El XML validado se conserva
+internamente y no se expone en el DTO. El estado final no acredita firma ni autorización tributaria.
+El contador se particiona por empresa, establecimiento, punto de emisión y tipo de comprobante `01`, y se
+incrementa con bloqueo dentro de la transacción compartida de confirmación. El XSD oficial 2.1.0 y su fuente
+están registrados en [la matriz normativa](validaciones/matriz-normativa.md).
+
+Clientes envía `identificationType` con los códigos SRI `04` RUC, `05` cédula, `06` pasaporte, `07`
+consumidor final y `08` identificación del exterior. La migración convierte los valores enum anteriores;
+el código `08` no tiene valor enum legado equivalente para revertir. Aplicar con
+`dotnet ef database update --project src/Backend/ERP.Modules.Sales --startup-project src/Backend/ERP.DbMigrator --context SalesDbContext`;
+revertir con `dotnet ef database update 20261202145917_SaleReturns --project src/Backend/ERP.Modules.Sales --startup-project src/Backend/ERP.DbMigrator --context SalesDbContext`.
+El `Down` rechaza la reversión mientras existan clientes con identificación `08`.
 
 ## ACUERDO-04 (#34) — anulaciones y devoluciones
 

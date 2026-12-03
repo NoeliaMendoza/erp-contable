@@ -15,6 +15,7 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options, ITe
     public DbSet<SaleLine> SaleLines => Set<SaleLine>();
     public DbSet<SaleReturn> SaleReturns => Set<SaleReturn>();
     public DbSet<SaleReturnLine> SaleReturnLines => Set<SaleReturnLine>();
+    public DbSet<SalesInvoiceSequence> InvoiceSequences => Set<SalesInvoiceSequence>();
     public DbSet<Customer> Customers => Set<Customer>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -28,9 +29,20 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options, ITe
             b.Property(x => x.Number).HasMaxLength(30).IsRequired();
             b.Property(x => x.CustomerName).HasMaxLength(200).IsRequired();
             b.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            b.Property(x => x.AccessKey).HasMaxLength(49);
+            b.Property(x => x.EstablishmentCode).HasMaxLength(3);
+            b.Property(x => x.EmissionPointCode).HasMaxLength(3);
+            b.Property(x => x.InvoiceSchemaVersion).HasMaxLength(10);
+            b.HasIndex(x => new { x.TenantId, x.AccessKey }).IsUnique();
             b.Property(x => x.Subtotal).HasPrecision(18, 2);
             b.Property(x => x.TaxTotal).HasPrecision(18, 2);
             b.Property(x => x.Total).HasPrecision(18, 2);
+        });
+        modelBuilder.Entity<SalesInvoiceSequence>(b =>
+        {
+            b.ToTable("invoice_sequences", t => t.HasCheckConstraint("ck_invoice_sequences_number", "last_number >= 0 AND last_number <= 999999999"));
+            b.HasKey(x => new { x.TenantId, x.EstablishmentId, x.EmissionPointId, x.DocumentTypeCode });
+            b.Property(x => x.DocumentTypeCode).HasMaxLength(2).IsRequired();
         });
         modelBuilder.Entity<SaleLine>(b =>
         {
@@ -83,7 +95,7 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options, ITe
             b.ToTable("customers");
             b.HasAlternateKey(x => new { x.TenantId, x.Id });
             b.HasIndex(x => new { x.TenantId, x.IdentificationType, x.IdentificationNumber }).IsUnique();
-            b.Property(x => x.IdentificationType).HasConversion<string>().HasMaxLength(20);
+            b.Property(x => x.IdentificationType).HasMaxLength(2).IsRequired();
             b.Property(x => x.IdentificationNumber).HasMaxLength(Customer.IdentificationNumberMaxLength).IsRequired();
             b.Property(x => x.Name).HasMaxLength(Customer.NameMaxLength).IsRequired();
             b.Property(x => x.Email).HasMaxLength(Customer.EmailMaxLength);

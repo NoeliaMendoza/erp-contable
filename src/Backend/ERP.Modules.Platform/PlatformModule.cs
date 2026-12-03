@@ -1,6 +1,7 @@
 using ERP.BuildingBlocks.Security;
 using ERP.BuildingBlocks.Tenancy;
 using ERP.Infrastructure.Persistence;
+using ERP.Modules.Platform.Contracts;
 using ERP.Modules.Platform.Data;
 using ERP.Modules.Platform.Models;
 using ERP.Modules.Platform.Services;
@@ -29,6 +30,7 @@ public static class PlatformModule
         services.AddScoped<ITenantAccessResolver, TenantAccessResolver>();
         services.AddScoped<IUserDirectory, UserDirectory>();
         services.AddScoped<PlatformService>();
+        services.AddScoped<IElectronicInvoiceIssuerProvider, ElectronicInvoiceIssuerProvider>();
         services.AddScoped<MembershipRoleService>();
         services.AddSingleton<IPermissionProvider, PlatformPermissionProvider>();
         services.AddValidatorsFromAssemblyContaining<CreateBranchRequestValidator>();

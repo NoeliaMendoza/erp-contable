@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Contratos internos entre Plataforma y módulos consumidores.</Description>
+  </PropertyGroup>
+</Project>

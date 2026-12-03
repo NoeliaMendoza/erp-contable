@@ -113,15 +113,15 @@ public sealed class CustomerService(SalesDbContext db, ITenantContext tenant, Ti
         {
             throw new DomainException("customer_identification_type_invalid", "Seleccione un tipo de identificación válido.");
         }
-        var type = Enum.Parse<IdentificationType>(request.IdentificationType.Trim(), ignoreCase: true);
-        return new CustomerData(type, request.IdentificationNumber, request.Name, request.Email, request.Phone, request.Address);
+        return new CustomerData(request.IdentificationType.Trim(), request.IdentificationNumber, request.Name,
+            request.Email, request.Phone, request.Address);
     }
 
     private static CustomerResponse ToResponse(Customer customer)
     {
         return new CustomerResponse(
             customer.Id,
-            customer.IdentificationType.ToString(),
+            customer.IdentificationType,
             customer.IdentificationNumber,
             customer.Name,
             customer.Email,
@@ -133,16 +133,8 @@ public sealed class CustomerService(SalesDbContext db, ITenantContext tenant, Ti
 
     private static string? IdentificationWarning(Customer customer)
     {
-        var result = customer.IdentificationType switch
-        {
-            IdentificationType.Cedula => EcuadorIdValidator.ValidateCedula(customer.IdentificationNumber),
-            IdentificationType.Ruc => EcuadorIdValidator.ValidateRuc(customer.IdentificationNumber),
-            _ => null,
-        };
-        if (result is null)
-        {
-            return null;
-        }
-        return result.Warnings.Concat(result.Errors).FirstOrDefault();
+        var result = EcuadorIdentificationCatalog.Validate(customer.IdentificationType,
+            customer.IdentificationNumber, EcuadorIdentificationSubject.Customer);
+        return result.IsValid ? null : result.Error;
     }
 }

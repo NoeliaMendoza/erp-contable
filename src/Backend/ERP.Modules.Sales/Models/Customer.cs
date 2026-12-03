@@ -1,15 +1,8 @@
 using ERP.BuildingBlocks.Domain;
 using ERP.BuildingBlocks.Tenancy;
+using ERP.Tributario.Identification;
 
 namespace ERP.Modules.Sales.Models;
-
-public enum IdentificationType
-{
-    Ruc = 1,
-    Cedula = 2,
-    Pasaporte = 3,
-    ConsumidorFinal = 4,
-}
 
 public sealed class Customer : ITenantOwned
 {
@@ -25,7 +18,7 @@ public sealed class Customer : ITenantOwned
 
     public Guid Id { get; private set; }
     public Guid TenantId { get; private set; }
-    public IdentificationType IdentificationType { get; private set; }
+    public string IdentificationType { get; private set; } = string.Empty;
     public string IdentificationNumber { get; private set; } = string.Empty;
     public string Name { get; private set; } = string.Empty;
     public string? Email { get; private set; }
@@ -65,56 +58,22 @@ public sealed class Customer : ITenantOwned
 
     private void Apply(CustomerData data, DateTimeOffset nowUtc, Guid? userId)
     {
-        if (!Enum.IsDefined(data.IdentificationType))
-        {
-            throw new DomainException("customer_identification_type_invalid", "Seleccione un tipo de identificación válido.");
-        }
+        var identification = EcuadorIdentificationCatalog.Validate(data.IdentificationType,
+            data.IdentificationNumber, EcuadorIdentificationSubject.Customer);
+        if (!identification.IsValid)
+            throw new DomainException("customer_identification_invalid", identification.Error!);
+        if (identification.NormalizedNumber.Length > IdentificationNumberMaxLength)
+            throw new DomainException("customer_identification_invalid",
+                $"El número de identificación admite máximo {IdentificationNumberMaxLength} caracteres.");
 
-        IdentificationNumber = NormalizeIdentificationNumber(data.IdentificationType, data.IdentificationNumber);
+        IdentificationNumber = identification.NormalizedNumber;
         Name = NormalizeRequiredText(data.Name, NameMaxLength, "customer_name", "El nombre");
         Email = NormalizeOptionalText(data.Email, EmailMaxLength, "customer_email", "El email");
         Phone = NormalizeOptionalText(data.Phone, PhoneMaxLength, "customer_phone", "El teléfono");
         Address = NormalizeOptionalText(data.Address, AddressMaxLength, "customer_address", "La dirección");
-        IdentificationType = data.IdentificationType;
+        IdentificationType = identification.SriCode;
         UpdatedAtUtc = nowUtc;
         UpdatedBy = userId;
-    }
-
-    public static string NormalizeIdentificationNumber(IdentificationType type, string? value)
-    {
-        var normalized = (value ?? string.Empty).Trim();
-        if (normalized.Length is 0 or > IdentificationNumberMaxLength)
-        {
-            throw new DomainException("customer_identification_invalid",
-                $"El número de identificación admite entre 1 y {IdentificationNumberMaxLength} caracteres.");
-        }
-
-        if (type is IdentificationType.Ruc or IdentificationType.Cedula)
-        {
-            normalized = normalized.ToUpperInvariant();
-            if (!normalized.All(char.IsAsciiDigit))
-            {
-                throw new DomainException("customer_identification_digits",
-                    type == IdentificationType.Ruc
-                        ? "El RUC debe contener solo dígitos."
-                        : "La cédula debe contener solo dígitos.");
-            }
-
-            var expectedLength = type == IdentificationType.Ruc ? 13 : 10;
-            if (normalized.Length != expectedLength)
-            {
-                throw new DomainException("customer_identification_length",
-                    type == IdentificationType.Ruc
-                        ? "El RUC debe tener 13 dígitos."
-                        : "La cédula debe tener 10 dígitos.");
-            }
-        }
-        else
-        {
-            normalized = normalized.ToUpperInvariant();
-        }
-
-        return normalized;
     }
 
     private static string NormalizeRequiredText(string? value, int maxLength, string code, string label)
@@ -143,7 +102,7 @@ public sealed class Customer : ITenantOwned
 }
 
 public sealed record CustomerData(
-    IdentificationType IdentificationType,
+    string IdentificationType,
     string IdentificationNumber,
     string Name,
     string? Email,
