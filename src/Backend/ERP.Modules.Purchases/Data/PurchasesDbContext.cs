@@ -84,6 +84,7 @@ public sealed class PurchasesDbContext(
                 .HasDatabaseName("ux_purchases_tenant_number");
             b.Property(x => x.Number).HasMaxLength(30).IsRequired();
             b.Property(x => x.SupplierName).HasMaxLength(200).IsRequired();
+            b.Property(x => x.PayableAccountCode).HasMaxLength(40);
             b.Property(x => x.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
             b.Property(x => x.TotalCost).HasPrecision(18, 2);
             b.Ignore(x => x.ReceiptIdempotencyKey);

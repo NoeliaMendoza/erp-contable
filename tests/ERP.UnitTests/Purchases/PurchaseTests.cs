@@ -20,6 +20,7 @@ public sealed class PurchaseTests
         Assert.Equal($"purchases:receipt:{id:D}", purchase.ReceiptIdempotencyKey);
         Assert.Equal(30m, Assert.Single(purchase.Lines).LineCost);
         Assert.Equal(PurchaseStatus.Draft, purchase.Status);
+        Assert.Null(purchase.DueDate);
     }
 
     [Fact]
@@ -103,9 +104,38 @@ public sealed class PurchaseTests
         Assert.Null(purchase.JournalEntryId);
     }
 
-    private static Purchase Create(IReadOnlyCollection<PurchaseLineData>? lines = null) =>
+    [Theory]
+    [InlineData(24)]
+    [InlineData(30)]
+    public void Compra_a_credito_conserva_el_vencimiento_pactado(int day)
+    {
+        var dueDate = new DateOnly(2026, 11, day);
+        var purchase = Create(dueDate: dueDate);
+        purchase.Confirm(Guid.NewGuid(), Guid.NewGuid(), "2.1.01");
+
+        Assert.Equal(dueDate, purchase.DueDate);
+        Assert.Equal("2.1.01", purchase.PayableAccountCode);
+    }
+
+    [Fact]
+    public void Compra_a_credito_rechaza_un_vencimiento_anterior_a_la_compra()
+    {
+        var error = Assert.Throws<DomainException>(() => Create(dueDate: new DateOnly(2026, 11, 23)));
+        Assert.Equal("purchase_due_date_invalid", error.Code);
+    }
+
+    [Fact]
+    public void Compra_a_credito_requiere_la_cuenta_del_asiento_para_confirmarse()
+    {
+        var purchase = Create(dueDate: new DateOnly(2026, 11, 30));
+        var error = Assert.Throws<DomainException>(() => purchase.Confirm(Guid.NewGuid(), Guid.NewGuid()));
+        Assert.Equal("purchase_payable_account_required", error.Code);
+        Assert.Equal(PurchaseStatus.Draft, purchase.Status);
+    }
+
+    private static Purchase Create(IReadOnlyCollection<PurchaseLineData>? lines = null, DateOnly? dueDate = null) =>
         Purchase.Create(Guid.NewGuid(), Tenant, "C-TEST", Guid.NewGuid(), "Proveedor",
-            new DateOnly(2026, 11, 24), Guid.NewGuid(), lines ?? [new PurchaseLineData(Product(), 1m, 3m)], Now, null);
+            new DateOnly(2026, 11, 24), Guid.NewGuid(), lines ?? [new PurchaseLineData(Product(), 1m, 3m)], Now, null, dueDate);
 
     private static ProductSummary Product() => new(Guid.NewGuid(), "CUAD-001", "Cuaderno", false, "UND", true,
         VatTreatment.ZeroRated, true, null, 0m, 3m);

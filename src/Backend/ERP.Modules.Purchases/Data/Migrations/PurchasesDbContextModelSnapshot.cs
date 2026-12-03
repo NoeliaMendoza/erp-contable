@@ -38,6 +38,10 @@ namespace ERP.Modules.Purchases.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
 
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("due_date");
+
                     b.Property<Guid?>("JournalEntryId")
                         .HasColumnType("uuid")
                         .HasColumnName("journal_entry_id");
@@ -47,6 +51,11 @@ namespace ERP.Modules.Purchases.Data.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)")
                         .HasColumnName("number");
+
+                    b.Property<string>("PayableAccountCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("payable_account_code");
 
                     b.Property<DateOnly>("PurchaseDate")
                         .HasColumnType("date")
