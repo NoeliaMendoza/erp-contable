@@ -21,6 +21,10 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     public DbSet<Warehouse> Warehouses => Set<Warehouse>();
 
     public DbSet<PhysicalCount> PhysicalCounts => Set<PhysicalCount>();
+    public DbSet<ProductionRecipe> ProductionRecipes => Set<ProductionRecipe>();
+    public DbSet<ProductionRecipeComponent> ProductionRecipeComponents => Set<ProductionRecipeComponent>();
+    public DbSet<ProductionOrder> ProductionOrders => Set<ProductionOrder>();
+    public DbSet<ProductionOrderMaterial> ProductionOrderMaterials => Set<ProductionOrderMaterial>();
 
     public DbSet<StockBalance> StockBalances => Set<StockBalance>();
     public DbSet<InventoryMovement> InventoryMovements => Set<InventoryMovement>();
@@ -168,6 +172,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
+        ProductionMapping.Configure(modelBuilder);
         base.OnModelCreating(modelBuilder);
     }
 }
