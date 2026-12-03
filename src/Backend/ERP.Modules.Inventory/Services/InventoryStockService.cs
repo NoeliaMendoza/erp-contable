@@ -234,6 +234,16 @@ public sealed partial class InventoryStockService(InventoryDbContext db, ITenant
         }
     }
 
+    internal async Task EnsureBalanceAsync(Guid tenantId, Guid id, Guid warehouseId, CancellationToken ct)
+    {
+        var balance = StockBalance.Create(tenantId, id, warehouseId);
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO inventory.stock_balances (id, tenant_id, product_id, warehouse_id, quantity_on_hand, quantity_reserved, average_cost, last_sequence)
+            VALUES ({balance.Id}, {tenantId}, {id}, {warehouseId}, 0, 0, 0, 0)
+            ON CONFLICT (tenant_id, product_id, warehouse_id) DO NOTHING
+            """, ct);
+    }
+
     /// <summary>
     /// Bloquea (FOR UPDATE) los saldos del movimiento en orden de artículo, para evitar bloqueos cruzados entre dos
     /// documentos con los mismos artículos. Quien llega segundo espera y luego lee la existencia ya descontada.
@@ -246,12 +256,7 @@ public sealed partial class InventoryStockService(InventoryDbContext db, ITenant
         {
             foreach (var id in ids)
             {
-                var balance = StockBalance.Create(tenantId, id, request.WarehouseId);
-                await db.Database.ExecuteSqlAsync($"""
-                    INSERT INTO inventory.stock_balances (id, tenant_id, product_id, warehouse_id, quantity_on_hand, quantity_reserved, average_cost, last_sequence)
-                    VALUES ({balance.Id}, {tenantId}, {id}, {request.WarehouseId}, 0, 0, 0, 0)
-                    ON CONFLICT (tenant_id, product_id, warehouse_id) DO NOTHING
-                    """, ct);
+                await EnsureBalanceAsync(tenantId, id, request.WarehouseId, ct);
             }
         }
 

@@ -1,6 +1,18 @@
-# Módulo Inventario — catálogo (INV-01)
+# Módulo Inventario
 
-Responsable: **Mendoza** · Rama: `feature/inventory-productos` · Esquema PostgreSQL: `inventory`
+Responsable: **Mendoza** · Esquema PostgreSQL: `inventory`
+
+## Ficha avanzada y toma física (INV-05)
+
+- **Búsqueda y valorización por producto y bodega.** `GET /api/v1/stock` y `GET /api/v1/products` permiten buscar por SKU, nombre y código de barras (`barcode`), exponiendo en existencias el código de barras, cantidad disponible, costo promedio móvil y valor total en USD por artículo y por bodega.
+- **Registro de conteos físicos.** `POST /api/v1/stock/physical-counts` (`inventory.movements.register`) captura para una bodega activa y un artículo activo con control de inventario la cantidad registrada (`recorded`), la cantidad contada (`counted`), la diferencia (`counted - recorded`), el costo unitario promedio vigente y la secuencia del saldo (`balanceSequence`), con clave de idempotencia `countId` por empresa.
+- **Consulta y revisión previa.** `GET /api/v1/stock/physical-counts?warehouseId=&productId=&pending=&page=&pageSize=` y `GET /api/v1/stock/physical-counts/{id}` (`inventory.kardex.read`) permiten consultar los conteos de una bodega o de un artículo específico y revisar las diferencias antes de confirmarlas.
+- **Aplicación y vínculo con ajuste, kardex y asiento.** `POST /api/v1/stock/physical-counts/{id}/apply` (`inventory.movements.register`) bloquea el saldo con `FOR UPDATE` y verifica que `last_sequence` coincida con `balance_sequence` (si hubo movimientos intermedios devuelve `409 physical_count_stale`).
+  - Cuando existe diferencia positiva (`counted > recorded`), registra un ajuste de entrada con el costo unitario indicado (o el promedio capturado) y recalcula el costo promedio móvil.
+  - Cuando existe diferencia negativa (`counted < recorded`), registra un ajuste de salida valorado estrictamente al costo promedio vigente (rechaza costos manuales con `422 inventory_unit_cost_not_allowed`).
+  - Cuando la diferencia es cero (`counted == recorded`), cierra el conteo como confirmado sin generar ajuste ni asiento.
+  - Reutiliza `StockAdjustmentService` dentro de `InSharedTenantTransactionAsync`, conservando en `inventory.physical_counts` los identificadores `adjustment_id`, `movement_id` y `journal_entry_id` junto con `adjustment_cost`. La tabla aplica RLS por empresa, claves foráneas compuestas, restricciones `CHECK` de integridad y revocación de `DELETE` al rol de ejecución.
+- **Escritorio (Avalonia).** En **Existencias y toma física** (`StockView`), cada fila incluye la acción **Conteo**, que abre el panel de toma física con el saldo y valorización actuales, formulario de conteo, historial paginado, revisión previa de diferencias (fecha contable, cuenta de contrapartida y costo en sobrantes) y acceso a la página del kardex que contiene el movimiento vinculado. El conteo conserva el costo promedio registrado y el costo unitario aplicado.
 
 ## Ajuste con asiento (INV-04)
 
