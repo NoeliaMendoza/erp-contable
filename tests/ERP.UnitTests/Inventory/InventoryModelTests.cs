@@ -316,4 +316,47 @@ public sealed class InventoryModelTests
         Assert.False(product.TracksInventory);
         Assert.False(product.Kind == ProductKind.Product);
     }
+
+    [Fact]
+    public void Conteo_fisico_calcula_diferencias_y_conserva_vinculos_al_aplicar()
+    {
+        var user = Guid.NewGuid();
+        var warehouse = Guid.NewGuid();
+        var product = Guid.NewGuid();
+
+        var surplus = PhysicalCount.Create(Guid.CreateVersion7(), Tenant, warehouse, product, 8.5m, 6m, 3m, 2, Now, user);
+        var shortage = PhysicalCount.Create(Guid.CreateVersion7(), Tenant, warehouse, product, 4m, 6m, 3m, 2, Now, user);
+        var exact = PhysicalCount.Create(Guid.CreateVersion7(), Tenant, warehouse, product, 6m, 6m, 3m, 2, Now, user);
+
+        Assert.Equal(2.5m, surplus.Difference);
+        Assert.Equal(-2m, shortage.Difference);
+        Assert.Equal(0m, exact.Difference);
+
+        var adjustmentId = Guid.CreateVersion7();
+        var movementId = Guid.CreateVersion7();
+        var journalId = Guid.CreateVersion7();
+        surplus.ApplyWithAdjustment(adjustmentId, movementId, journalId, 3.2m, 8.00m, Now.AddMinutes(5), user);
+        exact.ApplyWithoutDifference(Now.AddMinutes(5), user);
+
+        Assert.Equal(adjustmentId, surplus.AdjustmentId);
+        Assert.Equal(movementId, surplus.MovementId);
+        Assert.Equal(journalId, surplus.JournalEntryId);
+        Assert.Equal(3.2m, surplus.AppliedUnitCost);
+        Assert.Equal(8.00m, surplus.AdjustmentCost);
+        Assert.Equal(0m, exact.AdjustmentCost);
+        Assert.Null(exact.MovementId);
+        Assert.Equal("physical_count_difference_requires_adjustment",
+            Assert.Throws<DomainException>(() => shortage.ApplyWithoutDifference(Now, user)).Code);
+    }
+
+    [Theory]
+    [InlineData(-0.0001)]
+    [InlineData(1.12345)]
+    public void Conteo_fisico_invalido_se_rechaza(double counted)
+    {
+        Assert.Equal("physical_count_invalid", Assert.Throws<DomainException>(() =>
+            PhysicalCount.Create(Guid.CreateVersion7(), Tenant, Guid.NewGuid(), Guid.NewGuid(), (decimal)counted, 0m, 0m, 0, Now, null)).Code);
+        Assert.Equal("physical_count_invalid", Assert.Throws<DomainException>(() =>
+            PhysicalCount.Create(Guid.Empty, Tenant, Guid.NewGuid(), Guid.NewGuid(), 1m, 0m, 0m, 0, Now, null)).Code);
+    }
 }
