@@ -184,3 +184,8 @@ Queda abierto, y no depende de #17:
   «sin centro». Publica `IBudgetExecutionService`, API y pantallas. No modifica servicios comerciales ni Reportes.
   Política confirmada por Joel: bloquear presupuesto en meses cerrados o con ejecución contabilizada;
   se documenta para revisión de Noe. Ver [pres01-centros-presupuesto.md](pres01-centros-presupuesto.md).
+
+- **PROD-01 (#71, API de producción para #75):** `IProductionAccountingService` valida las cuentas de
+  materiales/terminados e indirectos y registra la capitalización en la transacción compartida de Inventory.
+  La receta fija los códigos, el cierre usa costos reales y la anulación conserva el asiento original con
+  reverso enlazado. Ver [contratos, ejemplos y migración](prod01-produccion.md).

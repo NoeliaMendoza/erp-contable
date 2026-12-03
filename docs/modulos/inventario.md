@@ -211,3 +211,11 @@ Categorías: `GET/POST/PUT/PATCH /api/v1/categories` (`inventory.categories.read
 distinguir mayúsculas (409 `category_name_duplicated`); no se desactiva si la usan artículos activos (409 `category_in_use`).
 La base repite las reglas con CHECK (`ck_products_*`), RLS en `inventory.categories` e índice único `upper(name)`.
 Migración: `InventoryProductSheet` (las filas existentes quedan con IVA `Standard` solo como dato de demostración).
+
+## Producción (PROD-01, #71)
+
+Recetas versionadas y órdenes con disponibilidad, cierre único con consumos reales, promedio móvil e
+indirectos explícitos. El cierre y la anulación comparten transacción con Accounting y conservan kardex,
+asiento, costos y auditoría; no se reescriben movimientos. Las cantidades usan la unidad propia de cada SKU.
+La API `/api/v1/production` y sus permisos `inventory.production.*` están documentados con ejemplos para
+las pantallas de Andy (#75) en [prod01-produccion.md](prod01-produccion.md).

@@ -29,6 +29,7 @@ public static class AccountingModule
         services.AddScoped<JournalService>();
         services.AddScoped<ManualJournalService>();
         services.AddScoped<CostCenterService>();
+        services.AddScoped<IProductionAccountingService, ProductionAccountingService>();
         services.AddScoped<BudgetService>();
         services.AddScoped<IBudgetExecutionService>(sp => sp.GetRequiredService<BudgetService>());
         services.AddScoped<TrialBalanceService>();

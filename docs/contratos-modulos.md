@@ -947,3 +947,23 @@ Los bloqueos mensuales compartidos de contabilización y exclusivos de presupues
 la escritura de presupuesto requiere READ COMMITTED para leer los commits posteriores a la espera.
 Permisos propios: `accounting.cost-centers.read/.write` y `accounting.budgets.read/.write`.
 Ver [reglas, API y migración](modulos/pres01-centros-presupuesto.md).
+
+## Producción (PROD-01, #71)
+
+La API `/api/v1/production` publica recetas versionadas, órdenes con disponibilidad/faltantes,
+cierre único con consumos e indirectos reales y anulación enlazada. Andy consume estos contratos en #75;
+permisos `inventory.production.read`, `.write`, `.complete` y `.cancel` del módulo Inventory.
+Los cuerpos y respuestas están en `ERP.Modules.Inventory/Dtos/ProductionDtos.cs`; ejemplos y reglas en
+[prod01-produccion.md](modulos/prod01-produccion.md).
+
+`IProductionAccountingService` (Accounting.Contracts) valida cuentas explícitas por versión de receta y
+capitaliza el costo real. No cambia las funciones cerradas de `IPostingAccountMap`. La cuenta de indirectos
+es un gasto ya devengado; la capitalización no genera pagos ni obligaciones nuevos.
+El cierre comparte una sola transacción de Inventory con Accounting mediante #35 y comprueba el período
+antes de mover stock. Las entradas/salidas privadas de Producción reutilizan costo promedio, bloqueos e
+idempotencia de Inventory; el contrato público de Compras/Ventas conserva sus orígenes anteriores.
+
+Orígenes: `production / consumption` y `production / finished`, documento `order.id`; asiento
+`production / order`. Las anulaciones enlazan ambos movimientos originales y usan `ReverseAsync`.
+Las versiones y órdenes no se borran. Los reintentos preservan `id`/`operationId` y el contenido original,
+y se resuelven antes de validar nuevamente período, cuentas o receta activa. Cambiar contenido devuelve 409.

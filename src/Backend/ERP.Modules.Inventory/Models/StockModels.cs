@@ -81,7 +81,20 @@ public sealed class StockBalance : ITenantOwned
 
     public static decimal RoundAmount(decimal amount) => decimal.Round(amount, AmountScale, MidpointRounding.AwayFromZero);
 
-    internal StockChange ApplyReturn(decimal quantity, decimal historicalUnitCost, decimal allocatedCost, bool isEntry)
+    internal StockChange ReceiveProduction(decimal quantity, decimal totalCost)
+    {
+        ProductionRules.Quantity(quantity);
+        ProductionRules.Money(totalCost);
+        var quantityAfter = ProductionRules.Quantity(QuantityOnHand + quantity);
+        var valueAfter = RoundAmount(QuantityOnHand * AverageCost) + totalCost;
+        var average = decimal.Round(valueAfter / quantityAfter, CostScale, MidpointRounding.AwayFromZero);
+        if (totalCost <= 0m || RoundAmount(quantityAfter * average) != valueAfter)
+        { throw new DomainException("production_valuation_precision", "El costo no puede conservarse con cuatro decimales de promedio; revise cantidades y costos antes de producir."); }
+        AverageCost = average; QuantityOnHand = quantityAfter; LastSequence++;
+        return new StockChange(decimal.Round(totalCost / quantity, CostScale, MidpointRounding.AwayFromZero), totalCost, QuantityOnHand, AverageCost, LastSequence);
+    }
+
+    internal StockChange ApplyReturn(decimal quantity, decimal historicalUnitCost, decimal allocatedCost, bool isEntry, bool preserveValue = false)
     {
         EnsureQuantity(quantity);
         EnsureUnitCost(historicalUnitCost);
@@ -98,7 +111,10 @@ public sealed class StockBalance : ITenantOwned
                 "La devolución dejaría una valoración negativa o valor residual sin existencias.");
         }
 
-        AverageCost = quantityAfter == 0m ? 0m : decimal.Round(valueAfter / quantityAfter, CostScale, MidpointRounding.AwayFromZero);
+        var averageAfter = quantityAfter == 0m ? 0m : decimal.Round(valueAfter / quantityAfter, CostScale, MidpointRounding.AwayFromZero);
+        if (preserveValue && RoundAmount(quantityAfter * averageAfter) != valueAfter)
+        { throw new DomainException("production_valuation_precision", "La anulación no puede conservar el valor con cuatro decimales de promedio; revise la valoración antes de anular."); }
+        AverageCost = averageAfter;
         QuantityOnHand = quantityAfter;
         LastSequence++;
         return new StockChange(historicalUnitCost, allocatedCost, QuantityOnHand, AverageCost, LastSequence);

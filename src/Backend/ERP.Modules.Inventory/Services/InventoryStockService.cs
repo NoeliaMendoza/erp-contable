@@ -55,11 +55,20 @@ public sealed partial class InventoryStockService(InventoryDbContext db, ITenant
     internal Task<InventoryMovementResult> RegisterAdjustmentAsync(InventoryMovementRequest request, CancellationToken cancellationToken) =>
         RegisterCoreAsync(request, isAdjustment: true, cancellationToken);
 
+    internal Task<InventoryMovementResult> RegisterProductionAsync(InventoryMovementRequest request, decimal? receiptCost, CancellationToken ct)
+    {
+        if (!sharedTransaction.IsActive) { throw new InvalidOperationException("Los movimientos de producción requieren su transacción compartida."); }
+        if ((request.Kind == InventoryMovementKind.Entrada) != receiptCost.HasValue || (receiptCost.HasValue && request.Lines.Count != 1))
+        { throw new DomainException("production_receipt_invalid", "La entrada de producción requiere un producto y su valor total exacto."); }
+        if (receiptCost.HasValue) { ProductionRules.Money(receiptCost.Value); }
+        return RegisterCoreAsync(request, false, ct, true, receiptCost);
+    }
+
     private Task<InventoryMovementResult> RegisterCoreAsync(
-        InventoryMovementRequest request, bool isAdjustment, CancellationToken cancellationToken)
+        InventoryMovementRequest request, bool isAdjustment, CancellationToken cancellationToken, bool isProduction = false, decimal? receiptCost = null)
     {
         ArgumentNullException.ThrowIfNull(request);
-        Validate(request, isAdjustment);
+        Validate(request, isAdjustment, isProduction);
 
         return db.InTenantTransactionAsync(sharedTransaction, async ct =>
         {
@@ -73,7 +82,7 @@ public sealed partial class InventoryStockService(InventoryDbContext db, ITenant
                 .SingleOrDefaultAsync(m => m.IdempotencyKey == request.IdempotencyKey, ct);
             if (existing is not null)
             {
-                return existing.HasSameContentAs(request)
+                return existing.HasSameContentAs(request) && (!receiptCost.HasValue || existing.TotalCost == receiptCost)
                     ? new InventoryMovementResult(existing.Id, true, existing.TotalCost)
                     : throw new ConflictException("inventory_idempotency_conflict",
                         "Ya existe un movimiento con esta clave y otros datos; no se sobrescribe.");
@@ -94,7 +103,7 @@ public sealed partial class InventoryStockService(InventoryDbContext db, ITenant
                 var line = request.Lines[i];
                 var balance = balances[line.ProductId];
                 var change = request.Kind == InventoryMovementKind.Entrada
-                    ? balance.Receive(line.Quantity, line.UnitCost!.Value)
+                    ? receiptCost.HasValue ? balance.ReceiveProduction(line.Quantity, receiptCost.Value) : balance.Receive(line.Quantity, line.UnitCost!.Value)
                     : balance.Issue(line.Quantity);
                 movement.AddLine(InventoryMovementLineEntity.Create(tenantId, movement.Id, i + 1, line.ProductId, line.Quantity, change));
             }
@@ -141,17 +150,14 @@ public sealed partial class InventoryStockService(InventoryDbContext db, ITenant
     private static StockLevel ToLevel(StockBalance s) => new(s.ProductId, s.WarehouseId, s.QuantityOnHand, s.QuantityReserved);
 
     /// <summary>Reglas que no necesitan la base: se revisan antes de abrir la transacción.</summary>
-    private static void Validate(InventoryMovementRequest request, bool isAdjustment)
+    private static void Validate(InventoryMovementRequest request, bool isAdjustment, bool isProduction)
     {
         if (request.Kind is InventoryMovementKind.Ajuste or InventoryMovementKind.Transferencia || !Enum.IsDefined(request.Kind))
         {
             throw new DomainException("inventory_movement_kind_not_supported", "Por ahora solo se registran entradas y salidas.");
         }
 
-        var validSource = isAdjustment
-            ? request.SourceModule == "inventory" && request.SourceDocumentType == "adjustment"
-            : request.SourceModule is not null && Sources.TryGetValue(request.SourceModule, out var source)
-                && request.SourceDocumentType == source.DocumentType && request.Kind == source.Kind;
+        var validSource = ValidSource(request, isAdjustment, isProduction);
         if (!validSource
             || request.SourceDocumentId == Guid.Empty
             || request.IdempotencyKey != $"{request.SourceModule}:{request.SourceDocumentType}:{request.SourceDocumentId:D}")
@@ -205,6 +211,18 @@ public sealed partial class InventoryStockService(InventoryDbContext db, ITenant
                 }
             }
         }
+    }
+
+    private static bool ValidSource(InventoryMovementRequest request, bool adjustment, bool production)
+    {
+        if (adjustment) { return request.SourceModule == "inventory" && request.SourceDocumentType == "adjustment"; }
+        if (production)
+        {
+            return request.SourceModule == "production" && ((request.SourceDocumentType == "consumption" && request.Kind == InventoryMovementKind.Salida)
+                || (request.SourceDocumentType == "finished" && request.Kind == InventoryMovementKind.Entrada));
+        }
+        return request.SourceModule is not null && Sources.TryGetValue(request.SourceModule, out var source)
+            && request.SourceDocumentType == source.DocumentType && request.Kind == source.Kind;
     }
 
     private async Task EnsureProductsAsync(InventoryMovementRequest request, CancellationToken ct)

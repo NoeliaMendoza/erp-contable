@@ -42,16 +42,30 @@ public sealed partial class InventoryStockService
         return db.InTenantTransactionAsync(sharedTransaction, ct => RegisterReturnCoreAsync(request, ct), cancellationToken);
     }
 
-    private async Task<InventoryMovementResult> RegisterReturnCoreAsync(InventoryReturnRequest request, CancellationToken ct)
+    internal async Task<InventoryMovementResult> ReverseProductionAsync(Guid orderId, Guid movementId, Guid correctionId, DateOnly date, CancellationToken ct)
+    {
+        if (!sharedTransaction.IsActive) { throw new InvalidOperationException("Anular producción requiere una transacción compartida."); }
+        var original = await db.InventoryMovements.AsNoTracking().SingleOrDefaultAsync(m => m.Id == movementId
+            && m.SourceModule == "production" && m.SourceDocumentId == orderId, ct)
+            ?? throw new NotFoundException("Movimiento de producción", movementId);
+        if (!((original.SourceDocumentType == "consumption" && original.Kind == InventoryMovementKind.Salida)
+            || (original.SourceDocumentType == "finished" && original.Kind == InventoryMovementKind.Entrada)))
+        { throw new DomainException("production_cancellation_invalid", "El movimiento no es un consumo o terminado de esta orden."); }
+        return await RegisterReturnCoreAsync(new InventoryReturnRequest(correctionId, movementId, "production", date, [], true),
+            ct, (original.SourceDocumentType, original.Kind));
+    }
+
+    private async Task<InventoryMovementResult> RegisterReturnCoreAsync(InventoryReturnRequest request, CancellationToken ct,
+        (string DocumentType, InventoryMovementKind Kind)? productionSource = null)
     {
         var tenantId = tenant.RequireTenantId();
-        var key = $"{request.SourceModule}:{ReturnDocumentType}:{request.CorrectionId:D}";
+        var key = $"{request.SourceModule}:{ReturnDocumentType}:{request.CorrectionId:D}" + (productionSource.HasValue ? $":{request.OriginalMovementId:D}" : string.Empty);
         await db.Database.ExecuteSqlAsync(
             $"SELECT pg_advisory_xact_lock(hashtextextended({$"{tenantId:D}|{key}"}, 0))", ct);
         await db.Database.ExecuteSqlAsync(
             $"SELECT pg_advisory_xact_lock(hashtextextended({$"{tenantId:D}|stock-return-origin|{request.OriginalMovementId:D}"}, 0))", ct);
 
-        var source = Sources[request.SourceModule];
+        var source = productionSource ?? Sources[request.SourceModule];
         var original = await db.InventoryMovements.AsNoTracking().Include(m => m.Lines)
             .SingleOrDefaultAsync(m => m.Id == request.OriginalMovementId && m.SourceModule == request.SourceModule
                 && m.SourceDocumentType == source.DocumentType && m.Kind == source.Kind, ct)
@@ -115,7 +129,7 @@ public sealed partial class InventoryStockService
 
             var cumulativeCost = StockBalance.RoundAmount(origin.LineCost * (cumulativeQuantity / origin.Quantity));
             var cost = cumulativeCost - (returned?.Cost ?? 0m);
-            var change = balances[line.ProductId].ApplyReturn(line.Quantity, origin.UnitCost!.Value, cost, isEntry);
+            var change = balances[line.ProductId].ApplyReturn(line.Quantity, origin.UnitCost!.Value, cost, isEntry, productionSource.HasValue);
             correction.AddLine(InventoryMovementLineEntity.Create(tenantId, correction.Id, i + 1, line.ProductId, line.Quantity, change));
         }
 

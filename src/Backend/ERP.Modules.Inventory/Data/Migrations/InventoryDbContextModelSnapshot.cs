@@ -421,6 +421,386 @@ namespace ERP.Modules.Inventory.Data.Migrations
                     b.ToTable("products", "inventory");
                 });
 
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.ProductionOrder", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal?>("ActualQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("actual_quantity");
+
+                    b.Property<DateOnly?>("CancellationDate")
+                        .HasColumnType("date")
+                        .HasColumnName("cancellation_date");
+
+                    b.Property<string>("CancellationFingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("cancellation_fingerprint");
+
+                    b.Property<string>("CancellationReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("cancellation_reason");
+
+                    b.Property<DateTimeOffset?>("CancelledAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelled_at_utc");
+
+                    b.Property<Guid?>("CancelledBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cancelled_by");
+
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at_utc");
+
+                    b.Property<Guid?>("CompletedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("completed_by");
+
+                    b.Property<DateOnly?>("CompletionDate")
+                        .HasColumnType("date")
+                        .HasColumnName("completion_date");
+
+                    b.Property<string>("CompletionFingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("completion_fingerprint");
+
+                    b.Property<Guid?>("ConsumptionMovementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("consumption_movement_id");
+
+                    b.Property<Guid?>("ConsumptionReturnId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("consumption_return_id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<decimal>("ExpectedOverheadCost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("expected_overhead_cost");
+
+                    b.Property<Guid?>("JournalEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("journal_entry_id");
+
+                    b.Property<decimal?>("MaterialCost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("material_cost");
+
+                    b.Property<decimal?>("OverheadCost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("overhead_cost");
+
+                    b.Property<decimal>("PlannedQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("planned_quantity");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<Guid?>("ReceiptMovementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("receipt_movement_id");
+
+                    b.Property<Guid?>("ReceiptReturnId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("receipt_return_id");
+
+                    b.Property<Guid>("RecipeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recipe_id");
+
+                    b.Property<Guid?>("ReversalJournalEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reversal_journal_entry_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<decimal?>("TotalCost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("total_cost");
+
+                    b.Property<decimal?>("UnitCost")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("unit_cost");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("warehouse_id");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_production_orders");
+
+                    b.HasIndex("TenantId", "ConsumptionMovementId")
+                        .HasDatabaseName("ix_production_orders_tenant_id_consumption_movement_id");
+
+                    b.HasIndex("TenantId", "ConsumptionReturnId")
+                        .HasDatabaseName("ix_production_orders_tenant_id_consumption_return_id");
+
+                    b.HasIndex("TenantId", "ProductId")
+                        .HasDatabaseName("ix_production_orders_tenant_id_product_id");
+
+                    b.HasIndex("TenantId", "ReceiptMovementId")
+                        .HasDatabaseName("ix_production_orders_tenant_id_receipt_movement_id");
+
+                    b.HasIndex("TenantId", "ReceiptReturnId")
+                        .HasDatabaseName("ix_production_orders_tenant_id_receipt_return_id");
+
+                    b.HasIndex("TenantId", "RecipeId")
+                        .HasDatabaseName("ix_production_orders_tenant_id_recipe_id");
+
+                    b.HasIndex("TenantId", "WarehouseId")
+                        .HasDatabaseName("ix_production_orders_tenant_id_warehouse_id");
+
+                    b.HasIndex("TenantId", "Date", "Id")
+                        .HasDatabaseName("ix_production_orders_tenant_id_date_id");
+
+                    b.ToTable("production_orders", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_production_cancellation_trace", "status <> 'Cancelled' OR (cancelled_at_utc IS NOT NULL AND cancellation_fingerprint IS NOT NULL AND consumption_return_id IS NOT NULL AND receipt_return_id IS NOT NULL AND reversal_journal_entry_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_production_order_quantities", "planned_quantity > 0 AND expected_overhead_cost >= 0 AND (actual_quantity IS NULL OR actual_quantity > 0) AND (material_cost IS NULL OR material_cost >= 0) AND (overhead_cost IS NULL OR overhead_cost >= 0) AND (total_cost IS NULL OR total_cost > 0)");
+
+                            t.HasCheckConstraint("ck_production_order_trace", "(status = 'Draft' AND completed_at_utc IS NULL AND journal_entry_id IS NULL) OR (status IN ('Completed', 'Cancelled') AND completed_at_utc IS NOT NULL AND journal_entry_id IS NOT NULL AND consumption_movement_id IS NOT NULL AND receipt_movement_id IS NOT NULL AND total_cost IS NOT NULL AND actual_quantity IS NOT NULL AND completion_fingerprint IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.ProductionOrderMaterial", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<decimal?>("ActualCost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("actual_cost");
+
+                    b.Property<decimal?>("ActualQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("actual_quantity");
+
+                    b.Property<decimal?>("ActualUnitCost")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("actual_unit_cost");
+
+                    b.Property<decimal>("ExpectedCost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("expected_cost");
+
+                    b.Property<decimal>("ExpectedQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("expected_quantity");
+
+                    b.Property<decimal>("ExpectedUnitCost")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("expected_unit_cost");
+
+                    b.HasKey("TenantId", "OrderId", "ProductId")
+                        .HasName("pk_production_order_materials");
+
+                    b.HasIndex("TenantId", "ProductId")
+                        .HasDatabaseName("ix_production_order_materials_tenant_id_product_id");
+
+                    b.ToTable("production_order_materials", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_production_order_material_values", "expected_quantity > 0 AND expected_unit_cost >= 0 AND expected_cost >= 0 AND (actual_quantity IS NULL OR actual_quantity >= 0) AND (actual_cost IS NULL OR actual_cost >= 0)");
+                        });
+                });
+
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.ProductionRecipe", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("FamilyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("family_id");
+
+                    b.Property<string>("FinishedGoodsAccount")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("finished_goods_account");
+
+                    b.Property<decimal>("IndirectCost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("indirect_cost");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("MaterialsAccount")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("materials_account");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("OverheadAccount")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("overhead_account");
+
+                    b.Property<Guid?>("PreviousVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("previous_version_id");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<DateTimeOffset?>("StatusChangedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("status_changed_at_utc");
+
+                    b.Property<Guid?>("StatusChangedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("status_changed_by");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<decimal>("WastePercent")
+                        .HasPrecision(8, 4)
+                        .HasColumnType("numeric(8,4)")
+                        .HasColumnName("waste_percent");
+
+                    b.Property<decimal>("Yield")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("yield");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_production_recipes");
+
+                    b.HasIndex("TenantId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_production_recipes_tenant_id_code")
+                        .HasFilter("is_active");
+
+                    b.HasIndex("TenantId", "PreviousVersionId")
+                        .HasDatabaseName("ix_production_recipes_tenant_id_previous_version_id");
+
+                    b.HasIndex("TenantId", "ProductId")
+                        .HasDatabaseName("ix_production_recipes_tenant_id_product_id");
+
+                    b.HasIndex("TenantId", "Code", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ix_production_recipes_tenant_id_code_version");
+
+                    b.HasIndex("TenantId", "FamilyId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ix_production_recipes_tenant_id_family_id_version");
+
+                    b.ToTable("production_recipes", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_production_recipe_values", "version > 0 AND yield > 0 AND waste_percent >= 0 AND waste_percent < 100 AND indirect_cost >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.ProductionRecipeComponent", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("RecipeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recipe_id");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("quantity");
+
+                    b.HasKey("TenantId", "RecipeId", "ProductId")
+                        .HasName("pk_production_recipe_components");
+
+                    b.HasIndex("TenantId", "ProductId")
+                        .HasDatabaseName("ix_production_recipe_components_tenant_id_product_id");
+
+                    b.ToTable("production_recipe_components", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_production_component_quantity", "quantity > 0");
+                        });
+                });
+
             modelBuilder.Entity("ERP.Modules.Inventory.Models.StockBalance", b =>
                 {
                     b.Property<Guid>("Id")
@@ -670,6 +1050,113 @@ namespace ERP.Modules.Inventory.Data.Migrations
                         .HasConstraintName("fk_products_units_tenant_id_unit_id");
                 });
 
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.ProductionOrder", b =>
+                {
+                    b.HasOne("ERP.Modules.Inventory.Models.InventoryMovement", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ConsumptionMovementId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_production_orders_inventory_movements_tenant_id_consumption");
+
+                    b.HasOne("ERP.Modules.Inventory.Models.InventoryMovement", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ConsumptionReturnId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_production_orders_inventory_movements_tenant_id_consumption1");
+
+                    b.HasOne("ERP.Modules.Inventory.Models.Product", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ProductId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_production_orders_products_tenant_id_product_id");
+
+                    b.HasOne("ERP.Modules.Inventory.Models.InventoryMovement", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ReceiptMovementId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_production_orders_inventory_movements_tenant_id_receipt_mov");
+
+                    b.HasOne("ERP.Modules.Inventory.Models.InventoryMovement", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ReceiptReturnId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_production_orders_inventory_movements_tenant_id_receipt_ret");
+
+                    b.HasOne("ERP.Modules.Inventory.Models.ProductionRecipe", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "RecipeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_production_orders_production_recipes_tenant_id_recipe_id");
+
+                    b.HasOne("ERP.Modules.Inventory.Models.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "WarehouseId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_production_orders_warehouses_tenant_id_warehouse_id");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.ProductionOrderMaterial", b =>
+                {
+                    b.HasOne("ERP.Modules.Inventory.Models.ProductionOrder", null)
+                        .WithMany("Materials")
+                        .HasForeignKey("TenantId", "OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_production_order_materials_production_orders_tenant_id_orde");
+
+                    b.HasOne("ERP.Modules.Inventory.Models.Product", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ProductId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_production_order_materials_products_tenant_id_product_id");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.ProductionRecipe", b =>
+                {
+                    b.HasOne("ERP.Modules.Inventory.Models.ProductionRecipe", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PreviousVersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_production_recipes_production_recipes_tenant_id_previous_ve");
+
+                    b.HasOne("ERP.Modules.Inventory.Models.Product", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ProductId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_production_recipes_products_tenant_id_product_id");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.ProductionRecipeComponent", b =>
+                {
+                    b.HasOne("ERP.Modules.Inventory.Models.Product", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ProductId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_production_recipe_components_products_tenant_id_product_id");
+
+                    b.HasOne("ERP.Modules.Inventory.Models.ProductionRecipe", null)
+                        .WithMany("Components")
+                        .HasForeignKey("TenantId", "RecipeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_production_recipe_components_production_recipes_tenant_id_r");
+                });
+
             modelBuilder.Entity("ERP.Modules.Inventory.Models.StockBalance", b =>
                 {
                     b.HasOne("ERP.Modules.Inventory.Models.Product", null)
@@ -692,6 +1179,16 @@ namespace ERP.Modules.Inventory.Data.Migrations
             modelBuilder.Entity("ERP.Modules.Inventory.Models.InventoryMovement", b =>
                 {
                     b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.ProductionOrder", b =>
+                {
+                    b.Navigation("Materials");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.ProductionRecipe", b =>
+                {
+                    b.Navigation("Components");
                 });
 #pragma warning restore 612, 618
         }
