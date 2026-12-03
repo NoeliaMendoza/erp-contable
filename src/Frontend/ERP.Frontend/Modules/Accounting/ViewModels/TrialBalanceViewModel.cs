@@ -15,14 +15,22 @@ public sealed partial class TrialBalanceViewModel : ViewModelBase
 {
     private readonly TrialBalanceApi _api;
     private readonly TimeProvider _time;
+    private readonly Action<Guid, DateOnly, DateOnly>? _openLedger;
+    private (DateOnly From, DateOnly To)? _appliedRange;
 
-    public TrialBalanceViewModel(TrialBalanceApi api, TimeProvider? time = null)
+    public TrialBalanceViewModel(
+        TrialBalanceApi api,
+        TimeProvider? time = null,
+        Action<Guid, DateOnly, DateOnly>? openLedger = null)
     {
         _api = api;
         _time = time ?? TimeProvider.System;
+        _openLedger = openLedger;
         ResetDefaultDates();
         _ = LoadCommand.ExecuteAsync(null);
     }
+
+    public bool CanOpenLedger => _openLedger is not null;
 
     public ObservableCollection<TrialBalanceLineItem> Lines { get; } = [];
 
@@ -95,6 +103,7 @@ public sealed partial class TrialBalanceViewModel : ViewModelBase
 
             Totals = report.Totals;
             Reconciliation = report.Reconciliation;
+            _appliedRange = (report.From, report.To);
             RangeSummaryLabel = $"Intervalo inclusivo: {report.From.ToString("dd/MM/yyyy", CultureInfo.CurrentCulture)} al {report.To.ToString("dd/MM/yyyy", CultureInfo.CurrentCulture)} · {report.Items.Count} cuenta(s)";
             ReconciliationLabel = FormatReconciliation(report);
         });
@@ -115,6 +124,17 @@ public sealed partial class TrialBalanceViewModel : ViewModelBase
         IncludeZeroAccounts = false;
         FilterError = null;
         return LoadAsync();
+    }
+
+    [RelayCommand]
+    private void OpenLedger(TrialBalanceLineItem? line)
+    {
+        if (line is null || _openLedger is null || _appliedRange is not { } range)
+        {
+            return;
+        }
+
+        _openLedger(line.AccountId, range.From, range.To);
     }
 
     private void ResetDefaultDates()

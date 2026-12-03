@@ -30,6 +30,10 @@ public static class AccountingModule
         services.AddScoped<ManualJournalService>();
         services.AddScoped<TrialBalanceService>();
         services.AddScoped<ITrialBalanceService>(sp => sp.GetRequiredService<TrialBalanceService>());
+        services.AddScoped<GeneralLedgerService>();
+        services.AddScoped<IGeneralLedgerService>(sp => sp.GetRequiredService<GeneralLedgerService>());
+        services.AddScoped<FinancialStatementsService>();
+        services.AddScoped<IFinancialStatementsService>(sp => sp.GetRequiredService<FinancialStatementsService>());
 
         // ACC-04: el contrato y el servicio de configuración son el mismo objeto; otros módulos solo
         // ven IPostingAccountMap y la pantalla de Contabilidad usa además las operaciones de escritura.

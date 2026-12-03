@@ -176,4 +176,7 @@ Queda abierto, y no depende de #17:
 - **PR #78 (reversos, devoluciones y ajustes de inventario):** ya integrado en `main` (`ReverseAsync`, `PostPurchaseReturnAsync`,
   `PostSaleReturnAsync`, `PostInventoryAdjustmentAsync` y `ValidateZeroSaleReturnAsync`); estos asientos ya participan en el
   libro diario y en el balance de comprobación.
-- **Estados financieros completos (#55):** fuera de esta entrega; reutilizarán `ITrialBalanceService`.
+- **ACC-05 (#55, libro mayor y estados financieros iniciales):** implementados en `feature/accounting-mayor-estados`
+  (sobre la base del PR #80 ya integrado): `IGeneralLedgerService`,
+  `IFinancialStatementsService`, endpoints `/api/v1/accounting/ledger` y `/api/v1/accounting/statements/*`, y pantallas
+  con navegación al mayor, detalle del asiento y documento de origen. Ver [acc05-mayor-estados.md](acc05-mayor-estados.md).

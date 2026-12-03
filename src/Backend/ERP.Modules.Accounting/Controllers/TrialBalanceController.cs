@@ -1,6 +1,7 @@
 using ERP.Infrastructure.Web;
 using ERP.Modules.Accounting.Contracts;
 using ERP.Modules.Accounting.Dtos;
+using ERP.Modules.Accounting.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
@@ -11,8 +12,6 @@ namespace ERP.Modules.Accounting.Controllers;
 [Tags("Accounting")]
 public sealed class TrialBalanceController(ITrialBalanceService service, TimeProvider time) : ApiControllerBase
 {
-    private static readonly TimeZoneInfo EcuadorTimeZone = TimeZoneInfo.FindSystemTimeZoneById("America/Guayaquil");
-
     [HttpGet]
     [RequirePermission(AccountingPermissions.EntriesRead)]
     public async Task<ActionResult<TrialBalanceResponse>> Get(
@@ -38,7 +37,7 @@ public sealed class TrialBalanceController(ITrialBalanceService service, TimePro
         }
         else
         {
-            var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time.GetUtcNow(), EcuadorTimeZone).DateTime);
+            var today = EcuadorClock.Today(time);
             effectiveFrom = new DateOnly(today.Year, today.Month, 1);
             effectiveTo = new DateOnly(today.Year, today.Month, DateTime.DaysInMonth(today.Year, today.Month));
         }

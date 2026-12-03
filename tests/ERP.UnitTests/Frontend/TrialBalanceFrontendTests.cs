@@ -231,12 +231,53 @@ public sealed class TrialBalanceFrontendTests
         Assert.Equal($"/api/v1/accounting/trial-balance?from={expectedFrom}&to={expectedTo}", Assert.Single(urls));
     }
 
+    [Fact]
+    public async Task Ver_mayor_conserva_el_rango_aplicado_aunque_se_editen_fechas_o_falle_una_consulta()
+    {
+        var opened = new List<(Guid AccountId, DateOnly From, DateOnly To)>();
+        var failNext = false;
+        var vm = CreateViewModel(req =>
+        {
+            if (failNext)
+            {
+                return Json(HttpStatusCode.InternalServerError, """{"detail":"Error temporal"}""");
+            }
+
+            return Json(HttpStatusCode.OK, ReportJson("2026-02-01", "2026-02-28"));
+        }, openLedger: (id, from, to) => opened.Add((id, from, to)));
+
+        await vm.LoadCommand.ExecutionTask!;
+
+        // 1) Se editan fechas a marzo sin consultar: «Ver mayor» debe abrir febrero.
+        vm.From = new DateTime(2026, 3, 1);
+        vm.To = new DateTime(2026, 3, 31);
+        vm.OpenLedgerCommand.Execute(vm.Lines[0]);
+        Assert.Equal((vm.Lines[0].AccountId, new DateOnly(2026, 2, 1), new DateOnly(2026, 2, 28)), opened[^1]);
+
+        // 2) Consulta inválida o fallida tampoco altera el rango asociado a las filas vigentes.
+        vm.From = new DateTime(2026, 4, 1);
+        vm.To = new DateTime(2026, 3, 1);
+        await vm.FilterCommand.ExecuteAsync(null);
+        Assert.NotNull(vm.FilterError);
+        vm.OpenLedgerCommand.Execute(vm.Lines[0]);
+        Assert.Equal((vm.Lines[0].AccountId, new DateOnly(2026, 2, 1), new DateOnly(2026, 2, 28)), opened[^1]);
+
+        failNext = true;
+        vm.From = new DateTime(2026, 3, 1);
+        vm.To = new DateTime(2026, 3, 31);
+        await vm.FilterCommand.ExecuteAsync(null);
+        Assert.NotNull(vm.ErrorMessage);
+        vm.OpenLedgerCommand.Execute(vm.Lines[0]);
+        Assert.Equal((vm.Lines[0].AccountId, new DateOnly(2026, 2, 1), new DateOnly(2026, 2, 28)), opened[^1]);
+    }
+
     private static TrialBalanceViewModel CreateViewModel(
         Func<HttpRequestMessage, HttpResponseMessage> responder,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        Action<Guid, DateOnly, DateOnly>? openLedger = null)
     {
         var api = new ErpApiClient(new HttpClient(new StubHandler(responder)) { BaseAddress = new Uri("https://api.test/") });
-        return new TrialBalanceViewModel(new TrialBalanceApi(api), clock ?? FixedClock);
+        return new TrialBalanceViewModel(new TrialBalanceApi(api), clock ?? FixedClock, openLedger);
     }
 
     private static HttpResponseMessage Json(HttpStatusCode status, string body) =>

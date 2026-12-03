@@ -58,8 +58,8 @@
 
     <Border Classes="card" IsVisible="{Binding HasLines}">
       <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-        <StackPanel MinWidth="1060" Spacing="6">
-          <Grid ColumnDefinitions="110,220,90,100,100,100,100,100,100,110" ColumnSpacing="8">
+        <StackPanel MinWidth="1170" Spacing="6">
+          <Grid ColumnDefinitions="110,220,90,100,100,100,100,100,100,110,100" ColumnSpacing="8">
             <TextBlock Classes="muted" Text="Código" />
             <TextBlock Grid.Column="1" Classes="muted" Text="Cuenta" />
             <TextBlock Grid.Column="2" Classes="muted" Text="Naturaleza" />
@@ -70,11 +70,12 @@
             <TextBlock Grid.Column="7" Classes="muted" Text="Fin. Deudor" HorizontalAlignment="Right" />
             <TextBlock Grid.Column="8" Classes="muted" Text="Fin. Acreedor" HorizontalAlignment="Right" />
             <TextBlock Grid.Column="9" Classes="muted" Text="Saldo final" HorizontalAlignment="Right" />
+            <TextBlock Grid.Column="10" Classes="muted" Text="Mayor" />
           </Grid>
           <ItemsControl ItemsSource="{Binding Lines}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="acc:TrialBalanceLineItem">
-                <Grid ColumnDefinitions="110,220,90,100,100,100,100,100,100,110" ColumnSpacing="8" Margin="0,3">
+                <Grid ColumnDefinitions="110,220,90,100,100,100,100,100,100,110,100" ColumnSpacing="8" Margin="0,3">
                   <TextBlock Text="{Binding Code}" VerticalAlignment="Center" />
                   <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextWrapping="Wrap" />
                   <TextBlock Grid.Column="2" Classes="muted" Text="{Binding NatureLabel}" VerticalAlignment="Center" />
@@ -85,12 +86,15 @@
                   <TextBlock Grid.Column="7" Text="{Binding ClosingDebtorLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
                   <TextBlock Grid.Column="8" Text="{Binding ClosingCreditorLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
                   <TextBlock Grid.Column="9" Text="{Binding NaturalClosingLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                  <Button Grid.Column="10" Content="Ver mayor" CommandParameter="{Binding}"
+                          IsVisible="{Binding $parent[UserControl].((vm:TrialBalanceViewModel)DataContext).CanOpenLedger}"
+                          Command="{Binding $parent[UserControl].((vm:TrialBalanceViewModel)DataContext).OpenLedgerCommand}" />
                 </Grid>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
           <Border Classes="card" IsVisible="{Binding Totals, Converter={x:Static ObjectConverters.IsNotNull}}">
-            <Grid ColumnDefinitions="110,220,90,100,100,100,100,100,100,110" ColumnSpacing="8">
+            <Grid ColumnDefinitions="110,220,90,100,100,100,100,100,100,110,100" ColumnSpacing="8">
               <TextBlock Classes="h2" Text="Totales" VerticalAlignment="Center" />
               <TextBlock Grid.Column="1" Classes="muted" Text="Suma de columnas mostradas" VerticalAlignment="Center" />
               <TextBlock Grid.Column="2" Text="" />

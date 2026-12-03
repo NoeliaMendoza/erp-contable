@@ -55,11 +55,14 @@ se mantiene para cambios posteriores. En el estado actual:
 - **`ITrialBalanceService`** publicado en `ERP.Modules.Accounting.Contracts` (`GetAsync(TrialBalanceQuery, CancellationToken)`):
   entrega complementaria de #36 para consulta del balance de comprobación (saldo inicial, movimientos del intervalo,
   saldo final, totales y conciliación con el libro diario) y reutilización en los estados financieros de #55.
-- **Asientos manuales y balance de comprobación** (entrega complementaria de #36 para revisión de Noe):
-  API `GET /api/v1/accounting/trial-balance`, `POST /api/v1/accounting/manual-entries` y sus pantallas en el escritorio;
-  reutilizan `IAccountingPostingService.PostAsync` y mantienen inmutable `/api/v1/journal-entries`.
-- **Pendiente fuera de Contabilidad:** adopción de `IPostingAccountMap` en Ventas y Compras por sus responsables
-  (y los estados financieros completos corresponden a #55). PR #78 ya incorporó ajustes de inventario, reversos y devoluciones.
+- **`IGeneralLedgerService` y `IFinancialStatementsService`** publicados en `ERP.Modules.Accounting.Contracts` (#55, sobre la
+  base ya integrada del PR #80): libro mayor paginado por cuenta y rango inclusivo, estado de resultados
+  y estado de situación financiera calculados desde `ITrialBalanceService`.
+- **Asientos manuales, balance de comprobación, mayor y estados iniciales** (#36 complementario + #55 para revisión de Noe):
+  API `/api/v1/accounting/{trial-balance,manual-entries,ledger,statements/income-statement,statements/balance-sheet}` y pantallas
+  en el escritorio; reutilizan `IAccountingPostingService.PostAsync` y `ITrialBalanceService`, manteniendo inmutable `/api/v1/journal-entries`.
+- **Pendiente fuera de Contabilidad:** adopción de `IPostingAccountMap` en Ventas y Compras por sus responsables. PR #78 ya
+  incorporó ajustes de inventario, reversos y devoluciones.
 El estado de cada decisión y la revisión requerida por Noe, Compras y Ventas constan en [modulos/acuerdo02-propuesta.md](modulos/acuerdo02-propuesta.md).
 
 ### Entrada y resultado
@@ -406,6 +409,17 @@ Reglas de seguridad y trazabilidad para asientos manuales:
   que no se puede elegir empresa ni suplantar documentos de Ventas, Compras o Inventario.
 - `/api/v1/journal-entries` permanece estrictamente de solo lectura (`GET` y `GET /{id}`); `POST/PUT/DELETE` sobre
   `/api/v1/journal-entries` siguen respondiendo `405 Method Not Allowed`. Los asientos contabilizados nunca se editan ni borran.
+
+### Libro mayor y estados financieros iniciales (ACC-05, #55)
+
+Implementado sobre `feature/accounting-mayor-estados` (partiendo de la base integrada del PR `#80`), sin
+migraciones ni cambios en tablas existentes; reglas contables y ejemplos en [modulos/acc05-mayor-estados.md](modulos/acc05-mayor-estados.md):
+
+| Endpoint / Contrato | Permiso | Comportamiento |
+|---|---|---|
+| `GET /api/v1/accounting/ledger?accountId=&from=&to=&page=&pageSize=` / `IGeneralLedgerService` | `accounting.entries.read` | Saldo anterior (`< from`), movimientos en orden cronológico determinista (`accounting_date, posted_at_utc, journal_entry_id, line_number`) con `RunningBalance` continuo entre páginas y saldo final (`<= to`). Incluye cuentas inactivas con histórico, reversos/devoluciones y excluye borradores; no duplica hijas en padres. `404` si la cuenta no existe o es ajena; `422 general_ledger_date_range_invalid` si `from > to`. |
+| `GET /api/v1/accounting/statements/income-statement?from=&to=` / `IFinancialStatementsService` | `accounting.entries.read` | Calculado desde `ITrialBalanceService` clasificando por `AccountKind` (`Income`: Haber - Debe; `Expense`: Debe - Haber), reflejando cuentas de naturaleza contraria y utilidad/pérdida. `422 income_statement_date_range_invalid` si `from > to`. |
+| `GET /api/v1/accounting/statements/balance-sheet?asOf=` / `IFinancialStatementsService` | `accounting.entries.read` | Una sola consulta a `ITrialBalanceService` con inicio del año fiscal (`1 de enero` del año de `asOf`). Separa `EquityAccountsTotal`, `PriorPeriodsNetResult` (no cerrados `< 1 de enero`) y `CurrentPeriodNetResult` (`[1 de enero, asOf]`) sin duplicarlos, cumpliendo `TotalAssets = TotalLiabilities + TotalEquity`. |
 
 ### Configuración de cuentas y transacción del documento
 
