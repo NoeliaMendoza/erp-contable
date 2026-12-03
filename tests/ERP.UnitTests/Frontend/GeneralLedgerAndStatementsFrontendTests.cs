@@ -14,7 +14,7 @@ namespace ERP.UnitTests.Frontend;
 /// Pantallas «Libro mayor», «Estado de resultados» y «Estado de situación financiera» (#55), además de la
 /// navegación desde los saldos al mayor, al detalle del asiento y al documento de origen.
 /// </summary>
-public sealed class GeneralLedgerAndStatementsFrontendTests
+public sealed partial class GeneralLedgerAndStatementsFrontendTests
 {
     private static readonly Guid AccountCashId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid AccountIncomeId = Guid.Parse("22222222-2222-2222-2222-222222222222");
