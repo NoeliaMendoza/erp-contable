@@ -57,20 +57,22 @@ public sealed partial class BudgetsViewModel : ViewModelBase
     private async Task InitializeAsync()
     {
         if (IsBusy) { return; }
-        var loaded = false;
+        var loading = _api.OptionsAsync();
         await RunAsync(async () =>
         {
-            var options = await _api.OptionsAsync();
+            var options = await loading;
+            var selectedAccountId = FormAccount?.Id;
+            var selectedCenter = FormCenter;
             Accounts.Clear();
             foreach (var account in options.Accounts) { Accounts.Add(account); }
+            FormAccount = Accounts.FirstOrDefault(a => a.Id == selectedAccountId);
             Centers.Clear();
             var unassigned = new CostCenterChoice(null, "Sin centro");
             Centers.Add(unassigned);
             foreach (var center in options.Centers) { Centers.Add(new CostCenterChoice(center.Id, center.Display)); }
-            FormCenter = unassigned;
-            loaded = true;
+            FormCenter = selectedCenter is null ? null : Centers.FirstOrDefault(c => c.Id == selectedCenter.Id);
         });
-        if (loaded) { await LoadAsync(); }
+        if (loading.IsCompletedSuccessfully) { await LoadAsync(); }
     }
 
     [RelayCommand]
@@ -145,13 +147,9 @@ public sealed partial class BudgetsViewModel : ViewModelBase
         }
 
         FormError = null;
-        var saved = false;
-        await RunAsync(async () =>
-        {
-            await _api.SaveBudgetAsync(new SaveBudgetPayload(Year, FormMonth.Value, FormAccount.Id, FormCenter.Id, negative ? -amount : amount));
-            saved = true;
-        });
-        if (saved) { SuccessMessage = "Presupuesto mensual guardado."; await LoadAsync(); }
+        var saving = _api.SaveBudgetAsync(new SaveBudgetPayload(Year, FormMonth.Value, FormAccount.Id, FormCenter.Id, negative ? -amount : amount));
+        await RunAsync(() => saving);
+        if (saving.IsCompletedSuccessfully) { SuccessMessage = "Presupuesto mensual guardado."; await LoadAsync(); }
     }
 
     [RelayCommand]

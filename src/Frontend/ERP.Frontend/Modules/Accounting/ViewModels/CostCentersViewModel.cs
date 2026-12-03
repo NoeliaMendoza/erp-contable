@@ -80,13 +80,9 @@ public sealed partial class CostCentersViewModel : ViewModelBase
 
         FormError = null;
         SuccessMessage = null;
-        var saved = false;
-        await RunAsync(async () =>
-        {
-            await _api.SaveCenterAsync(Editing?.Id, new SaveCenterPayload(Code.Trim(), Name.Trim()));
-            saved = true;
-        });
-        if (saved)
+        var saving = _api.SaveCenterAsync(Editing?.Id, new SaveCenterPayload(Code.Trim(), Name.Trim()));
+        await RunAsync(() => saving);
+        if (saving.IsCompletedSuccessfully)
         {
             NewCenter();
             SuccessMessage = "Centro guardado.";
@@ -100,8 +96,8 @@ public sealed partial class CostCentersViewModel : ViewModelBase
     private async Task ConfirmToggleAsync()
     {
         if (!CanWrite || IsBusy || PendingToggle is not { } center) { return; }
-        var saved = false;
-        await RunAsync(async () => { await _api.StatusAsync(center.Id, !center.IsActive); saved = true; });
-        if (saved) { PendingToggle = null; await LoadAsync(); }
+        var saving = _api.StatusAsync(center.Id, !center.IsActive);
+        await RunAsync(() => saving);
+        if (saving.IsCompletedSuccessfully) { PendingToggle = null; await LoadAsync(); }
     }
 }

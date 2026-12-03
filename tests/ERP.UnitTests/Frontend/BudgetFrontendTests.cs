@@ -319,6 +319,77 @@ public sealed class BudgetFrontendTests
         Assert.Equal(2027, vm.Report!.Year);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Guardados_fallidos_o_cancelados_conservan_el_borrador_sin_anunciar_exito_ni_recargar(bool cancel)
+    {
+        HttpResponseMessage Failure()
+        {
+            if (cancel) { throw new OperationCanceledException(); }
+            return Json(new { detail = "No se pudo guardar" }, HttpStatusCode.Conflict);
+        }
+
+        var centerReads = 0;
+        var centersClient = Client(request =>
+        {
+            if (request.Method != HttpMethod.Get) { return Failure(); }
+            centerReads++;
+            return Json(new PagedResult<CostCenterItem>([Center()], 1, 1, 20));
+        });
+        var centers = new CostCentersViewModel(new BudgetApi(centersClient), Session("accounting.cost-centers.write"));
+        await centers.LoadCommand.ExecutionTask!;
+        centers.Code = "NUEVO"; centers.Name = "Borrador";
+        await centers.SaveCommand.ExecuteAsync(null);
+        Assert.Equal("Borrador", centers.Name);
+        Assert.Null(centers.SuccessMessage);
+        Assert.Equal(1, centerReads);
+        centers.RequestToggleCommand.Execute(centers.Centers[0]);
+        await centers.ConfirmToggleCommand.ExecuteAsync(null);
+        Assert.NotNull(centers.PendingToggle);
+        Assert.Equal(1, centerReads);
+        Assert.False(centers.IsBusy);
+
+        var budgetReads = 0;
+        var failOptions = false;
+        var options = Options();
+        var budgetClient = Client(request =>
+        {
+            if (request.Method != HttpMethod.Get) { return Failure(); }
+            budgetReads++;
+            if (failOptions) { return Failure(); }
+            return request.RequestUri!.AbsolutePath.EndsWith("/options", StringComparison.Ordinal) ? Json(options) : Json(Report());
+        });
+        var budget = new BudgetsViewModel(new BudgetApi(budgetClient), Session("accounting.budgets.write"), new EcuadorBoundaryClock());
+        await budget.InitializeCommand.ExecutionTask!;
+        var previous = budget.Report;
+        budget.FormAccount = budget.Accounts[0]; budget.FormCenter = budget.Centers[1]; budget.AmountText = "10";
+        await budget.SaveCommand.ExecuteAsync(null);
+        Assert.Same(previous, budget.Report);
+        Assert.Equal("10", budget.AmountText);
+        Assert.Null(budget.SuccessMessage);
+        Assert.Equal(2, budgetReads);
+        Assert.False(budget.IsBusy);
+        Assert.Equal(cancel, budget.ErrorMessage is null);
+        failOptions = true;
+        await budget.InitializeCommand.ExecuteAsync(null);
+        Assert.Equal(3, budgetReads);
+        Assert.Same(previous, budget.Report);
+        failOptions = false;
+        await budget.InitializeCommand.ExecuteAsync(null);
+        Assert.Equal(CenterId, budget.FormCenter!.Id);
+        Assert.Equal(ExpenseId, budget.FormAccount!.Id);
+        options = options with { Centers = [] };
+        await budget.InitializeCommand.ExecuteAsync(null);
+        Assert.Null(budget.FormCenter);
+        var beforeInvalidSave = budgetReads;
+        await budget.SaveCommand.ExecuteAsync(null);
+        Assert.Equal(beforeInvalidSave, budgetReads);
+        Assert.NotNull(budget.FormError);
+        await budget.InitializeCommand.ExecuteAsync(null);
+        Assert.Null(budget.FormCenter);
+    }
+
     private static BudgetOptionsItem Options() => new([
         new(ExpenseId, "5.1", "Gastos", "Expense", "Debit"), new(RevenueId, "4.1", "Ventas", "Income", "Credit")], [Center()]);
 
