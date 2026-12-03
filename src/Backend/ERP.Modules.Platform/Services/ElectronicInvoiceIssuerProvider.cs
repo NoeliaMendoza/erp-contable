@@ -41,11 +41,15 @@ public sealed class ElectronicInvoiceIssuerProvider(
                 .ToArray();
 
             if (candidates.Length == 0)
+            {
                 throw new DomainException("sales_issuer_configuration_missing",
                     "Configure un contribuyente, establecimiento activo y punto de emisión activo en Plataforma.");
+            }
             if (candidates.Length > 1)
+            {
                 throw new DomainException("sales_issuer_selection_required",
                     "Seleccione el establecimiento y punto de emisión para generar la factura simulada.");
+            }
             return candidates[0];
         }, cancellationToken);
 }

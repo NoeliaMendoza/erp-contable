@@ -20,10 +20,8 @@ public sealed class SriAccessKeyGeneratorTests
     }
 
     [Fact]
-    public void Usa_el_digito_de_control_del_ejemplo_de_la_ficha_tecnica()
-    {
+    public void Usa_el_digito_de_control_del_ejemplo_de_la_ficha_tecnica() =>
         Assert.Equal('6', SriAccessKeyGenerator.CalculateVerifier("41261533".PadLeft(48, '0')));
-    }
 
     [Fact]
     public void Rechaza_secuencial_o_datos_de_emisor_fuera_del_formato()

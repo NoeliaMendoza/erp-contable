@@ -13,12 +13,18 @@ public sealed class SriAccessKeyGenerator(Func<int>? numericCode = null) : IAcce
     {
         ArgumentNullException.ThrowIfNull(emitter);
         if (emitter.TenantId == Guid.Empty || emitter.TaxpayerId == Guid.Empty)
+        {
             throw new ArgumentException("La referencia del emisor requiere tenant y contribuyente.", nameof(emitter));
+        }
         if (emitter.EstablishmentCode.Length != 3 || !DigitsOnly(emitter.EstablishmentCode)
             || emitter.EmissionPointCode.Length != 3 || !DigitsOnly(emitter.EmissionPointCode))
+        {
             throw new ArgumentException("Establecimiento y punto de emisión deben tener tres dígitos.", nameof(emitter));
+        }
         if (sequential is < 1 or > 999_999_999)
+        {
             throw new ArgumentOutOfRangeException(nameof(sequential), "El secuencial debe caber en nueve dígitos.");
+        }
 
         var documentCode = type switch
         {
@@ -30,11 +36,15 @@ public sealed class SriAccessKeyGenerator(Func<int>? numericCode = null) : IAcce
             _ => throw new ArgumentOutOfRangeException(nameof(type)),
         };
         if (!Enum.IsDefined(environment))
+        {
             throw new ArgumentOutOfRangeException(nameof(environment));
+        }
 
         var code = _numericCode();
         if (code is < 0 or > 99_999_999)
+        {
             throw new InvalidOperationException("El código numérico debe tener hasta ocho dígitos.");
+        }
 
         var body = string.Concat(
             issueDate.ToString("ddMMyyyy", CultureInfo.InvariantCulture),
@@ -52,7 +62,9 @@ public sealed class SriAccessKeyGenerator(Func<int>? numericCode = null) : IAcce
     public static char CalculateVerifier(string first48Digits)
     {
         if (first48Digits.Length != 48 || !DigitsOnly(first48Digits))
+        {
             throw new ArgumentException("El dígito verificador se calcula sobre 48 dígitos.", nameof(first48Digits));
+        }
 
         var sum = 0;
         var factor = 2;
@@ -69,7 +81,9 @@ public sealed class SriAccessKeyGenerator(Func<int>? numericCode = null) : IAcce
     private static string ValidateRuc(string ruc)
     {
         if (ruc.Length != 13 || !DigitsOnly(ruc))
+        {
             throw new ArgumentException("El RUC del emisor debe tener trece dígitos.", nameof(ruc));
+        }
         return ruc;
     }
 

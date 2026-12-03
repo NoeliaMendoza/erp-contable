@@ -61,10 +61,14 @@ public sealed class Customer : ITenantOwned
         var identification = EcuadorIdentificationCatalog.Validate(data.IdentificationType,
             data.IdentificationNumber, EcuadorIdentificationSubject.Customer);
         if (!identification.IsValid)
+        {
             throw new DomainException("customer_identification_invalid", identification.Error!);
+        }
         if (identification.NormalizedNumber.Length > IdentificationNumberMaxLength)
+        {
             throw new DomainException("customer_identification_invalid",
                 $"El número de identificación admite máximo {IdentificationNumberMaxLength} caracteres.");
+        }
 
         IdentificationNumber = identification.NormalizedNumber;
         Name = NormalizeRequiredText(data.Name, NameMaxLength, "customer_name", "El nombre");

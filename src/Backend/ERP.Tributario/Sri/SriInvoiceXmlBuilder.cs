@@ -52,7 +52,9 @@ public sealed class SriInvoiceXmlBuilder : IElectronicDocumentXmlBuilder
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (document is not SriInvoiceXmlData data)
+        {
             throw new ArgumentException($"El documento debe ser {nameof(SriInvoiceXmlData)}.", nameof(document));
+        }
         return Task.FromResult(Build(data));
     }
 
@@ -127,10 +129,7 @@ public sealed class SriInvoiceXmlBuilder : IElectronicDocumentXmlBuilder
     {
         ArgumentNullException.ThrowIfNull(document);
         var schemas = LoadSchemaSet();
-        var errors = new List<string>();
-        document.Validate(schemas, (_, args) => errors.Add(args.Message), addSchemaInfo: false);
-        if (errors.Count > 0)
-            throw new XmlSchemaValidationException(string.Join(" ", errors));
+        document.Validate(schemas, (_, args) => throw new XmlSchemaValidationException(args.Message), addSchemaInfo: false);
     }
 
     private static XmlSchemaSet LoadSchemaSet()
@@ -155,16 +154,24 @@ public sealed class SriInvoiceXmlBuilder : IElectronicDocumentXmlBuilder
     {
         ArgumentNullException.ThrowIfNull(data);
         if (data.Lines.Count == 0)
+        {
             throw new ArgumentException("La factura debe contener al menos un detalle.", nameof(data));
+        }
         if (data.Environment != SriEnvironment.Pruebas)
+        {
             throw new ArgumentException("La factura simulada solo admite el ambiente de pruebas.", nameof(data));
+        }
         if (data.IssuerRuc.Length != 13 || !DigitsOnly(data.IssuerRuc)
             || data.AccessKey.Length != 49 || !DigitsOnly(data.AccessKey))
+        {
             throw new ArgumentException("El RUC y la clave de acceso deben respetar el formato SRI.", nameof(data));
+        }
         if (data.Sequential is < 1 or > 999_999_999 || data.EstablishmentCode.Length != 3
             || data.EmissionPointCode.Length != 3 || !DigitsOnly(data.EstablishmentCode)
             || !DigitsOnly(data.EmissionPointCode))
+        {
             throw new ArgumentException("Serie y secuencial no respetan el formato SRI.", nameof(data));
+        }
     }
 
     private static XElement Element(string name, string value) => new(name, value);
