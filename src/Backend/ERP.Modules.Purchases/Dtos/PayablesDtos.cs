@@ -6,10 +6,14 @@ namespace ERP.Modules.Purchases.Dtos;
 public sealed record RegisterPurchasePaymentRequest(
     [property: JsonRequired] Guid IdempotencyKey,
     [property: JsonRequired] decimal Amount,
-    DateOnly? PaymentDate = null);
+    DateOnly? PaymentDate = null,
+    string? Method = null,
+    Guid? BankAccountId = null,
+    string? Reference = null);
 
 public sealed record PurchasePaymentResponse(
-    Guid Id, Guid PurchaseId, DateOnly PaymentDate, decimal Amount, decimal BalanceAfter, Guid JournalEntryId);
+    Guid Id, Guid PurchaseId, DateOnly PaymentDate, decimal Amount, decimal BalanceAfter, Guid JournalEntryId,
+    string Method = "Cash", Guid? BankAccountId = null, string? Reference = null);
 
 public sealed record PayableDocumentResponse(
     Guid Id, string Number, Guid SupplierId, string SupplierName, DateOnly PurchaseDate, DateOnly DueDate,

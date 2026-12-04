@@ -105,6 +105,7 @@ public sealed class PurchasePayablesService(
         db.InSharedTenantTransactionAsync(sharedTransaction, async token =>
         {
             ValidatePayment(request);
+            var details = PurchasePaymentDetails.Parse(request.Method, request.Reference, request.BankAccountId);
             var tenantId = tenant.RequireTenantId();
             await LockAsync($"{tenantId:D}|purchases:payment:{request.IdempotencyKey:D}", token);
             await LockAsync($"{tenantId:D}|purchases:receipt:{purchaseId:D}", token);
@@ -115,7 +116,7 @@ public sealed class PurchasePayablesService(
             var previous = await db.PurchasePayments.AsNoTracking()
                 .SingleOrDefaultAsync(payment => payment.IdempotencyKey == request.IdempotencyKey, token);
             if (previous is not null)
-                return Replay(previous, purchaseId, request);
+                return Replay(previous, purchaseId, request, details);
 
             if (purchase.Status != PurchaseStatus.Confirmed || purchase.DueDate is null || purchase.PayableAccountCode is not { } payable)
                 throw new DomainException("purchase_not_payable", "Solo se pueden pagar compras a crédito confirmadas.");
@@ -131,10 +132,9 @@ public sealed class PurchasePayablesService(
             if (date < purchase.PurchaseDate)
                 throw new DomainException("purchase_payment_date_invalid", "La fecha del pago no puede ser anterior a la compra.");
 
-            var mapping = await accounts.ResolveAsync([PostingAccountFunction.Cash], token);
-            var cash = mapping[PostingAccountFunction.Cash];
-            if (cash == payable)
-                throw new DomainException("purchase_payment_accounts_invalid", "Caja y Cuentas por pagar deben ser cuentas distintas.");
+            var fundingAccount = await ResolveFundingAccountAsync(details, token);
+            if (fundingAccount == payable)
+                throw new DomainException("purchase_payment_accounts_invalid", "La cuenta de salida y Cuentas por pagar deben ser distintas.");
 
             var paymentId = Guid.CreateVersion7();
             var posting = await accounting.PostAsync(new PostingRequest(
@@ -142,10 +142,10 @@ public sealed class PurchasePayablesService(
                 $"Pago de compra {purchase.Number}",
                 [
                     new PostingLine(payable, request.Amount, 0m, "Pago a proveedor"),
-                    new PostingLine(cash, 0m, request.Amount, "Salida de caja"),
+                    new PostingLine(fundingAccount, 0m, request.Amount, details.BankAccountId.HasValue ? "Transferencia bancaria" : "Salida de caja"),
                 ]), token);
             var payment = PurchasePayment.Create(paymentId, purchase, request.IdempotencyKey, date, request.Amount,
-                balance - request.Amount, posting.JournalEntryId, now, tenant.UserId);
+                balance - request.Amount, posting.JournalEntryId, now, tenant.UserId, details);
             db.PurchasePayments.Add(payment);
             await db.SaveChangesAsync(token);
             return ToResponse(payment);
@@ -162,10 +162,26 @@ public sealed class PurchasePayablesService(
             .Sum(payment => (decimal?)payment.Amount) ?? 0m
         select new PendingDocument { Purchase = purchase, Balance = purchase.TotalCost - paid };
 
-    private static PurchasePaymentResponse Replay(PurchasePayment previous, Guid purchaseId, RegisterPurchasePaymentRequest request)
+    private async Task<string> ResolveFundingAccountAsync(PurchasePaymentDetails details, CancellationToken ct)
+    {
+        if (details.BankAccountId is not { } bankId)
+        {
+            var mapping = await accounts.ResolveAsync([PostingAccountFunction.Cash], ct);
+            return mapping[PostingAccountFunction.Cash];
+        }
+
+        return await db.BankAccounts.Where(bank => bank.Id == bankId && bank.IsActive)
+            .Select(bank => bank.LedgerAccountCode).SingleOrDefaultAsync(ct)
+            ?? throw new DomainException("purchase_payment_bank_unavailable", "La cuenta bancaria no está disponible en la empresa activa.");
+    }
+
+    private static PurchasePaymentResponse Replay(PurchasePayment previous, Guid purchaseId, RegisterPurchasePaymentRequest request,
+        PurchasePaymentDetails details)
     {
         if (previous.PurchaseId != purchaseId || previous.Amount != request.Amount
-            || (request.PaymentDate is { } requested && previous.PaymentDate != requested))
+            || (request.PaymentDate is { } requested && previous.PaymentDate != requested)
+            || previous.Method != details.Method || previous.BankAccountId != details.BankAccountId
+            || previous.Reference != details.Reference)
             throw new ConflictException("purchase_payment_idempotency_conflict", "La clave de pago ya se usó con otros datos.");
         return ToResponse(previous);
     }
@@ -182,5 +198,6 @@ public sealed class PurchasePayablesService(
     }
 
     private static PurchasePaymentResponse ToResponse(PurchasePayment payment) =>
-        new(payment.Id, payment.PurchaseId, payment.PaymentDate, payment.Amount, payment.BalanceAfter, payment.JournalEntryId);
+        new(payment.Id, payment.PurchaseId, payment.PaymentDate, payment.Amount, payment.BalanceAfter, payment.JournalEntryId,
+            payment.Method.ToString(), payment.BankAccountId, payment.Reference);
 }

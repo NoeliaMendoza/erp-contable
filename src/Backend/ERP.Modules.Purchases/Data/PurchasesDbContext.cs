@@ -24,6 +24,7 @@ public sealed class PurchasesDbContext(
     public DbSet<Purchase> Purchases => Set<Purchase>();
     public DbSet<PurchaseLine> PurchaseLines => Set<PurchaseLine>();
     public DbSet<PurchasePayment> PurchasePayments => Set<PurchasePayment>();
+    public DbSet<PurchaseBankAccount> BankAccounts => Set<PurchaseBankAccount>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -93,17 +94,33 @@ public sealed class PurchasesDbContext(
                 .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
 
+        modelBuilder.Entity<PurchaseBankAccount>(b =>
+        {
+            b.ToTable("bank_accounts");
+            b.HasKey(x => x.Id);
+            b.HasAlternateKey(x => new { x.TenantId, x.Id });
+            b.Property(x => x.Name).HasMaxLength(PurchaseBankAccount.NameMaxLength).IsRequired();
+            b.Property(x => x.LastFour).HasMaxLength(4).IsRequired();
+            b.Property(x => x.LedgerAccountCode).HasMaxLength(PurchaseBankAccount.LedgerCodeMaxLength).IsRequired();
+        });
+
         modelBuilder.Entity<PurchasePayment>(b =>
         {
             b.ToTable("purchase_payments", table =>
             {
                 table.HasCheckConstraint("ck_purchase_payments_positive_amount", "amount > 0");
                 table.HasCheckConstraint("ck_purchase_payments_nonnegative_balance", "balance_after >= 0");
+                table.HasCheckConstraint("ck_purchase_payments_method_details",
+                    "(method = 'Cash' AND bank_account_id IS NULL) OR (method = 'BankTransfer' AND bank_account_id IS NOT NULL AND reference IS NOT NULL AND length(btrim(reference)) > 0)");
             });
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
             b.Property(x => x.Amount).HasPrecision(18, 2);
             b.Property(x => x.BalanceAfter).HasPrecision(18, 2);
+            b.Property(x => x.Method).HasConversion<string>().HasMaxLength(16).HasDefaultValue(PurchasePaymentMethod.Cash);
+            b.Property(x => x.Reference).HasMaxLength(PurchasePaymentDetails.ReferenceMaxLength);
+            b.HasOne<PurchaseBankAccount>().WithMany().HasForeignKey(x => new { x.TenantId, x.BankAccountId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<Purchase>().WithMany().HasForeignKey(x => new { x.TenantId, x.PurchaseId })
                 .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });

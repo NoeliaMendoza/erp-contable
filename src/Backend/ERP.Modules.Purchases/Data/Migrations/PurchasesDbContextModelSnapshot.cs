@@ -115,6 +115,48 @@ namespace ERP.Modules.Purchases.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ERP.Modules.Purchases.Models.PurchaseBankAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("LastFour")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasColumnName("last_four");
+
+                    b.Property<string>("LedgerAccountCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("ledger_account_code");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_bank_accounts");
+
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_bank_accounts_tenant_id_id");
+
+                    b.ToTable("bank_accounts", "purchases");
+                });
+
             modelBuilder.Entity("ERP.Modules.Purchases.Models.PurchaseLine", b =>
                 {
                     b.Property<Guid>("Id")
@@ -201,6 +243,10 @@ namespace ERP.Modules.Purchases.Data.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("balance_after");
 
+                    b.Property<Guid?>("BankAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bank_account_id");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at_utc");
@@ -217,6 +263,14 @@ namespace ERP.Modules.Purchases.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("journal_entry_id");
 
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("Cash")
+                        .HasColumnName("method");
+
                     b.Property<DateOnly>("PaymentDate")
                         .HasColumnType("date")
                         .HasColumnName("payment_date");
@@ -225,12 +279,20 @@ namespace ERP.Modules.Purchases.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("purchase_id");
 
+                    b.Property<string>("Reference")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("reference");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
 
                     b.HasKey("Id")
                         .HasName("pk_purchase_payments");
+
+                    b.HasIndex("TenantId", "BankAccountId")
+                        .HasDatabaseName("ix_purchase_payments_tenant_id_bank_account_id");
 
                     b.HasIndex("TenantId", "IdempotencyKey")
                         .IsUnique()
@@ -241,6 +303,8 @@ namespace ERP.Modules.Purchases.Data.Migrations
 
                     b.ToTable("purchase_payments", "purchases", t =>
                         {
+                            t.HasCheckConstraint("ck_purchase_payments_method_details", "(method = 'Cash' AND bank_account_id IS NULL) OR (method = 'BankTransfer' AND bank_account_id IS NOT NULL AND reference IS NOT NULL AND length(btrim(reference)) > 0)");
+
                             t.HasCheckConstraint("ck_purchase_payments_nonnegative_balance", "balance_after >= 0");
 
                             t.HasCheckConstraint("ck_purchase_payments_positive_amount", "amount > 0");
@@ -354,6 +418,13 @@ namespace ERP.Modules.Purchases.Data.Migrations
 
             modelBuilder.Entity("ERP.Modules.Purchases.Models.PurchasePayment", b =>
                 {
+                    b.HasOne("ERP.Modules.Purchases.Models.PurchaseBankAccount", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "BankAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_purchase_payments_bank_accounts_tenant_id_bank_account_id");
+
                     b.HasOne("ERP.Modules.Purchases.Models.Purchase", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "PurchaseId")

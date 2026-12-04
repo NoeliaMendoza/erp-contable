@@ -674,9 +674,18 @@ La antigüedad distribuye el saldo por días transcurridos desde el vencimiento,
 
 `POST /api/v1/purchase-payables/documents/{id}/payments` requiere permiso de registro de pagos. Recibe
 `idempotencyKey` (UUID), `amount` (USD positivo, hasta dos decimales) y `paymentDate` opcional. El pago
-debita la cuenta por pagar del asiento original y acredita la Caja configurada por ACC-04. Pago y asiento se
+debita la cuenta por pagar del asiento original y acredita la cuenta de origen según el medio. Pago y asiento se
 confirman en la misma transacción. Un monto superior al saldo devuelve 422. La misma clave con los mismos
 datos devuelve el pago y el saldo posterior originales. Si se reutiliza con datos distintos, devuelve 409.
+
+El registro de pagos admite `method` con los valores `Cash` y `BankTransfer`. Omitirlo mantiene el pago en
+efectivo y usa la cuenta `Cash`. Una transferencia requiere `bankAccountId` y `reference`, y acredita el
+código contable configurado para esa cuenta bancaria activa de la empresa. Contabilidad valida el código
+al registrar el asiento. Medio, banco y referencia se comparan en los reintentos.
+
+`GET /api/v1/purchase-bank-accounts` lista las cuentas bancarias activas para seleccionar el origen del pago.
+Con el permiso `treasury.banks.manage`, `POST` en esa ruta registra nombre, últimos cuatro dígitos y código
+contable. `PATCH /api/v1/purchase-bank-accounts/{id}/status` cambia su estado y conserva el historial de pagos.
 
 Al confirmar la recepción, Compras abre la transacción y los contextos de
 Inventario y Contabilidad se incorporan a ella. Si falla la recepción o el asiento, el documento queda como borrador.
