@@ -7,6 +7,39 @@ namespace ERP.UnitTests.Sales;
 public sealed class SaleModelTests
 {
     [Fact]
+    public void Linea_calcula_descuento_iva_y_total_con_redondeo_monetario()
+    {
+        var product = new ProductSummary(Guid.NewGuid(), "S-IVA", "Servicio gravado", false, "UND", true,
+            VatTreatment.Standard, false, null, 5.25m, 0m);
+
+        var line = SaleLine.Create(Guid.NewGuid(), Guid.NewGuid(), product, 2m, 5.25m, 1m, 15m);
+
+        Assert.Equal(9.50m, decimal.Round(line.Quantity * line.UnitPrice - line.Discount, 2));
+        Assert.Equal(1.42m, line.TaxAmount);
+        Assert.Equal(10.92m, line.LineTotal);
+    }
+
+    [Fact]
+    public void Venta_credito_requiere_vencimiento_y_venta_contado_no_lo_admite()
+    {
+        var date = new DateOnly(2026, 12, 3);
+        var missingDueDate = Assert.Throws<DomainException>(() => Sale.Create(Guid.NewGuid(), Guid.NewGuid(),
+            "V-001", "Cliente", Guid.NewGuid(), date, "credit-missing-due", DateTimeOffset.UtcNow,
+            null, isCredit: true));
+        Assert.Equal("sale_due_date_invalid", missingDueDate.Code);
+
+        var earlyDueDate = Assert.Throws<DomainException>(() => Sale.Create(Guid.NewGuid(), Guid.NewGuid(),
+            "V-002", "Cliente", Guid.NewGuid(), date, "credit-early-due", DateTimeOffset.UtcNow,
+            null, isCredit: true, dueDate: date.AddDays(-1)));
+        Assert.Equal("sale_due_date_invalid", earlyDueDate.Code);
+
+        var dueDateForCash = Assert.Throws<DomainException>(() => Sale.Create(Guid.NewGuid(), Guid.NewGuid(),
+            "V-003", "Cliente", Guid.NewGuid(), date, "cash-due", DateTimeOffset.UtcNow,
+            null, dueDate: date));
+        Assert.Equal("sale_due_date_cash_invalid", dueDateForCash.Code);
+    }
+
+    [Fact]
     public void Devoluciones_parciales_agotan_base_iva_y_descuento_historicos_sin_perder_centavos()
     {
         var line = SaleLine.Create(Guid.NewGuid(), Guid.NewGuid(),

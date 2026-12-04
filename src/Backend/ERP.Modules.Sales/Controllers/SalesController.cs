@@ -15,8 +15,15 @@ public sealed class SalesController(SaleService service) : ApiControllerBase
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = PageRequest.DefaultPageSize,
         [FromQuery] string? search = null,
+        [FromQuery] Guid? customerId = null,
+        [FromQuery] string? status = null,
         CancellationToken ct = default) =>
-        service.ListAsync(new PageRequest(page, pageSize, search), ct);
+        service.ListAsync(new PageRequest(page, pageSize, search), ct, customerId, status);
+
+    [HttpGet("customers/{customerId:guid}/statement")]
+    [RequirePermission(SalesPermissions.ReceivablesRead)]
+    public Task<CustomerStatement> CustomerStatement(Guid customerId, CancellationToken ct) =>
+        service.GetCustomerStatementAsync(customerId, ct);
 
     /// <summary>Ventas confirmadas agrupadas por el período solicitado para Reporting.</summary>
     [HttpGet("report")]

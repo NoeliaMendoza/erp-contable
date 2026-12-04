@@ -124,6 +124,14 @@ namespace ERP.Modules.Sales.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("customer_id");
 
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("due_date");
+
+                    b.Property<bool>("IsCredit")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_credit");
+
                     b.Property<string>("CustomerName")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -216,11 +224,15 @@ namespace ERP.Modules.Sales.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_sales_tenant_id_access_key");
 
+                    b.HasIndex("TenantId", "CustomerId", "DueDate")
+                        .HasDatabaseName("ix_sales_tenant_id_customer_id_due_date");
+
                     b.HasIndex("TenantId", "IdempotencyKey")
                         .IsUnique()
                         .HasDatabaseName("ix_sales_tenant_id_idempotency_key");
 
-                    b.ToTable("sales", "sales");
+                    b.ToTable("sales", "sales", t => t.HasCheckConstraint("ck_sales_credit_due_date",
+                        "(is_credit = TRUE AND due_date IS NOT NULL) OR (is_credit = FALSE AND due_date IS NULL)"));
                 });
 
             modelBuilder.Entity("ERP.Modules.Sales.Models.SaleLine", b =>

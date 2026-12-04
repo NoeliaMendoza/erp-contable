@@ -23,12 +23,14 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options, ITe
         modelBuilder.HasDefaultSchema(Schema);
         modelBuilder.Entity<Sale>(b =>
         {
-            b.ToTable("sales");
+            b.ToTable("sales", table => table.HasCheckConstraint("ck_sales_credit_due_date",
+                "(is_credit = TRUE AND due_date IS NOT NULL) OR (is_credit = FALSE AND due_date IS NULL)"));
             b.HasAlternateKey(x => new { x.TenantId, x.Id });
             b.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
             b.Property(x => x.Number).HasMaxLength(30).IsRequired();
             b.Property(x => x.CustomerName).HasMaxLength(200).IsRequired();
             b.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            b.HasIndex(x => new { x.TenantId, x.CustomerId, x.DueDate });
             b.Property(x => x.AccessKey).HasMaxLength(49);
             b.Property(x => x.EstablishmentCode).HasMaxLength(3);
             b.Property(x => x.EmissionPointCode).HasMaxLength(3);
