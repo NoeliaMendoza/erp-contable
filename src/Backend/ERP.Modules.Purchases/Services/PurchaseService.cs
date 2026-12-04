@@ -20,6 +20,7 @@ public sealed class PurchaseService(
     ITenantContext tenant,
     TimeProvider clock,
     IInventoryMovementService inventory,
+    IInventoryReturnService inventoryReturns,
     IAccountingPostingService accounting,
     SharedTenantTransactionContext sharedTransaction,
     IConfiguration configuration,
@@ -158,6 +159,117 @@ public sealed class PurchaseService(
         if (string.IsNullOrEmpty(inventoryAccount) || string.IsNullOrEmpty(cashAccount) || inventoryAccount == cashAccount)
             throw new DomainException("purchase_posting_accounts_invalid", "Configure cuentas distintas de Inventario y Caja para la empresa.");
         return (inventoryAccount, cashAccount);
+    }
+    public Task<PurchaseCancellationResponse> CancelAsync(Guid id, CancelPurchaseRequest request, CancellationToken ct) =>
+        CorrectAsync(id, request, null, ct);
+
+    public Task<PurchaseCancellationResponse> ReturnAsync(Guid id, ReturnPurchaseRequest request, CancellationToken ct)
+    {
+        if (request.Lines is not { Count: > 0 }
+            || request.Lines.Any(l => l is null || l.PurchaseLineId == Guid.Empty || l.Quantity <= 0m
+                || decimal.Round(l.Quantity, 4) != l.Quantity)
+            || request.Lines.Select(l => l.PurchaseLineId).Distinct().Count() != request.Lines.Count)
+        {
+            throw new DomainException("purchase_return_lines_invalid",
+                "Indique líneas originales distintas y cantidades positivas de hasta cuatro decimales.");
+        }
+
+        return CorrectAsync(id, new CancelPurchaseRequest(request.CorrectionId, request.Date, request.Reason,
+            request.SupplierCreditNoteReference, request.RefundConfirmed), request.Lines, ct);
+    }
+
+    private Task<PurchaseCancellationResponse> CorrectAsync(Guid id, CancelPurchaseRequest request,
+        IReadOnlyList<PurchaseReturnLineRequest>? returnLines, CancellationToken ct)
+    {
+        var reason = request.Reason?.Trim();
+        var reference = request.SupplierCreditNoteReference?.Trim();
+        if (request.CorrectionId == Guid.Empty || request.Date == default
+            || string.IsNullOrWhiteSpace(reason) || reason.Length > 200
+            || string.IsNullOrWhiteSpace(reference) || reference.Length > 60
+            || reference.Any(c => char.IsControl(c) || c == '·'))
+        {
+            throw new DomainException("purchase_cancellation_invalid",
+                "Indique el identificador, la fecha, el motivo y la referencia de la nota de crédito del proveedor.");
+        }
+        var purchase = await db.Purchases.AsNoTracking().Include(p => p.Lines)
+            .SingleOrDefaultAsync(p => p.Id == id, token) ?? throw new NotFoundException("Compra", id);
+
+        if (purchase.DueDate.HasValue)
+        {
+            throw new DomainException("purchase_credit_correction_not_supported",
+                "La anulación y devolución de compras a crédito no está disponible.");
+        }
+
+        if (purchase.Status != PurchaseStatus.Confirmed || purchase.StockMovementId is not { } movementId
+            || purchase.JournalEntryId is not { } journalId)
+        if (!request.RefundConfirmed)
+        {
+            throw new DomainException("purchase_refund_not_confirmed",
+                "La corrección de esta compra al contado requiere confirmar el reintegro del proveedor.");
+        }
+
+        return db.InSharedTenantTransactionAsync(sharedTransaction, async token =>
+        {
+            var purchase = await db.Purchases.AsNoTracking().Include(p => p.Lines)
+                .SingleOrDefaultAsync(p => p.Id == id, token) ?? throw new NotFoundException("Compra", id);
+            if (purchase.Status != PurchaseStatus.Confirmed || purchase.StockMovementId is not { } movementId
+                || purchase.JournalEntryId is not { } journalId)
+            {
+                throw new DomainException("purchase_cancellation_history_missing",
+                    "Solo se corrigen compras confirmadas con su movimiento y asiento originales.");
+            }
+
+            if (request.Date < purchase.PurchaseDate || request.Date.Year != purchase.PurchaseDate.Year
+                || request.Date.Month != purchase.PurchaseDate.Month)
+            {
+                throw new DomainException("purchase_cancellation_date_invalid",
+                    "La fecha debe ser igual o posterior a la compra, dentro de su mismo período mensual.");
+            }
+
+            var lines = ResolveCorrectionLines(purchase, returnLines);
+            var movement = await inventoryReturns.RegisterReturnAsync(new InventoryReturnRequest(
+                request.CorrectionId, movementId, PurchasesModule.Module, request.Date, lines), token);
+            if (returnLines is null && movement.TotalCost != purchase.TotalCost)
+            {
+                throw new DomainException("purchase_cancellation_cost_mismatch",
+                    "El costo histórico de la recepción no coincide con el total de la compra.");
+            }
+
+            var description = $"Nota de crédito {reference} · {reason}";
+            var reversal = returnLines is null
+                ? await accounting.ReverseAsync(journalId, request.Date, description, $"purchases:cancel:{request.CorrectionId:D}", token)
+                : await accounting.PostPurchaseReturnAsync(journalId, request.Date, description, request.CorrectionId, movement.TotalCost, token);
+            return new PurchaseCancellationResponse(id, request.CorrectionId, movement.MovementId, reversal.JournalEntryId,
+                movement.TotalCost, movement.AlreadyProcessed && reversal.AlreadyProcessed);
+        }, ct);
+    }
+
+    private static List<InventoryReturnLine> ResolveCorrectionLines(Purchase purchase,
+        IReadOnlyList<PurchaseReturnLineRequest>? requested)
+    {
+        if (requested is null)
+        {
+            return purchase.Lines.Select(l => new InventoryReturnLine(l.ProductId, l.Quantity)).ToList();
+        }
+
+        var original = purchase.Lines.ToDictionary(l => l.Id);
+        var lines = requested.Select(l =>
+        {
+            if (!original.TryGetValue(l.PurchaseLineId, out var line) || l.Quantity > line.Quantity)
+            {
+                throw new DomainException("purchase_return_line_unavailable",
+                    "La línea no pertenece a la compra o la cantidad supera la recepción original.");
+            }
+
+            return new InventoryReturnLine(line.ProductId, l.Quantity);
+        }).ToList();
+        if (lines.Count == purchase.Lines.Count && lines.Sum(l => l.Quantity) == purchase.Lines.Sum(l => l.Quantity))
+        {
+            throw new DomainException("purchase_return_requires_cancellation", "Para corregir la compra completa use la anulación.");
+        }
+
+        return lines;
+
     }
 
     private static PurchaseResponse ToResponse(Purchase purchase) => new(

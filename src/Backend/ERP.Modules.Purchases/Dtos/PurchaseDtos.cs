@@ -36,3 +36,25 @@ public sealed record PurchaseResponse(
     Guid? JournalEntryId,
     IReadOnlyList<PurchaseLineResponse> Lines,
     DateOnly? DueDate = null);
+
+public sealed record CancelPurchaseRequest(
+    [property: JsonRequired] Guid CorrectionId,
+    [property: JsonRequired] DateOnly Date,
+    string? Reason,
+    string? SupplierCreditNoteReference,
+    [property: JsonRequired] bool RefundConfirmed);
+
+public sealed record PurchaseReturnLineRequest(
+    [property: JsonRequired] Guid PurchaseLineId,
+    [property: JsonRequired] decimal Quantity);
+
+public sealed record ReturnPurchaseRequest(
+    [property: JsonRequired] Guid CorrectionId,
+    [property: JsonRequired] DateOnly Date,
+    string? Reason,
+    string? SupplierCreditNoteReference,
+    [property: JsonRequired] bool RefundConfirmed,
+    [property: JsonRequired] IReadOnlyList<PurchaseReturnLineRequest> Lines);
+
+public sealed record PurchaseCancellationResponse(Guid PurchaseId, Guid CorrectionId, Guid StockMovementId,
+    Guid JournalEntryId, decimal TotalCost, bool AlreadyProcessed);

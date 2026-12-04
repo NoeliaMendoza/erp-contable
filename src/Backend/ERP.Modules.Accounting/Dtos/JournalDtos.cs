@@ -4,7 +4,8 @@ namespace ERP.Modules.Accounting.Dtos;
 
 /// <summary>Línea del asiento con el código y el nombre vigentes de la cuenta del plan.</summary>
 public sealed record JournalLineResponse(
-    int LineNumber, Guid AccountId, string AccountCode, string AccountName, decimal Debit, decimal Credit, string? Memo);
+    int LineNumber, Guid AccountId, string AccountCode, string AccountName, decimal Debit, decimal Credit, string? Memo,
+    Guid? CostCenterId = null, string? CostCenterCode = null, string? CostCenterName = null);
 
 /// <summary>
 /// Asiento del libro diario. Incluye el documento origen para auditar documento → asiento

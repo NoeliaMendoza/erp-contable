@@ -242,6 +242,142 @@ namespace ERP.Modules.Accounting.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ERP.Modules.Accounting.Models.BudgetLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid?>("CostCenterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cost_center_id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<int>("Month")
+                        .HasColumnType("integer")
+                        .HasColumnName("month");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("integer")
+                        .HasColumnName("year");
+
+                    b.HasKey("Id")
+                        .HasName("pk_budget_lines");
+
+                    b.HasIndex("TenantId", "AccountId")
+                        .HasDatabaseName("ix_budget_lines_tenant_id_account_id");
+
+                    b.HasIndex("TenantId", "CostCenterId")
+                        .HasDatabaseName("ix_budget_lines_tenant_id_cost_center_id");
+
+                    b.HasIndex("TenantId", "Year", "Month", "AccountId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_budget_lines_tenant_id_year_month_account_id")
+                        .HasFilter("cost_center_id IS NULL");
+
+                    b.HasIndex("TenantId", "Year", "Month", "AccountId", "CostCenterId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_budget_lines_tenant_id_year_month_account_id_cost_center_id")
+                        .HasFilter("cost_center_id IS NOT NULL");
+
+                    b.ToTable("budget_lines", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("ck_budget_lines_month", "month BETWEEN 1 AND 12");
+
+                            t.HasCheckConstraint("ck_budget_lines_year", "year BETWEEN 2000 AND 2100");
+                        });
+                });
+
+            modelBuilder.Entity("ERP.Modules.Accounting.Models.CostCenter", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_cost_centers");
+
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_cost_centers_tenant_id_id");
+
+                    b.HasIndex("TenantId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_cost_centers_tenant_id_code");
+
+                    b.ToTable("cost_centers", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("ck_cost_centers_code", "code ~ '^[A-Z0-9._-]{1,40}$'");
+
+                            t.HasCheckConstraint("ck_cost_centers_name", "length(btrim(name)) BETWEEN 1 AND 160");
+                        });
+                });
+
             modelBuilder.Entity("ERP.Modules.Accounting.Models.JournalEntryEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -334,6 +470,10 @@ namespace ERP.Modules.Accounting.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("account_id");
 
+                    b.Property<Guid?>("CostCenterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cost_center_id");
+
                     b.Property<decimal>("Credit")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
@@ -365,6 +505,9 @@ namespace ERP.Modules.Accounting.Data.Migrations
 
                     b.HasIndex("TenantId", "AccountId")
                         .HasDatabaseName("ix_journal_entry_lines_tenant_id_account_id");
+
+                    b.HasIndex("TenantId", "CostCenterId")
+                        .HasDatabaseName("ix_journal_entry_lines_tenant_id_cost_center_id");
 
                     b.HasIndex("TenantId", "JournalEntryId", "LineNumber")
                         .IsUnique()
@@ -436,6 +579,24 @@ namespace ERP.Modules.Accounting.Data.Migrations
                         .HasConstraintName("fk_accounting_period_events_accounting_periods_tenant_id_perio");
                 });
 
+            modelBuilder.Entity("ERP.Modules.Accounting.Models.BudgetLine", b =>
+                {
+                    b.HasOne("ERP.Modules.Accounting.Models.Account", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "AccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_budget_lines_accounts_tenant_id_account_id");
+
+                    b.HasOne("ERP.Modules.Accounting.Models.CostCenter", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CostCenterId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_budget_lines_cost_centers_tenant_id_cost_center_id");
+                });
+
             modelBuilder.Entity("ERP.Modules.Accounting.Models.JournalEntryLineEntity", b =>
                 {
                     b.HasOne("ERP.Modules.Accounting.Models.Account", null)
@@ -445,6 +606,13 @@ namespace ERP.Modules.Accounting.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_journal_entry_lines_accounts_tenant_id_account_id");
+
+                    b.HasOne("ERP.Modules.Accounting.Models.CostCenter", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CostCenterId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_journal_entry_lines_cost_centers_tenant_id_cost_center_id");
 
                     b.HasOne("ERP.Modules.Accounting.Models.JournalEntryEntity", null)
                         .WithMany()

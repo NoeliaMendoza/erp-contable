@@ -27,6 +27,17 @@ public static class AccountingModule
         services.AddScoped<IAccountingPostingService, AccountingPostingService>();
         services.AddScoped<AccountService>();
         services.AddScoped<JournalService>();
+        services.AddScoped<ManualJournalService>();
+        services.AddScoped<CostCenterService>();
+        services.AddScoped<IProductionAccountingService, ProductionAccountingService>();
+        services.AddScoped<BudgetService>();
+        services.AddScoped<IBudgetExecutionService>(sp => sp.GetRequiredService<BudgetService>());
+        services.AddScoped<TrialBalanceService>();
+        services.AddScoped<ITrialBalanceService>(sp => sp.GetRequiredService<TrialBalanceService>());
+        services.AddScoped<GeneralLedgerService>();
+        services.AddScoped<IGeneralLedgerService>(sp => sp.GetRequiredService<GeneralLedgerService>());
+        services.AddScoped<FinancialStatementsService>();
+        services.AddScoped<IFinancialStatementsService>(sp => sp.GetRequiredService<FinancialStatementsService>());
 
         // ACC-04: el contrato y el servicio de configuración son el mismo objeto; otros módulos solo
         // ven IPostingAccountMap y la pantalla de Contabilidad usa además las operaciones de escritura.
@@ -46,6 +57,10 @@ public static class AccountingPermissions
 {
     public const string AccountsRead = "accounting.accounts.read";
     public const string AccountsWrite = "accounting.accounts.write";
+    public const string CostCentersRead = "accounting.cost-centers.read";
+    public const string CostCentersWrite = "accounting.cost-centers.write";
+    public const string BudgetsRead = "accounting.budgets.read";
+    public const string BudgetsWrite = "accounting.budgets.write";
 
     // Compatibilidad con el catálogo anterior; los endpoints ACC-01 solo autorizan AccountsWrite.
     public const string AccountsManage = "accounting.accounts.manage";
@@ -67,6 +82,10 @@ public sealed class AccountingPermissionProvider : IPermissionProvider
     [
         new(AccountingPermissions.AccountsRead, AccountingModule.Module, "Consultar plan de cuentas"),
         new(AccountingPermissions.AccountsWrite, AccountingModule.Module, "Crear, editar y desactivar cuentas contables"),
+        new(AccountingPermissions.CostCentersRead, AccountingModule.Module, "Consultar centros de costos"),
+        new(AccountingPermissions.CostCentersWrite, AccountingModule.Module, "Crear, editar y desactivar centros de costos"),
+        new(AccountingPermissions.BudgetsRead, AccountingModule.Module, "Consultar presupuesto y ejecución por centro"),
+        new(AccountingPermissions.BudgetsWrite, AccountingModule.Module, "Registrar y editar presupuestos sin ejecución"),
         new(AccountingPermissions.AccountsManage, AccountingModule.Module, "Administrar plan de cuentas"),
         new(AccountingPermissions.EntriesRead, AccountingModule.Module, "Consultar asientos y libros"),
         new(AccountingPermissions.EntriesPost, AccountingModule.Module, "Contabilizar asientos"),

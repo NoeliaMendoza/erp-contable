@@ -6,8 +6,10 @@ namespace ERP.Frontend.Modules.Accounting;
 // Espejo del contrato HTTP del libro diario; no referencia la implementación del backend.
 
 public sealed record JournalLineItem(
-    int LineNumber, Guid AccountId, string AccountCode, string AccountName, decimal Debit, decimal Credit, string? Memo)
+    int LineNumber, Guid AccountId, string AccountCode, string AccountName, decimal Debit, decimal Credit, string? Memo,
+    Guid? CostCenterId = null, string? CostCenterCode = null, string? CostCenterName = null)
 {
+    public string CenterLabel => CostCenterId is null ? "Sin centro" : $"{CostCenterCode} - {CostCenterName}";
     public string Account => $"{AccountCode} - {AccountName}";
 
     public string DebitLabel => Amount(Debit);
@@ -58,4 +60,7 @@ public sealed class JournalApi(ErpApiClient api)
 
         return api.GetAsync<PagedResult<JournalEntryItem>>("api/v1/journal-entries?" + query, ct);
     }
+
+    public Task<JournalEntryItem> GetAsync(Guid id, CancellationToken ct = default) =>
+        api.GetAsync<JournalEntryItem>($"api/v1/journal-entries/{id:D}", ct);
 }

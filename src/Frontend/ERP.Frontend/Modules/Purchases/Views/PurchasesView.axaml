@@ -3,6 +3,7 @@
              xmlns:vm="using:ERP.Frontend.Modules.Purchases.ViewModels"
              xmlns:pur="using:ERP.Frontend.Modules.Purchases"
              xmlns:inv="using:ERP.Frontend.Modules.Inventory"
+             xmlns:ui="using:ERP.Frontend.Modules.Ui.Views"
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
              x:Class="ERP.Frontend.Modules.Purchases.Views.PurchasesView"
              x:DataType="vm:PurchasesViewModel">
@@ -16,6 +17,7 @@
                   IsVisible="{Binding CanRead}" />
           <TextBlock Classes="h1" Text="Compras" />
         </DockPanel>
+        <ui:DocumentCorrectionView DataContext="{Binding Corrections}" />
 
         <Border Classes="card" IsVisible="{Binding CanRegister}" IsEnabled="{Binding !IsBusy}">
           <StackPanel Spacing="10">
@@ -118,7 +120,8 @@
                                VerticalAlignment="Center" />
                     <TextBlock Grid.Column="2" Classes="h2" Text="{Binding TotalCost, StringFormat='USD {0:0.00}'}"
                                VerticalAlignment="Center" />
-                    <Button Grid.Column="3" Classes="primary" Content="Confirmar recepción" VerticalAlignment="Center"
+                    <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                    <Button Classes="primary" Content="Confirmar recepción"
                             Click="ShowReceptionConfirmation"
                             IsEnabled="{Binding !$parent[UserControl].((vm:PurchasesViewModel)DataContext).IsBusy}">
                       <Button.IsVisible>
@@ -128,6 +131,16 @@
                         </MultiBinding>
                       </Button.IsVisible>
                     </Button>
+                    <Button Content="Corregir" CommandParameter="{Binding}"
+                            Command="{Binding $parent[UserControl].((vm:PurchasesViewModel)DataContext).OpenCorrectionCommand}">
+                      <Button.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                          <Binding Path="IsConfirmed" />
+                          <Binding Path="$parent[UserControl].((vm:PurchasesViewModel)DataContext).CanRegister" />
+                        </MultiBinding>
+                      </Button.IsVisible>
+                    </Button>
+                    </StackPanel>
                   </Grid>
                   <Expander Header="Detalle de artículos" HorizontalAlignment="Stretch">
                     <ItemsControl ItemsSource="{Binding Lines}">

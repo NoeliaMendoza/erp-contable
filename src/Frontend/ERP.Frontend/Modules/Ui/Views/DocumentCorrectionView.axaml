@@ -1,0 +1,49 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ERP.Frontend.Modules.Ui.ViewModels"
+             xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             x:Class="ERP.Frontend.Modules.Ui.Views.DocumentCorrectionView"
+             x:DataType="vm:DocumentCorrectionViewModel">
+  <StackPanel Spacing="8">
+    <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
+                          SuccessMessage="{Binding ResultMessage}" />
+    <Border Classes="card" IsVisible="{Binding IsOpen}">
+      <StackPanel Spacing="8" IsEnabled="{Binding !IsBusy}">
+        <TextBlock Classes="h2" Text="{Binding DocumentNumber, StringFormat='Corrección de {0}'}" />
+        <TextBlock IsVisible="{Binding AwaitingResult}" TextWrapping="Wrap"
+                   Text="Si se perdió la respuesta, vuelve a enviar la misma corrección." />
+        <StackPanel Spacing="8" IsEnabled="{Binding !AwaitingResult}">
+          <CheckBox Content="Anular el documento completo" IsChecked="{Binding IsFull}" />
+          <TextBlock Text="Fecha contable en el período original" />
+          <CalendarDatePicker SelectedDate="{Binding Date}" AutomationProperties.Name="Fecha de la corrección" />
+          <TextBlock Text="Motivo" />
+          <TextBox Text="{Binding Reason}" MaxLength="200" AutomationProperties.Name="Motivo de la corrección" />
+          <StackPanel IsVisible="{Binding NeedsSupplierReference}" Spacing="4">
+            <TextBlock Text="Referencia de la nota de crédito del proveedor" />
+            <TextBox Text="{Binding SupplierReference}" MaxLength="60" AutomationProperties.Name="Referencia de la nota de crédito" />
+          </StackPanel>
+          <StackPanel IsVisible="{Binding !IsFull}" Spacing="4">
+            <TextBlock Text="Ingrese solo las cantidades que va a devolver" />
+            <ItemsControl ItemsSource="{Binding Lines}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:CorrectionLineInput">
+                  <Grid ColumnDefinitions="2*,*,*" ColumnSpacing="8">
+                    <TextBlock Text="{Binding Name}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding OriginalQuantity, StringFormat='Original: {0:0.####}'}" VerticalAlignment="Center" />
+                    <TextBox Grid.Column="2" Text="{Binding Quantity}" PlaceholderText="Cantidad"
+                             AutomationProperties.Name="{Binding Name, StringFormat='Cantidad a devolver de {0}'}" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+          <CheckBox Content="Confirmo que el reintegro ya se realizó, si corresponde" IsChecked="{Binding RefundConfirmed}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Classes="primary" Content="Registrar corrección" Command="{Binding SaveCommand}" />
+          <Button Content="Cerrar" Command="{Binding CloseCommand}" IsEnabled="{Binding !AwaitingResult}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

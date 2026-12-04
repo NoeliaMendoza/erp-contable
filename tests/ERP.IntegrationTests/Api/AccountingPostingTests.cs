@@ -251,15 +251,34 @@ public sealed class AccountingPostingTests(PostgresFixture db) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task El_reverso_sigue_pendiente_del_acuerdo_y_lo_declara()
+    public async Task Reverso_conserva_el_original_y_el_reintento_funciona_despues_del_cierre()
     {
+        var date = new DateOnly(2094, 3, 20);
+        using var opened = await _ana.PostAsJsonAsync("/api/v1/accounting/periods", new { year = date.Year, month = date.Month }, Ct);
+        Assert.Equal(HttpStatusCode.Created, opened.StatusCode);
+        var period = (await opened.Content.ReadFromJsonAsync<AccountingPeriodResponse>(Ct))!;
+        var debit = await CreateAccountAsync(_ana);
+        var credit = await CreateAccountAsync(_ana);
+        var original = await PostAsync(DevelopmentSeeder.TenantAndinaId,
+            Request(Key(), [new(debit.Code, 6m, 0m), new(credit.Code, 0m, 6m)], date));
+        var key = Key();
+
         using var scope = _api.Services.CreateScope();
         scope.ServiceProvider.GetRequiredService<TenantSession>().ConfirmTenant(DevelopmentSeeder.TenantAndinaId, []);
         var service = scope.ServiceProvider.GetRequiredService<IAccountingPostingService>();
+        var result = await service.ReverseAsync(original.JournalEntryId, date, "Anulación total", key, Ct);
+        var reversal = (await _ana.GetFromJsonAsync<JournalEntryResponse>($"/api/v1/journal-entries/{result.JournalEntryId}", Ct))!;
+        Assert.Equal(original.JournalEntryId, reversal.SourceDocumentId);
+        Assert.Equal(6m, reversal.Lines.Single(l => l.AccountCode == debit.Code).Credit);
+        Assert.Equal(6m, reversal.Lines.Single(l => l.AccountCode == credit.Code).Debit);
+        var unchanged = (await _ana.GetFromJsonAsync<JournalEntryResponse>($"/api/v1/journal-entries/{original.JournalEntryId}", Ct))!;
+        Assert.Equal(6m, unchanged.Lines.Single(l => l.AccountCode == debit.Code).Debit);
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            service.ReverseAsync(original.JournalEntryId, date, "Otro reverso", Key(), Ct));
 
-        var error = await Assert.ThrowsAsync<DomainException>(() =>
-            service.ReverseAsync(Guid.CreateVersion7(), new DateOnly(2026, 3, 20), "error", Key(), Ct));
-
-        Assert.Equal("journal_reverse_pending", error.Code);
+        using var closed = await _ana.PostAsJsonAsync($"/api/v1/accounting/periods/{period.Id}/close", new { reason = "Cierre de prueba" }, Ct);
+        Assert.Equal(HttpStatusCode.OK, closed.StatusCode);
+        Assert.Equal(new PostingResult(result.JournalEntryId, true),
+            await service.ReverseAsync(original.JournalEntryId, date, "Anulación total", key, Ct));
     }
 }

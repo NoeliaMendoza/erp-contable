@@ -30,6 +30,16 @@ public sealed class PurchasesController(PurchaseService service) : ApiController
     [RequirePermission(PurchasesPermissions.DocumentsRegister)]
     public Task<PurchaseResponse> Confirm(Guid id, CancellationToken ct) => service.ConfirmAsync(id, ct);
 
+    [HttpPost("{id:guid}/cancel")]
+    [RequirePermission(PurchasesPermissions.DocumentsRegister)]
+    public Task<PurchaseCancellationResponse> Cancel(Guid id, CancelPurchaseRequest request, CancellationToken ct) =>
+        service.CancelAsync(id, request, ct);
+
+    [HttpPost("{id:guid}/returns")]
+    [RequirePermission(PurchasesPermissions.DocumentsRegister)]
+    public Task<PurchaseCancellationResponse> Return(Guid id, ReturnPurchaseRequest request, CancellationToken ct) =>
+        service.ReturnAsync(id, request, ct);
+
     [HttpPost]
     [RequirePermission(PurchasesPermissions.DocumentsRegister)]
     [ProducesResponseType<PurchaseResponse>(StatusCodes.Status201Created)]

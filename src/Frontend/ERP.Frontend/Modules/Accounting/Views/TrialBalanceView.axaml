@@ -1,0 +1,114 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ERP.Frontend.Modules.Accounting.ViewModels"
+             xmlns:acc="using:ERP.Frontend.Modules.Accounting"
+             xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             x:Class="ERP.Frontend.Modules.Accounting.Views.TrialBalanceView"
+             x:DataType="vm:TrialBalanceViewModel">
+  <StackPanel Spacing="16" IsEnabled="{Binding !IsBusy}">
+    <DockPanel>
+      <Button DockPanel.Dock="Right" Content="Actualizar" Command="{Binding LoadCommand}" />
+      <TextBlock Classes="h1" Text="Balance de comprobación" />
+    </DockPanel>
+    <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
+                          RetryCommand="{Binding LoadCommand}" />
+
+    <Border Classes="card">
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="*,*,*,Auto,Auto" ColumnSpacing="8">
+          <controls:FormField Label="Desde (inclusivo)">
+            <controls:FormField.FieldContent>
+              <CalendarDatePicker SelectedDate="{Binding From}" HorizontalAlignment="Stretch"
+                                  AutomationProperties.Name="Fecha inicial del balance" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Grid.Column="1" Label="Hasta (inclusivo)" ErrorMessage="{Binding FilterError}">
+            <controls:FormField.FieldContent>
+              <CalendarDatePicker SelectedDate="{Binding To}" HorizontalAlignment="Stretch"
+                                  AutomationProperties.Name="Fecha final del balance" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Grid.Column="2" Label="Cuenta (código o nombre)">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding AccountFilter}" PlaceholderText="Ej. 1.1.01 o Caja"
+                       AutomationProperties.Name="Filtro por cuenta" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <Button Grid.Column="3" Classes="primary" Content="Consultar" VerticalAlignment="Bottom"
+                  Command="{Binding FilterCommand}" IsDefault="True" />
+          <Button Grid.Column="4" Content="Restablecer" VerticalAlignment="Bottom"
+                  Command="{Binding ClearFiltersCommand}" />
+        </Grid>
+        <CheckBox Content="Incluir cuentas sin saldo inicial ni movimientos en el intervalo"
+                  IsChecked="{Binding IncludeZeroAccounts}" />
+        <TextBlock Classes="muted small" TextWrapping="Wrap"
+                   Text="Saldo inicial reúne todos los asientos contabilizados antes de «Desde»; movimientos del intervalo incluye las fechas desde «Desde» hasta «Hasta» inclusive (incluidos reversos, devoluciones y ajustes)." />
+      </StackPanel>
+    </Border>
+
+    <Border Classes="card" IsVisible="{Binding HasReport}">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="h2" Text="{Binding RangeSummaryLabel}" />
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding ReconciliationLabel}" />
+      </StackPanel>
+    </Border>
+
+    <controls:EmptyState IsVisible="{Binding IsEmpty}" Title="Sin cuentas con saldo o movimientos"
+                         Message="Ajuste el rango de fechas, quite el filtro por cuenta o active la opción para incluir cuentas en cero." />
+
+    <Border Classes="card" IsVisible="{Binding HasLines}">
+      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+        <StackPanel MinWidth="1170" Spacing="6">
+          <Grid ColumnDefinitions="110,220,90,100,100,100,100,100,100,110,100" ColumnSpacing="8">
+            <TextBlock Classes="muted" Text="Código" />
+            <TextBlock Grid.Column="1" Classes="muted" Text="Cuenta" />
+            <TextBlock Grid.Column="2" Classes="muted" Text="Naturaleza" />
+            <TextBlock Grid.Column="3" Classes="muted" Text="Ini. Deudor" HorizontalAlignment="Right" />
+            <TextBlock Grid.Column="4" Classes="muted" Text="Ini. Acreedor" HorizontalAlignment="Right" />
+            <TextBlock Grid.Column="5" Classes="muted" Text="Mov. Debe" HorizontalAlignment="Right" />
+            <TextBlock Grid.Column="6" Classes="muted" Text="Mov. Haber" HorizontalAlignment="Right" />
+            <TextBlock Grid.Column="7" Classes="muted" Text="Fin. Deudor" HorizontalAlignment="Right" />
+            <TextBlock Grid.Column="8" Classes="muted" Text="Fin. Acreedor" HorizontalAlignment="Right" />
+            <TextBlock Grid.Column="9" Classes="muted" Text="Saldo final" HorizontalAlignment="Right" />
+            <TextBlock Grid.Column="10" Classes="muted" Text="Mayor" />
+          </Grid>
+          <ItemsControl ItemsSource="{Binding Lines}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="acc:TrialBalanceLineItem">
+                <Grid ColumnDefinitions="110,220,90,100,100,100,100,100,100,110,100" ColumnSpacing="8" Margin="0,3">
+                  <TextBlock Text="{Binding Code}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                  <TextBlock Grid.Column="2" Classes="muted" Text="{Binding NatureLabel}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="3" Text="{Binding OpeningDebtorLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                  <TextBlock Grid.Column="4" Text="{Binding OpeningCreditorLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                  <TextBlock Grid.Column="5" Text="{Binding PeriodDebitLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                  <TextBlock Grid.Column="6" Text="{Binding PeriodCreditLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                  <TextBlock Grid.Column="7" Text="{Binding ClosingDebtorLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                  <TextBlock Grid.Column="8" Text="{Binding ClosingCreditorLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                  <TextBlock Grid.Column="9" Text="{Binding NaturalClosingLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                  <Button Grid.Column="10" Content="Ver mayor" CommandParameter="{Binding}"
+                          IsVisible="{Binding $parent[UserControl].((vm:TrialBalanceViewModel)DataContext).CanOpenLedger}"
+                          Command="{Binding $parent[UserControl].((vm:TrialBalanceViewModel)DataContext).OpenLedgerCommand}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Border Classes="card" IsVisible="{Binding Totals, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <Grid ColumnDefinitions="110,220,90,100,100,100,100,100,100,110,100" ColumnSpacing="8">
+              <TextBlock Classes="h2" Text="Totales" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Classes="muted" Text="Suma de columnas mostradas" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="2" Text="" />
+              <TextBlock Grid.Column="3" Classes="h2" Text="{Binding Totals.OpeningDebtorLabel}" HorizontalAlignment="Right" />
+              <TextBlock Grid.Column="4" Classes="h2" Text="{Binding Totals.OpeningCreditorLabel}" HorizontalAlignment="Right" />
+              <TextBlock Grid.Column="5" Classes="h2" Text="{Binding Totals.PeriodDebitLabel}" HorizontalAlignment="Right" />
+              <TextBlock Grid.Column="6" Classes="h2" Text="{Binding Totals.PeriodCreditLabel}" HorizontalAlignment="Right" />
+              <TextBlock Grid.Column="7" Classes="h2" Text="{Binding Totals.ClosingDebtorLabel}" HorizontalAlignment="Right" />
+              <TextBlock Grid.Column="8" Classes="h2" Text="{Binding Totals.ClosingCreditorLabel}" HorizontalAlignment="Right" />
+              <TextBlock Grid.Column="9" Text="" />
+            </Grid>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+  </StackPanel>
+</UserControl>

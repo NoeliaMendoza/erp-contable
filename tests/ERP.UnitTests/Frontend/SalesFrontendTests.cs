@@ -19,7 +19,7 @@ public sealed class SalesFrontendTests
 
     private static readonly ProductItem Product = new(ProductId, "CUAD-001", "Cuaderno", "Product",
         Guid.NewGuid(), "UND", "Unidad", 5m, true, "ZeroRated", null, null, null, null, 3m, true, null);
-    private static readonly CustomerItem Customer = new(CustomerId, "Cedula", "1234567890", "Cliente",
+    private static readonly CustomerItem Customer = new(CustomerId, "05", "1234567890", "Cliente",
         null, null, null, true, null);
     private static readonly List<WarehouseItem> Warehouses =
     [
@@ -39,7 +39,7 @@ public sealed class SalesFrontendTests
         Assert.True(vm.CanRead);
         Assert.Equal(ProductId, Assert.Single(vm.Products).Id);
         Assert.Equal(CustomerId, Assert.Single(vm.Customers).Id);
-        Assert.Equal("Cliente — Cedula 1234567890", Customer.Display);
+        Assert.Equal("Cliente — Cédula 1234567890", Customer.Display);
         Assert.Equal(2, vm.Warehouses.Count);
         Assert.Equal(MainWarehouseId, vm.SelectedWarehouse!.Id);
         Assert.Equal(3, vm.SalesTotalPages);
@@ -80,6 +80,299 @@ public sealed class SalesFrontendTests
 
         Assert.Equal("/api/v1/sales?page=2&pageSize=10&search=V-001",
             Assert.Single(requests).RequestUri!.PathAndQuery);
+    }
+
+    [Fact]
+    public async Task SalesApi_filtra_historial_por_cliente_y_estado()
+    {
+        var requests = new List<HttpRequestMessage>();
+        var handler = new StubHandler(request =>
+        {
+            requests.Add(request);
+            return Json(HttpStatusCode.OK, JsonSerializer.Serialize(Page<SaleResponse>([], 0)));
+        });
+        var api = new SalesApi(new ErpApiClient(
+            new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") }));
+
+        await api.ListSalesAsync(1, 20, null, CustomerId, "Confirmed", TestContext.Current.CancellationToken);
+
+        Assert.Equal($"/api/v1/sales?page=1&pageSize=20&customerId={CustomerId:D}&status=Confirmed",
+            Assert.Single(requests).RequestUri!.PathAndQuery);
+    }
+
+    [Fact]
+    public async Task SalesApi_consulta_estado_de_cuenta_del_cliente()
+    {
+        var requests = new List<HttpRequestMessage>();
+        var statement = new CustomerStatement(CustomerId, Customer.Name, 12m, 12m,
+            new ReceivablesAging(0m, 12m, 0m, 0m, 0m), []);
+        var handler = new StubHandler(request =>
+        {
+            requests.Add(request);
+            return Json(HttpStatusCode.OK, JsonSerializer.Serialize(statement));
+        });
+        var api = new SalesApi(new ErpApiClient(
+            new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") }));
+
+        var result = await api.GetCustomerStatementAsync(CustomerId, TestContext.Current.CancellationToken);
+
+        Assert.Equal(statement.CustomerId, result.CustomerId);
+        Assert.Equal(statement.Outstanding, result.Outstanding);
+        Assert.Equal(statement.Aging, result.Aging);
+        Assert.Equal($"/api/v1/sales/customers/{CustomerId:D}/statement",
+            Assert.Single(requests).RequestUri!.PathAndQuery);
+    }
+
+    [Fact]
+    public async Task Modelos_de_ventas_exponen_etiquetas_de_documento_y_linea()
+    {
+        var line = new SaleLineResponse(Guid.NewGuid(), ProductId, Product.Sku, "Servicio", 2m,
+            5m, 1m, 15m, 1.35m, 10.35m);
+        Assert.Contains("descuento USD 1.00", line.Display, StringComparison.Ordinal);
+        Assert.Contains("IVA 15%", line.Display, StringComparison.Ordinal);
+
+        var sale = ConfirmedSale();
+        Assert.True(sale.CanBeCorrected);
+        Assert.Equal("Contado", sale.PaymentLabel);
+        Assert.Equal("Sin factura electrónica", sale.ElectronicStatusLabel);
+        Assert.Equal("Factura generada (simulación)", (sale with { ElectronicStatus = "SimulatedGenerated" }).ElectronicStatusLabel);
+        Assert.Equal("Firma simulada", (sale with { ElectronicStatus = "SimulatedSigned" }).ElectronicStatusLabel);
+        Assert.Equal("Autorización simulada; sin envío al SRI",
+            (sale with { ElectronicStatus = "SimulatedAuthorized" }).ElectronicStatusLabel);
+        Assert.Equal("Otro", (sale with { Status = "Draft", ElectronicStatus = "Otro" }).ElectronicStatusLabel);
+        Assert.False((sale with { Status = "Draft" }).CanBeCorrected);
+        Assert.False((sale with { ElectronicStatus = "SimulatedSigned" }).CanBeCorrected);
+        Assert.Equal("Crédito · vence 03/12/2026",
+            (sale with { IsCredit = true, DueDate = new DateOnly(2026, 12, 3) }).PaymentLabel);
+
+        var receivable = new ReceivableItem(Guid.NewGuid(), "V-001", new DateOnly(2026, 12, 1),
+            new DateOnly(2026, 12, 3), 10m, 0, "Pendiente");
+        Assert.Contains("V-001", receivable.Display, StringComparison.Ordinal);
+
+        var report = new SalesReportItem(sale.Id, sale.Number, sale.CustomerName, sale.SaleDate,
+            "Confirmed", sale.Subtotal, sale.TaxTotal, sale.Total);
+        Assert.Equal("Confirmada", report.StatusLabel);
+        Assert.Equal("Borrador", (report with { Status = "Draft" }).StatusLabel);
+        Assert.Equal("Otro", (report with { Status = "Otro" }).StatusLabel);
+        Assert.Contains("USD", report.TotalLabel, StringComparison.Ordinal);
+        Assert.Contains("USD", new SalesReportSummary(1, 5m, 0m, 5m).TotalLabel, StringComparison.Ordinal);
+
+        Assert.Equal("Activo", Customer.Status);
+        Assert.Equal("Inactivo", (Customer with { IsActive = false }).Status);
+        Assert.Contains("Cliente", Customer.Display, StringComparison.Ordinal);
+        Assert.Equal(new SaveCustomer("05", "1234567890", "Cliente", null, null, null).Name, Customer.Name);
+    }
+
+    [Fact]
+    public async Task SalesApi_consulta_reporte_detalle_y_clientes_filtrados()
+    {
+        var sale = ConfirmedSale();
+        var customerPage = Page(new[] { Customer }, 1);
+        var report = new SalesReport(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 3),
+            new SalesReportSummary(1, 5m, 0m, 5m), Page(new[]
+            {
+                new SalesReportItem(sale.Id, sale.Number, sale.CustomerName, sale.SaleDate,
+                    sale.Status, sale.Subtotal, sale.TaxTotal, sale.Total),
+            }, 1));
+        var requests = new List<HttpRequestMessage>();
+        var handler = new StubHandler(request =>
+        {
+            requests.Add(request);
+            var path = request.RequestUri!.AbsolutePath;
+            if (path == "/api/v1/sales/report")
+            {
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(report));
+            }
+
+            if (path == $"/api/v1/sales/{sale.Id:D}")
+            {
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(sale));
+            }
+
+            return path == "/api/v1/customers"
+                ? Json(HttpStatusCode.OK, JsonSerializer.Serialize(customerPage))
+                : Json(HttpStatusCode.NotFound, "{}");
+        });
+        var api = new SalesApi(new ErpApiClient(
+            new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") }));
+
+        var actualReport = await api.GetReportAsync(report.From, report.To, 1, 20, TestContext.Current.CancellationToken);
+        Assert.Equal(report.From, actualReport.From);
+        Assert.Equal(report.To, actualReport.To);
+        Assert.Equal(report.Summary, actualReport.Summary);
+        Assert.Equal(report.Items.TotalCount, actualReport.Items.TotalCount);
+        Assert.Equal(sale.Id, Assert.Single(actualReport.Items.Items).Id);
+        Assert.Equal(sale.Id, (await api.GetAsync(sale.Id, TestContext.Current.CancellationToken)).Id);
+        Assert.Equal(Customer.Id, Assert.Single((await api.ListCustomersAsync(2, 10, " Ana ", true,
+            TestContext.Current.CancellationToken)).Items).Id);
+        Assert.Contains("/api/v1/sales/report?from=2026-12-01&to=2026-12-03&page=1&pageSize=20",
+            requests.Select(request => request.RequestUri!.PathAndQuery));
+        Assert.Contains("/api/v1/customers?page=2&pageSize=10&search=Ana&isActive=true",
+            requests.Select(request => request.RequestUri!.PathAndQuery));
+    }
+
+    [Theory]
+    [InlineData(false, "false")]
+    [InlineData(true, "true")]
+    public async Task SalesApi_filtra_clientes_activos_segun_estado(bool isActive, string expected)
+    {
+        var requests = new List<HttpRequestMessage>();
+        var handler = new StubHandler(request =>
+        {
+            requests.Add(request);
+            return Json(HttpStatusCode.OK, JsonSerializer.Serialize(Page<CustomerItem>([], 0)));
+        });
+        var api = new SalesApi(new ErpApiClient(
+            new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") }));
+
+        await api.ListCustomersAsync(1, 20, null, isActive, TestContext.Current.CancellationToken);
+
+        Assert.Equal($"/api/v1/customers?page=1&pageSize=20&isActive={expected}",
+            Assert.Single(requests).RequestUri!.PathAndQuery);
+    }
+
+    [Fact]
+    public async Task SalesApi_crea_actualiza_y_cambia_estado_de_clientes()
+    {
+        var requests = new List<HttpRequestMessage>();
+        var handler = new StubHandler(request =>
+        {
+            requests.Add(request);
+            return Json(HttpStatusCode.OK, JsonSerializer.Serialize(Customer));
+        });
+        var api = new SalesApi(new ErpApiClient(
+            new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") }));
+        var body = new SaveCustomer("05", "1234567890", "Cliente", null, null, null);
+
+        await api.CreateCustomerAsync(body, TestContext.Current.CancellationToken);
+        await api.UpdateCustomerAsync(CustomerId, body, TestContext.Current.CancellationToken);
+        await api.SetCustomerStatusAsync(CustomerId, false, TestContext.Current.CancellationToken);
+
+        Assert.Collection(requests,
+            request => Assert.Equal((HttpMethod.Post, "/api/v1/customers"),
+                (request.Method, request.RequestUri!.AbsolutePath)),
+            request => Assert.Equal((HttpMethod.Put, $"/api/v1/customers/{CustomerId:D}"),
+                (request.Method, request.RequestUri!.AbsolutePath)),
+            request => Assert.Equal((HttpMethod.Patch, $"/api/v1/customers/{CustomerId:D}/status"),
+                (request.Method, request.RequestUri!.AbsolutePath)));
+    }
+
+    [Fact]
+    public async Task Lineas_de_borrador_suman_importe_y_permiten_quitarse()
+    {
+        var (vm, _) = CreateViewModel(["sales.invoices.issue"], out _);
+        await WaitForIdleAsync(vm);
+        vm.SelectedProduct = Product;
+        vm.QuantityText = "2";
+        vm.DiscountText = "1";
+
+        vm.AddLineCommand.Execute(null);
+
+        var line = Assert.Single(vm.DraftLines);
+        Assert.Equal(9m, line.LineTotal);
+        Assert.Equal(9m, vm.DraftTotal);
+        Assert.Null(vm.SelectedProduct);
+        vm.RemoveLineCommand.Execute(line);
+        Assert.Empty(vm.DraftLines);
+        Assert.Equal(0m, vm.DraftTotal);
+    }
+
+    [Fact]
+    public async Task Lineas_de_borrador_validan_entradas_y_muestran_iva_de_producto_estandar()
+    {
+        var (vm, _) = CreateViewModel(["sales.invoices.issue"], out _);
+        await WaitForIdleAsync(vm);
+
+        vm.AddLineCommand.Execute(null);
+        Assert.Equal("Seleccione un producto e ingrese cantidad y descuento válidos.", vm.ErrorMessage);
+        vm.SelectedProduct = Product;
+        vm.QuantityText = "cantidad";
+        vm.AddLineCommand.Execute(null);
+        Assert.Equal("Seleccione un producto e ingrese cantidad y descuento válidos.", vm.ErrorMessage);
+        vm.QuantityText = "1";
+        vm.DiscountText = "-1";
+        vm.AddLineCommand.Execute(null);
+        Assert.Equal("Seleccione un producto e ingrese cantidad y descuento válidos.", vm.ErrorMessage);
+
+        var standardLine = new SalesDraftLine(Product with { VatTreatment = "Standard" }, 2m, 1m);
+        Assert.Equal(15m, standardLine.TaxRate);
+        Assert.Equal(1.35m, standardLine.Tax);
+        Assert.Contains("IVA 15%", standardLine.Details, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Historial_envia_busqueda_cliente_y_estado_seleccionados()
+    {
+        var (vm, requests) = CreateViewModel(["sales.invoices.read"], out _);
+        await WaitForIdleAsync(vm);
+        vm.SearchText = " V-TEST ";
+        vm.SelectedCustomer = Customer;
+        vm.SelectedStatus = "Confirmed";
+
+        await vm.LoadSalesCommand.ExecuteAsync(null);
+
+        Assert.Contains(requests, request => request.RequestUri!.PathAndQuery ==
+            $"/api/v1/sales?page=1&pageSize=20&search=V-TEST&customerId={CustomerId:D}&status=Confirmed");
+    }
+
+    [Fact]
+    public async Task Confirmar_varias_lineas_a_credito_valida_vencimiento_y_envia_detalle()
+    {
+        var (vm, requests) = CreateViewModel(
+            ["sales.invoices.read", "sales.invoices.issue"], out _);
+        await WaitForIdleAsync(vm);
+        vm.SelectedCustomer = Customer;
+        vm.SelectedWarehouse = Warehouses[0];
+        vm.SelectedProduct = Product;
+        vm.IsCredit = true;
+        vm.DueDateText = "fecha inválida";
+        await vm.ConfirmCommand.ExecuteAsync(null);
+        Assert.Equal("Ingrese un vencimiento válido para la venta a crédito.", vm.ErrorMessage);
+        Assert.DoesNotContain(requests, request => request.Method == HttpMethod.Post);
+
+        vm.IsCredit = false;
+        vm.DiscountText = "descuento";
+        await vm.ConfirmCommand.ExecuteAsync(null);
+        Assert.Equal("Ingrese un descuento válido no negativo.", vm.ErrorMessage);
+        vm.DiscountText = "0";
+        vm.IsCredit = true;
+        vm.DueDateText = DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        await vm.ConfirmCommand.ExecuteAsync(null);
+        Assert.Equal("Ingrese un vencimiento válido para la venta a crédito.", vm.ErrorMessage);
+
+        vm.DueDateText = DateTime.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        vm.QuantityText = "2";
+        vm.DiscountText = "1";
+        vm.AddLineCommand.Execute(null);
+        vm.SelectedProduct = Product;
+        vm.QuantityText = "1";
+        vm.DiscountText = "0";
+        vm.AddLineCommand.Execute(null);
+        await vm.ConfirmCommand.ExecuteAsync(null);
+
+        var post = Assert.Single(requests, request => request.Method == HttpMethod.Post);
+        using var body = JsonDocument.Parse(await post.Content!.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.True(body.RootElement.GetProperty("isCredit").GetBoolean());
+        Assert.Equal(2, body.RootElement.GetProperty("lines").GetArrayLength());
+        Assert.Equal(1m, body.RootElement.GetProperty("lines")[0].GetProperty("discount").GetDecimal());
+        Assert.NotNull(body.RootElement.GetProperty("dueDate").GetString());
+    }
+
+    [Fact]
+    public async Task Estado_de_cuenta_requiere_cliente_y_consulta_cartera_con_permiso()
+    {
+        var (vm, requests) = CreateViewModel(["sales.receivables.read"], out _);
+        await WaitForIdleAsync(vm);
+        Assert.True(vm.CanReadReceivables);
+        await vm.LoadStatementCommand.ExecuteAsync(null);
+        Assert.Equal("Seleccione un cliente para consultar su cartera.", vm.ErrorMessage);
+
+        vm.SelectedCustomer = Customer;
+        await vm.LoadStatementCommand.ExecuteAsync(null);
+
+        Assert.Equal(Customer.Name, vm.Statement!.CustomerName);
+        Assert.Contains(requests, request => request.RequestUri!.AbsolutePath ==
+            $"/api/v1/sales/customers/{CustomerId:D}/statement");
     }
 
     [Theory]
@@ -209,6 +502,13 @@ public sealed class SalesFrontendTests
                     ? Json(HttpStatusCode.UnprocessableEntity, """{"detail":"No se pudo confirmar la venta."}""")
                     : Json(HttpStatusCode.OK, JsonSerializer.Serialize(ConfirmedSale()));
             }
+            if (path.StartsWith("/api/v1/sales/customers/", StringComparison.Ordinal)
+                && path.EndsWith("/statement", StringComparison.Ordinal))
+            {
+                var statement = new CustomerStatement(CustomerId, Customer.Name, 12m, 12m,
+                    new ReceivablesAging(0m, 12m, 0m, 0m, 0m), []);
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(statement));
+            }
 
             return path switch
             {
@@ -229,7 +529,7 @@ public sealed class SalesFrontendTests
 
     private static SaleResponse ConfirmedSale() =>
         new(Guid.NewGuid(), "V-TEST", Customer.Name, CustomerId, new DateOnly(2026, 11, 28),
-            "Confirmed", 5m, 0m, 5m, "NotRequested", null, Guid.NewGuid(), []);
+            "Confirmed", 5m, 0m, 5m, "NotRequested", null, Guid.NewGuid(), null, null, null, null, []);
 
     private static HttpResponseMessage Json(HttpStatusCode status, string body) =>
         new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };

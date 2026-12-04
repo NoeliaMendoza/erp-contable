@@ -27,7 +27,9 @@ public sealed class StockReportService(InventoryDbContext db, ITenantContext ten
             if (page.Term is { } term)
             {
                 var pattern = SearchPattern.Contains(term);
-                products = products.Where(p => EF.Functions.ILike(p.Sku, pattern, "\\") || EF.Functions.ILike(p.Name, pattern, "\\"));
+                products = products.Where(p => EF.Functions.ILike(p.Sku, pattern, "\\")
+                    || (p.Barcode != null && EF.Functions.ILike(p.Barcode, pattern, "\\"))
+                    || EF.Functions.ILike(p.Name, pattern, "\\"));
             }
 
             var query =
@@ -40,6 +42,7 @@ public sealed class StockReportService(InventoryDbContext db, ITenantContext ten
                     p.Id,
                     p.Sku,
                     p.Name,
+                    p.Barcode,
                     UnitCode = u.Code,
                     p.IsActive,
                     p.MinStock,
@@ -54,19 +57,22 @@ public sealed class StockReportService(InventoryDbContext db, ITenantContext ten
             }
 
             var total = await query.CountAsync(ct);
+            // Los saldos y costos son no negativos. El redondeo por artículo coincide con el valor mostrado en cada fila.
+            var totalValue = await query.SumAsync(r => Math.Floor(r.OnHand * r.Average * 100m + 0.5m) / 100m, ct);
             var rows = await query.OrderBy(r => r.Sku).ThenBy(r => r.Id)
                 .Skip(page.Skip).Take(page.SafePageSize).ToListAsync(ct);
             var items = rows.Select(r => new StockItemResponse(
                     r.Id, r.Sku, r.Name, r.UnitCode, r.IsActive, r.OnHand, r.Reserved, r.OnHand - r.Reserved, r.Average,
-                    StockBalance.RoundAmount(r.OnHand * r.Average), r.MinStock, r.MinStock is { } min && r.OnHand < min))
+                    StockBalance.RoundAmount(r.OnHand * r.Average), r.MinStock, r.MinStock is { } min && r.OnHand < min, r.Barcode))
                 .ToList();
 
             return new StockReportResponse(WarehouseService.ToResponse(warehouse),
-                new PagedResult<StockItemResponse>(items, total, page.SafePage, page.SafePageSize));
+                new PagedResult<StockItemResponse>(items, total, page.SafePage, page.SafePageSize), totalValue);
         }, cancellationToken);
 
     /// <summary>Kardex del artículo en la bodega, en el orden en que se registraron los movimientos.</summary>
-    public Task<KardexResponse> GetKardexAsync(Guid productId, Guid? warehouseId, DateOnly? from, DateOnly? to, PageRequest page, CancellationToken cancellationToken) =>
+    public Task<KardexResponse> GetKardexAsync(Guid productId, Guid? warehouseId, DateOnly? from, DateOnly? to, PageRequest page,
+        Guid? movementId, CancellationToken cancellationToken) =>
         db.InTenantTransactionAsync(async ct =>
         {
             var product = await (
@@ -92,6 +98,15 @@ public sealed class StockReportService(InventoryDbContext db, ITenantContext ten
             if (to is not null)
             {
                 query = query.Where(x => x.Movement.MovementDate <= to);
+            }
+
+            if (movementId is { } id)
+            {
+                var sequence = await query.Where(x => x.Movement.Id == id)
+                    .Select(x => (long?)x.Line.Sequence).SingleOrDefaultAsync(ct)
+                    ?? throw new NotFoundException("Movimiento de kardex", id);
+                var preceding = await query.CountAsync(x => x.Line.Sequence < sequence, ct);
+                page = page with { Page = preceding / page.SafePageSize + 1 };
             }
 
             var total = await query.CountAsync(ct);

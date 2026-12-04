@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -22,6 +21,28 @@ public sealed class CustomersApiTests(PostgresFixture db) : IAsyncLifetime
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    private static string CreateCedula()
+    {
+        var digits = new int[10];
+        digits[0] = 1;
+        digits[1] = 7;
+        digits[2] = Random.Shared.Next(0, 6);
+        for (var index = 3; index < 9; index++)
+        {
+            digits[index] = Random.Shared.Next(0, 10);
+        }
+
+        var sum = 0;
+        for (var index = 0; index < 9; index++)
+        {
+            var weighted = digits[index] * (index % 2 == 0 ? 2 : 1);
+            sum += weighted > 9 ? weighted - 9 : weighted;
+        }
+
+        digits[9] = (10 - sum % 10) % 10;
+        return string.Concat(digits);
+    }
+
     public ValueTask InitializeAsync()
     {
         _api = new ErpApiFactory(db);
@@ -37,9 +58,9 @@ public sealed class CustomersApiTests(PostgresFixture db) : IAsyncLifetime
     public async Task Listado_con_clientes_responde_200_e_incluye_la_advertencia_de_identificacion()
     {
         // La empresa siempre tiene al menos un cliente: el listado no puede depender del orden de las pruebas.
-        var number = Random.Shared.NextInt64(1_000_000_000, 10_000_000_000).ToString(CultureInfo.InvariantCulture);
+        var number = CreateCedula();
         var created = await _ana.PostAsJsonAsync("/api/v1/customers",
-            new SaveCustomerRequest("Cedula", number, "Cliente para listar", null, null, null), Ct);
+            new SaveCustomerRequest("05", number, "Cliente para listar", null, null, null), Ct);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var expected = (await created.Content.ReadFromJsonAsync<CustomerResponse>(Ct))!;
 
@@ -54,16 +75,16 @@ public sealed class CustomersApiTests(PostgresFixture db) : IAsyncLifetime
     [Fact]
     public async Task Cliente_se_crea_paginado_editado_y_desactivado()
     {
-        var number = Random.Shared.NextInt64(1_000_000_000, 10_000_000_000).ToString(CultureInfo.InvariantCulture);
+        var number = CreateCedula();
         var created = await _ana.PostAsJsonAsync("/api/v1/customers",
-            new SaveCustomerRequest("Cedula", number, "Cliente de prueba", "cliente@demo.local", "0991234567", "Quito"), Ct);
+            new SaveCustomerRequest("05", number, "Cliente de prueba", "cliente@demo.local", "0991234567", "Quito"), Ct);
 
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var customer = (await created.Content.ReadFromJsonAsync<CustomerResponse>(Ct))!;
         Assert.True(customer.IsActive);
 
         var updated = await _ana.PutAsJsonAsync($"/api/v1/customers/{customer.Id}",
-            new SaveCustomerRequest("Cedula", number, "Cliente actualizado", null, null, null), Ct);
+            new SaveCustomerRequest("05", number, "Cliente actualizado", null, null, null), Ct);
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
 
         var status = await _ana.PatchAsJsonAsync($"/api/v1/customers/{customer.Id}/status",
@@ -75,8 +96,8 @@ public sealed class CustomersApiTests(PostgresFixture db) : IAsyncLifetime
     [Fact]
     public async Task Duplicado_responde_409_y_el_mismo_documento_en_otro_tenant_se_permite()
     {
-        var number = Random.Shared.NextInt64(1_000_000_000, 10_000_000_000).ToString(CultureInfo.InvariantCulture);
-        var request = new SaveCustomerRequest("Cedula", number, "Cliente uno", null, null, null);
+        var number = CreateCedula();
+        var request = new SaveCustomerRequest("05", number, "Cliente uno", null, null, null);
         var first = await _ana.PostAsJsonAsync("/api/v1/customers", request, Ct);
         var duplicate = await _ana.PostAsJsonAsync("/api/v1/customers", request, Ct);
         var other = await _bruno.PostAsJsonAsync("/api/v1/customers", request with { Name = "Cliente dos" }, Ct);
@@ -95,18 +116,18 @@ public sealed class CustomersApiTests(PostgresFixture db) : IAsyncLifetime
         var read = await _carlaPacifico.GetAsync("/api/v1/customers", Ct);
         Assert.Equal(HttpStatusCode.OK, read.StatusCode);
 
-        var number = Random.Shared.NextInt64(1_000_000_000, 10_000_000_000).ToString(CultureInfo.InvariantCulture);
+        var number = CreateCedula();
         var write = await _carlaPacifico.PostAsJsonAsync("/api/v1/customers",
-            new SaveCustomerRequest("Pasaporte", "P-" + number, "No permitido", null, null, null), Ct);
+            new SaveCustomerRequest("06", "P-" + number, "No permitido", null, null, null), Ct);
         Assert.Equal(HttpStatusCode.Forbidden, write.StatusCode);
     }
 
     [Fact]
     public async Task Id_de_cliente_de_otra_empresa_responde_404()
     {
-        var number = Random.Shared.NextInt64(1_000_000_000, 10_000_000_000).ToString(CultureInfo.InvariantCulture);
+        var number = CreateCedula();
         var created = await _bruno.PostAsJsonAsync("/api/v1/customers",
-            new SaveCustomerRequest("Cedula", number, "Cliente Pacífico", null, null, null), Ct);
+            new SaveCustomerRequest("05", number, "Cliente Pacífico", null, null, null), Ct);
         var customer = (await created.Content.ReadFromJsonAsync<CustomerResponse>(Ct))!;
 
         var foreign = await _ana.GetAsync($"/api/v1/customers/{customer.Id}", Ct);
@@ -121,7 +142,7 @@ public sealed class CustomersApiTests(PostgresFixture db) : IAsyncLifetime
     {
         var request = new JsonObject
         {
-            ["identificationType"] = "Cedula",
+            ["identificationType"] = "05",
             ["identificationNumber"] = "1234567890",
             ["name"] = "Cliente incompleto",
         };

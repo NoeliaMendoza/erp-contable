@@ -9,12 +9,16 @@ using Microsoft.AspNetCore.Mvc;
 namespace ERP.Modules.Inventory.Controllers;
 
 /// <summary>
-/// Bodegas, existencias y kardex de la empresa activa. No hay endpoint para registrar movimientos:
-/// solo Compras y Ventas mueven stock, a través de <c>IInventoryMovementService</c> (ACUERDO-01).
+/// Bodegas, ajustes, existencias y kardex de la empresa activa.
 /// </summary>
 [Tags("Inventory")]
-public sealed class StockController(WarehouseService warehouses, StockReportService reports) : ApiControllerBase
+public sealed class StockController(WarehouseService warehouses, StockReportService reports, StockAdjustmentService adjustments) : ApiControllerBase
 {
+    [HttpPost(ApiRoutes.V1 + "/stock/adjustments")]
+    [RequirePermission(InventoryPermissions.MovementsRegister)]
+    public Task<StockAdjustmentResponse> AdjustStock(StockAdjustmentRequest request, CancellationToken ct) =>
+        adjustments.RegisterAsync(request, ct);
+
     [HttpGet(ApiRoutes.V1 + "/warehouses")]
     [RequirePermission(InventoryPermissions.KardexRead)]
     public Task<IReadOnlyList<WarehouseResponse>> ListWarehouses(CancellationToken ct) => warehouses.ListAsync(ct);
@@ -64,6 +68,7 @@ public sealed class StockController(WarehouseService warehouses, StockReportServ
     [RequirePermission(InventoryPermissions.KardexRead)]
     public Task<KardexResponse> Kardex(
         Guid productId, [FromQuery] Guid? warehouseId = null, [FromQuery] DateOnly? from = null, [FromQuery] DateOnly? to = null,
-        [FromQuery] int page = 1, [FromQuery] int pageSize = PageRequest.DefaultPageSize, CancellationToken ct = default) =>
-        reports.GetKardexAsync(productId, warehouseId, from, to, new PageRequest(page, pageSize), ct);
+        [FromQuery] int page = 1, [FromQuery] int pageSize = PageRequest.DefaultPageSize,
+        [FromQuery] Guid? movementId = null, CancellationToken ct = default) =>
+        reports.GetKardexAsync(productId, warehouseId, from, to, new PageRequest(page, pageSize), movementId, ct);
 }
