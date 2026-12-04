@@ -687,6 +687,20 @@ al registrar el asiento. Medio, banco y referencia se comparan en los reintentos
 Con el permiso `treasury.banks.manage`, `POST` en esa ruta registra nombre, últimos cuatro dígitos y código
 contable. `PATCH /api/v1/purchase-bank-accounts/{id}/status` cambia su estado y conserva el historial de pagos.
 
+`POST /api/v1/purchase-bank-accounts/{id}/statements/preview` recibe el contenido de un CSV en `csv` y
+requiere `treasury.banks.manage`. El encabezado es `date,reference,amount,description`. Se usa fecha
+`AAAA-MM-DD`, punto decimal y montos negativos para egresos o positivos para ingresos. La vista previa
+devuelve filas aceptadas y observaciones por registro, contando el encabezado como el primero. Detecta
+duplicados dentro del archivo y respecto a importaciones anteriores de la misma cuenta, por fecha,
+referencia sin distinguir mayúsculas y monto. El límite es 1000 movimientos y 256 000 caracteres.
+La vista previa se limita a una cuenta activa de la empresa y no guarda movimientos.
+
+`POST /api/v1/purchase-bank-accounts/{id}/statements/import` recibe el mismo CSV y vuelve a validarlo.
+Las filas inválidas impiden la importación y devuelven 422. Los duplicados se omiten y la respuesta indica
+cuántas filas se importaron y cuántas se omitieron. Las importaciones simultáneas de una cuenta se serializan
+y el índice único protege el extracto ante reintentos. Importar registra movimientos del extracto para
+su conciliación posterior.
+
 Al confirmar la recepción, Compras abre la transacción y los contextos de
 Inventario y Contabilidad se incorporan a ella. Si falla la recepción o el asiento, el documento queda como borrador.
 El reintento de una compra confirmada devuelve los identificadores originales. Ventas también abre una transacción

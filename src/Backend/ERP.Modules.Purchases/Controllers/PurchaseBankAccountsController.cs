@@ -23,4 +23,16 @@ public sealed class PurchaseBankAccountsController(PurchaseBankAccountService se
     [RequirePermission(PurchasesPermissions.BanksManage)]
     public Task<PurchaseBankAccountResponse> SetStatus(Guid id, SetPurchaseBankAccountStatusRequest request, CancellationToken ct) =>
         service.SetStatusAsync(id, request.IsActive, ct);
+
+    [HttpPost("{id:guid}/statements/preview")]
+    [RequestSizeLimit(2_000_000)]
+    [RequirePermission(PurchasesPermissions.BanksManage)]
+    public Task<BankStatementPreview> Preview(Guid id, BankStatementCsvRequest request, CancellationToken ct) =>
+        service.PreviewStatementAsync(id, request, ct);
+
+    [HttpPost("{id:guid}/statements/import")]
+    [RequestSizeLimit(2_000_000)]
+    [RequirePermission(PurchasesPermissions.BanksManage)]
+    public Task<BankStatementImportResponse> Import(Guid id, BankStatementCsvRequest request, CancellationToken ct) =>
+        service.ImportStatementAsync(id, request, ct);
 }

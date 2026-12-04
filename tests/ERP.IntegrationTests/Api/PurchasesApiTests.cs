@@ -14,7 +14,7 @@ using Npgsql;
 namespace ERP.IntegrationTests.Api;
 
 [Collection(PostgresCollection.Name)]
-public sealed class PurchasesApiTests(PostgresFixture db)
+public sealed partial class PurchasesApiTests(PostgresFixture db)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -228,6 +228,7 @@ public sealed class PurchasesApiTests(PostgresFixture db)
         var bank = (await configuredBank.Content.ReadFromJsonAsync<PurchaseBankAccountResponse>(Ct))!;
         Assert.Contains((await andina.GetFromJsonAsync<PurchaseBankAccountResponse[]>(bankUrl, Ct))!, item => item.Id == bank.Id);
         Assert.DoesNotContain((await pacifico.GetFromJsonAsync<PurchaseBankAccountResponse[]>(bankUrl, Ct))!, item => item.Id == bank.Id);
+        await AssertBankStatementImportAsync(andina, pacifico, bank.Id);
 
         const string mapUrl = "/api/v1/accounting/posting-accounts";
         var original = (await andina.GetFromJsonAsync<PostingAccountResponse[]>(mapUrl, Ct))!;

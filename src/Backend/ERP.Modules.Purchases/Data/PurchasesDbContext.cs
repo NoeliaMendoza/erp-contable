@@ -25,6 +25,7 @@ public sealed class PurchasesDbContext(
     public DbSet<PurchaseLine> PurchaseLines => Set<PurchaseLine>();
     public DbSet<PurchasePayment> PurchasePayments => Set<PurchasePayment>();
     public DbSet<PurchaseBankAccount> BankAccounts => Set<PurchaseBankAccount>();
+    public DbSet<PurchaseBankMovement> BankMovements => Set<PurchaseBankMovement>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -102,6 +103,19 @@ public sealed class PurchasesDbContext(
             b.Property(x => x.Name).HasMaxLength(PurchaseBankAccount.NameMaxLength).IsRequired();
             b.Property(x => x.LastFour).HasMaxLength(4).IsRequired();
             b.Property(x => x.LedgerAccountCode).HasMaxLength(PurchaseBankAccount.LedgerCodeMaxLength).IsRequired();
+        });
+
+        modelBuilder.Entity<PurchaseBankMovement>(b =>
+        {
+            b.ToTable("bank_movements", table => table.HasCheckConstraint("ck_bank_movements_nonzero_amount", "amount <> 0"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.TenantId, x.BankAccountId, x.Date, x.ReferenceKey, x.Amount }).IsUnique();
+            b.Property(x => x.Reference).HasMaxLength(PurchasePaymentDetails.ReferenceMaxLength).IsRequired();
+            b.Property(x => x.ReferenceKey).HasMaxLength(PurchasePaymentDetails.ReferenceMaxLength).IsRequired();
+            b.Property(x => x.Description).HasMaxLength(PurchaseBankMovement.DescriptionMaxLength).IsRequired();
+            b.Property(x => x.Amount).HasPrecision(18, 2);
+            b.HasOne<PurchaseBankAccount>().WithMany().HasForeignKey(x => new { x.TenantId, x.BankAccountId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<PurchasePayment>(b =>
