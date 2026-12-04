@@ -132,10 +132,17 @@ public sealed class SalesApiTests(PostgresFixture db)
         Assert.Equal(HttpStatusCode.OK, retryResponse.StatusCode);
         Assert.Equal(sales[0].Id, (await retryResponse.Content.ReadFromJsonAsync<SaleResponse>(Ct))!.Id);
 
+        var correctionRequest = new ReturnSaleRequest(Guid.CreateVersion7(), today, "Ajuste parcial de cartera", true,
+            [new ReturnSaleLineRequest(Assert.Single(sales[0].Lines).Id, 0.5m)]);
+        using var correctionResponse = await andina.PostAsJsonAsync(
+            $"/api/v1/sales/{sales[0].Id:D}/returns", correctionRequest, Ct);
+        Assert.Equal(HttpStatusCode.OK, correctionResponse.StatusCode);
+        var correction = (await correctionResponse.Content.ReadFromJsonAsync<SaleReturnResponse>(Ct))!;
+
         var statement = await andina.GetFromJsonAsync<CustomerStatement>(
             $"/api/v1/sales/customers/{customer.Id:D}/statement", Ct);
-        Assert.Equal(sales.Sum(sale => sale.Total), statement!.Outstanding);
-        Assert.Equal(sales[0].Total, statement.Aging.Current);
+        Assert.Equal(sales.Sum(sale => sale.Total) - correction.CreditNote.Total, statement!.Outstanding);
+        Assert.Equal(sales[0].Total - correction.CreditNote.Total, statement.Aging.Current);
         Assert.Equal(sales[1].Total, statement.Aging.Days1To30);
         Assert.Equal(sales[2].Total, statement.Aging.Days31To60);
         Assert.Equal(sales[3].Total, statement.Aging.Days61To90);
