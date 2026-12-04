@@ -191,17 +191,7 @@ public sealed class PurchaseService(
             throw new DomainException("purchase_cancellation_invalid",
                 "Indique el identificador, la fecha, el motivo y la referencia de la nota de crédito del proveedor.");
         }
-        var purchase = await db.Purchases.AsNoTracking().Include(p => p.Lines)
-            .SingleOrDefaultAsync(p => p.Id == id, token) ?? throw new NotFoundException("Compra", id);
 
-        if (purchase.DueDate.HasValue)
-        {
-            throw new DomainException("purchase_credit_correction_not_supported",
-                "La anulación y devolución de compras a crédito no está disponible.");
-        }
-
-        if (purchase.Status != PurchaseStatus.Confirmed || purchase.StockMovementId is not { } movementId
-            || purchase.JournalEntryId is not { } journalId)
         if (!request.RefundConfirmed)
         {
             throw new DomainException("purchase_refund_not_confirmed",
@@ -212,6 +202,12 @@ public sealed class PurchaseService(
         {
             var purchase = await db.Purchases.AsNoTracking().Include(p => p.Lines)
                 .SingleOrDefaultAsync(p => p.Id == id, token) ?? throw new NotFoundException("Compra", id);
+            if (purchase.DueDate.HasValue)
+            {
+                throw new DomainException("purchase_credit_correction_not_supported",
+                    "La anulación y devolución de compras a crédito no está disponible.");
+            }
+
             if (purchase.Status != PurchaseStatus.Confirmed || purchase.StockMovementId is not { } movementId
                 || purchase.JournalEntryId is not { } journalId)
             {

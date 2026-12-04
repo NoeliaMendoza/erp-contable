@@ -239,6 +239,11 @@ public sealed class PurchasesApiTests(PostgresFixture db)
             Assert.Equal("Confirmed", confirmed.Status);
             Assert.Equal(dueDate, confirmed.DueDate);
             await AssertReceiptAsync(purchase, product, confirmed, inventoryCode, payableCode);
+            using var cancellation = await andina.PostAsJsonAsync($"/api/v1/purchases/{purchase.Id:D}/cancel",
+                new CancelPurchaseRequest(Guid.NewGuid(), purchaseDate, "Corrección de prueba", "NC-CREDITO", true), Ct);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, cancellation.StatusCode);
+            var cancellationError = await cancellation.Content.ReadFromJsonAsync<JsonObject>(Ct);
+            Assert.Equal("purchase_credit_correction_not_supported", cancellationError?["code"]?.GetValue<string>());
 
             var documentsUrl = $"/api/v1/purchase-payables/documents?supplierId={purchase.SupplierId:D}";
             const string balancesUrl = "/api/v1/purchase-payables/suppliers";
