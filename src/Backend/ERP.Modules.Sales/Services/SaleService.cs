@@ -60,7 +60,8 @@ public sealed partial class SaleService(
 
             var saleDate = request.SaleDate ?? DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
             var sale = Sale.Create(Guid.CreateVersion7(), tenantId, $"V-{Guid.CreateVersion7():N}".Substring(0, 30),
-                customer.Name, customer.Id, saleDate, request.IdempotencyKey, clock.GetUtcNow(), tenant.UserId);
+                customer.Name, customer.Id, saleDate, request.IdempotencyKey, clock.GetUtcNow(), tenant.UserId,
+                request.IsCredit, request.DueDate);
             db.Sales.Add(sale);
 
             var taxCatalog = await taxRates.GetCatalogAsync(transactionCt);
@@ -90,9 +91,11 @@ public sealed partial class SaleService(
 
             var requiredAccountFunctions = new List<PostingAccountFunction>
             {
-                PostingAccountFunction.Cash,
                 PostingAccountFunction.Revenue,
             };
+            requiredAccountFunctions.Add(request.IsCredit
+                ? PostingAccountFunction.AccountsReceivable
+                : PostingAccountFunction.Cash);
             if (taxTotal > 0m)
                 requiredAccountFunctions.Add(PostingAccountFunction.VatPayable);
 
@@ -128,7 +131,11 @@ public sealed partial class SaleService(
 
             var postingLines = new List<PostingLine>
             {
-                new(postingAccounts[PostingAccountFunction.Cash], sale.Total, 0m, "Caja por venta al contado"),
+                request.IsCredit
+                    ? new PostingLine(postingAccounts[PostingAccountFunction.AccountsReceivable], sale.Total, 0m,
+                        $"Cuenta por cobrar {sale.CustomerName}")
+                    : new PostingLine(postingAccounts[PostingAccountFunction.Cash], sale.Total, 0m,
+                        "Caja por venta al contado"),
                 new(postingAccounts[PostingAccountFunction.Revenue], 0m, subtotal, "Ingresos de venta"),
             };
             if (taxTotal > 0)
@@ -143,7 +150,7 @@ public sealed partial class SaleService(
 
             var posting = await accounting.PostAsync(new PostingRequest(
                 $"sales:invoice:{sale.Id}", "sales", "sale", sale.Id, saleDate,
-                $"Venta al contado {sale.Number}",
+                $"Venta {(request.IsCredit ? "a crédito" : "al contado")} {sale.Number}",
                 postingLines), transactionCt);
 
             sale.Confirm(stockResult.MovementId, posting.JournalEntryId);
@@ -214,10 +221,19 @@ public sealed partial class SaleService(
         return ToResponse(sale);
     }
 
-    public Task<PagedResult<SaleResponse>> ListAsync(PageRequest page, CancellationToken ct) =>
+    public Task<PagedResult<SaleResponse>> ListAsync(PageRequest page, CancellationToken ct,
+        Guid? customerId = null, string? status = null) =>
         db.InTenantTransactionAsync(async token =>
         {
             IQueryable<Sale> query = db.Sales.AsNoTracking().Include(s => s.Lines);
+            if (customerId is not null)
+                query = query.Where(s => s.CustomerId == customerId);
+            if (!string.IsNullOrWhiteSpace(status))
+            {
+                if (!Enum.TryParse<SaleStatus>(status, true, out var saleStatus))
+                    throw new DomainException("sales_status_invalid", "El filtro de estado de venta no es válido.");
+                query = query.Where(s => s.Status == saleStatus);
+            }
             if (page.Term is { } term)
             {
                 var pattern = "%" + term.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
@@ -230,6 +246,41 @@ public sealed partial class SaleService(
                 .Skip(page.Skip).Take(page.SafePageSize).ToListAsync(token);
             return new PagedResult<SaleResponse>(sales.Select(ToResponse).ToList(), total,
                 page.SafePage, page.SafePageSize);
+        }, ct);
+
+    public Task<CustomerStatement> GetCustomerStatementAsync(Guid customerId, CancellationToken ct) =>
+        db.InTenantTransactionAsync(async token =>
+        {
+            var customer = await db.Customers.AsNoTracking()
+                .SingleOrDefaultAsync(item => item.Id == customerId, token)
+                ?? throw new NotFoundException("Cliente", customerId);
+            var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+            var sales = await db.Sales.AsNoTracking()
+                .Where(sale => sale.CustomerId == customerId && sale.Status == SaleStatus.Confirmed && sale.IsCredit)
+                .OrderBy(sale => sale.DueDate).ThenBy(sale => sale.SaleDate)
+                .ToListAsync(token);
+            var saleIds = sales.Select(sale => sale.Id).ToArray();
+            var returnedAmounts = await db.SaleReturnLines.AsNoTracking().Where(line => saleIds.Contains(line.SaleId))
+                .GroupBy(line => line.SaleId)
+                .Select(group => new { SaleId = group.Key, Amount = group.Sum(line => line.Subtotal + line.Tax) })
+                .ToDictionaryAsync(item => item.SaleId, item => item.Amount, token);
+            var items = sales.Select(sale =>
+            {
+                var dueDate = sale.DueDate
+                    ?? throw new DomainException("sale_due_date_missing", "Una venta a crédito debe tener vencimiento.");
+                var amount = sale.Total - returnedAmounts.GetValueOrDefault(sale.Id);
+                var overdue = Math.Max(0, today.DayNumber - dueDate.DayNumber);
+                return new ReceivableItem(sale.Id, sale.Number, sale.SaleDate, dueDate,
+                    amount, overdue, overdue == 0 ? "Pendiente" : "Vencida");
+            }).Where(item => item.Amount > 0m).ToList();
+            var aging = new ReceivablesAging(
+                items.Where(item => item.DaysOverdue == 0).Sum(item => item.Amount),
+                items.Where(item => item.DaysOverdue is >= 1 and <= 30).Sum(item => item.Amount),
+                items.Where(item => item.DaysOverdue is >= 31 and <= 60).Sum(item => item.Amount),
+                items.Where(item => item.DaysOverdue is >= 61 and <= 90).Sum(item => item.Amount),
+                items.Where(item => item.DaysOverdue > 90).Sum(item => item.Amount));
+            var total = items.Sum(item => item.Amount);
+            return new CustomerStatement(customer.Id, customer.Name, total, total, aging, items);
         }, ct);
 
     private async Task GenerateSimulatedInvoiceAsync(Sale sale, Customer customer, ConfirmSaleRequest request,
@@ -289,5 +340,5 @@ public sealed partial class SaleService(
         sale.Subtotal, sale.TaxTotal, sale.Total, sale.ElectronicStatus, sale.StockMovementId, sale.JournalEntryId,
         sale.InvoiceSequential, sale.AccessKey, sale.EstablishmentCode, sale.EmissionPointCode,
         sale.Lines.Select(l => new SaleLineResponse(l.Id, l.ProductId, l.Sku, l.Name, l.Quantity,
-            l.UnitPrice, l.Discount, l.TaxRate, l.TaxAmount, l.LineTotal)).ToList());
+            l.UnitPrice, l.Discount, l.TaxRate, l.TaxAmount, l.LineTotal)).ToList(), sale.IsCredit, sale.DueDate);
 }

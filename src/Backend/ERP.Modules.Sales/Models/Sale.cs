@@ -16,6 +16,8 @@ public sealed class Sale : ITenantOwned
     public string CustomerName { get; private set; } = string.Empty;
     public Guid? CustomerId { get; private set; }
     public DateOnly SaleDate { get; private set; }
+    public bool IsCredit { get; private set; }
+    public DateOnly? DueDate { get; private set; }
     public SaleStatus Status { get; private set; }
     public decimal Subtotal { get; private set; }
     public decimal TaxTotal { get; private set; }
@@ -37,13 +39,18 @@ public sealed class Sale : ITenantOwned
     internal void AddLine(SaleLine line) => _lines.Add(line);
 
     public static Sale Create(Guid id, Guid tenantId, string number, string customerName, Guid? customerId,
-        DateOnly saleDate, string idempotencyKey, DateTimeOffset nowUtc, Guid? userId)
+        DateOnly saleDate, string idempotencyKey, DateTimeOffset nowUtc, Guid? userId,
+        bool isCredit = false, DateOnly? dueDate = null)
     {
         var name = customerName?.Trim() ?? string.Empty;
         if (name.Length is 0 or > 200)
             throw new DomainException("sale_customer_invalid", "El nombre del cliente es obligatorio y admite máximo 200 caracteres.");
         if (string.IsNullOrWhiteSpace(idempotencyKey))
             throw new DomainException("sale_idempotency_required", "La operación requiere una clave de idempotencia.");
+        if (isCredit && (dueDate is null || dueDate < saleDate))
+            throw new DomainException("sale_due_date_invalid", "Una venta a crédito requiere vencimiento igual o posterior a la fecha de venta.");
+        if (!isCredit && dueDate is not null)
+            throw new DomainException("sale_due_date_cash_invalid", "Las ventas de contado no admiten fecha de vencimiento.");
 
         return new Sale
         {
@@ -53,6 +60,8 @@ public sealed class Sale : ITenantOwned
             CustomerName = name,
             CustomerId = customerId,
             SaleDate = saleDate,
+            IsCredit = isCredit,
+            DueDate = dueDate,
             Status = SaleStatus.Draft,
             IdempotencyKey = idempotencyKey.Trim(),
             CreatedAtUtc = nowUtc,

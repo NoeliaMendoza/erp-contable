@@ -18,7 +18,7 @@ public sealed class SaleLineRequest(Guid productId, decimal quantity, decimal di
 
 public sealed class ConfirmSaleRequest(Guid customerId, DateOnly? saleDate,
     string idempotencyKey, Guid warehouseId, IReadOnlyList<SaleLineRequest> lines,
-    bool simulateElectronicInvoice = true)
+    bool simulateElectronicInvoice = true, bool isCredit = false, DateOnly? dueDate = null)
 {
     [JsonRequired]
     public Guid CustomerId { get; init; } = customerId;
@@ -35,18 +35,24 @@ public sealed class ConfirmSaleRequest(Guid customerId, DateOnly? saleDate,
     public IReadOnlyList<SaleLineRequest> Lines { get; init; } = lines;
 
     public bool SimulateElectronicInvoice { get; init; } = simulateElectronicInvoice;
+    public bool IsCredit { get; init; } = isCredit;
+    public DateOnly? DueDate { get; init; } = dueDate;
 }
 
 public sealed record SaleLineResponse(Guid Id, Guid ProductId, string Sku, string Name, decimal Quantity,
-    decimal UnitPrice, decimal Discount, decimal TaxRate, decimal TaxAmount, decimal LineTotal);
+    decimal UnitPrice, decimal Discount, decimal TaxRate, decimal TaxAmount, decimal LineTotal)
+{
+    public string Display => $"{Name} · {Quantity:N2} × USD {UnitPrice:N2} · descuento USD {Discount:N2} · IVA {TaxRate:N0}% (USD {TaxAmount:N2}) · USD {LineTotal:N2}";
+}
 
 public sealed record SaleResponse(Guid Id, string Number, string CustomerName, Guid? CustomerId,
     DateOnly SaleDate, string Status, decimal Subtotal, decimal TaxTotal, decimal Total,
     string ElectronicStatus, Guid? StockMovementId, Guid? JournalEntryId,
     long? InvoiceSequential, string? AccessKey, string? EstablishmentCode, string? EmissionPointCode,
-    IReadOnlyList<SaleLineResponse> Lines)
+    IReadOnlyList<SaleLineResponse> Lines, bool IsCredit = false, DateOnly? DueDate = null)
 {
     public bool CanBeCorrected => Status == "Confirmed" && ElectronicStatus == "NotRequested";
+    public string PaymentLabel => IsCredit ? $"Crédito · vence {DueDate:dd/MM/yyyy}" : "Contado";
 
     public string ElectronicStatusLabel => ElectronicStatus switch
     {
@@ -57,6 +63,18 @@ public sealed record SaleResponse(Guid Id, string Number, string CustomerName, G
         _ => ElectronicStatus,
     };
 }
+
+public sealed record ReceivableItem(Guid SaleId, string Number, DateOnly SaleDate, DateOnly DueDate,
+    decimal Amount, int DaysOverdue, string Status)
+{
+    public string Display => $"{Number} · vence {DueDate:dd/MM/yyyy} · {Status}: USD {Amount:N2}";
+}
+
+public sealed record ReceivablesAging(decimal Current, decimal Days1To30, decimal Days31To60,
+    decimal Days61To90, decimal Over90);
+
+public sealed record CustomerStatement(Guid CustomerId, string CustomerName, decimal TotalCredit,
+    decimal Outstanding, ReceivablesAging Aging, IReadOnlyList<ReceivableItem> Items);
 
 public sealed record SalesReportItem(Guid Id, string Number, string CustomerName, DateOnly SaleDate,
     string Status, decimal Subtotal, decimal TaxTotal, decimal Total)
@@ -143,15 +161,24 @@ public sealed class SalesApi(ErpApiClient api)
     public Task<SaleResponse> GetAsync(Guid id, CancellationToken ct = default) =>
         api.GetAsync<SaleResponse>($"api/v1/sales/{id}", ct);
 
-    public Task<PagedResult<SaleResponse>> ListSalesAsync(int page, int pageSize, string? search, CancellationToken ct = default)
+    public Task<PagedResult<SaleResponse>> ListSalesAsync(int page, int pageSize, string? search,
+        CancellationToken ct = default) => ListSalesAsync(page, pageSize, search, null, null, ct);
+
+    public Task<PagedResult<SaleResponse>> ListSalesAsync(int page, int pageSize, string? search,
+        Guid? customerId, string? status, CancellationToken ct = default)
     {
         var query = $"api/v1/sales?page={page}&pageSize={pageSize}";
         if (!string.IsNullOrWhiteSpace(search))
         {
             query += "&search=" + Uri.EscapeDataString(search.Trim());
         }
+        if (customerId is not null) query += $"&customerId={customerId:D}";
+        if (!string.IsNullOrWhiteSpace(status)) query += "&status=" + Uri.EscapeDataString(status);
         return api.GetAsync<PagedResult<SaleResponse>>(query, ct);
     }
+
+    public Task<CustomerStatement> GetCustomerStatementAsync(Guid customerId, CancellationToken ct = default) =>
+        api.GetAsync<CustomerStatement>($"api/v1/sales/customers/{customerId:D}/statement", ct);
 
     public Task<SalesReport> GetReportAsync(DateOnly from, DateOnly to, int page, int pageSize, CancellationToken ct = default)
     {

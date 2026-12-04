@@ -102,6 +102,55 @@ public sealed class SalesApiTests(PostgresFixture db)
     }
 
     [Fact]
+    public async Task Venta_a_credito_usa_cuentas_por_cobrar_y_consulta_antiguedad_por_cliente()
+    {
+        var codes = CreatePostingAccountCodes();
+        await using var api = new ErpApiFactory(db);
+        using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        using var pacifico = api.ClientFor(DevelopmentSeeder.BrunoEmail, DevelopmentSeeder.TenantPacificoId);
+        await EnsureOpenYearAsync(andina, 2026);
+        await CreatePostingAccountsAsync(andina, codes);
+        var (product, warehouse) = await CreateStockedProductAsync(api, andina);
+        var customer = await CreateCustomerAsync(andina);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var dueDates = new[] { today, today.AddDays(-15), today.AddDays(-45), today.AddDays(-75), today.AddDays(-100) };
+        var sales = new List<SaleResponse>();
+        ConfirmSaleRequest? firstRequest = null;
+        foreach (var dueDate in dueDates)
+        {
+            var request = new ConfirmSaleRequest(customer.Id, dueDate, $"sales-credit:{Guid.NewGuid():D}",
+                warehouse.Id, [new SaleLineRequest(product.Id, 1m)], IsCredit: true, DueDate: dueDate);
+            using var response = await andina.PostAsJsonAsync("/api/v1/sales/confirm", request, Ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var sale = (await response.Content.ReadFromJsonAsync<SaleResponse>(Ct))!;
+            Assert.True(sale.IsCredit);
+            Assert.Equal(dueDate, sale.DueDate);
+            sales.Add(sale);
+            firstRequest ??= request;
+        }
+        using var retryResponse = await andina.PostAsJsonAsync("/api/v1/sales/confirm", firstRequest, Ct);
+        Assert.Equal(HttpStatusCode.OK, retryResponse.StatusCode);
+        Assert.Equal(sales[0].Id, (await retryResponse.Content.ReadFromJsonAsync<SaleResponse>(Ct))!.Id);
+
+        var statement = await andina.GetFromJsonAsync<CustomerStatement>(
+            $"/api/v1/sales/customers/{customer.Id:D}/statement", Ct);
+        Assert.Equal(sales.Sum(sale => sale.Total), statement!.Outstanding);
+        Assert.Equal(sales[0].Total, statement.Aging.Current);
+        Assert.Equal(sales[1].Total, statement.Aging.Days1To30);
+        Assert.Equal(sales[2].Total, statement.Aging.Days31To60);
+        Assert.Equal(sales[3].Total, statement.Aging.Days61To90);
+        Assert.Equal(sales[4].Total, statement.Aging.Over90);
+        Assert.Contains(statement.Items, item => item.Status == "Vencida");
+        Assert.Contains(statement.Items, item => item.Status == "Pendiente");
+        using var foreignRead = await pacifico.GetAsync(
+            $"/api/v1/sales/customers/{customer.Id:D}/statement", Ct);
+        Assert.Equal(HttpStatusCode.NotFound, foreignRead.StatusCode);
+        var history = await andina.GetFromJsonAsync<PagedResult<SaleResponse>>(
+            $"/api/v1/sales?customerId={customer.Id:D}&status=Confirmed", Ct);
+        Assert.Equal(5, history!.Items.Count);
+    }
+
+    [Fact]
     public async Task Anular_venta_mixta_devuelve_el_stock_y_emite_la_nota_simulada_una_vez()
     {
         var postingCodes = CreatePostingAccountCodes();
@@ -623,7 +672,7 @@ public sealed class SalesApiTests(PostgresFixture db)
     {
         var suffix = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
         return new PostingAccountCodes($"CASH-{suffix}", $"REV-{suffix}", $"INV-{suffix}",
-            $"COGS-{suffix}", $"VAT-{suffix}");
+            $"COGS-{suffix}", $"VAT-{suffix}", $"AR-{suffix}");
     }
 
     private static async Task CreatePostingAccountsAsync(HttpClient client, PostingAccountCodes codes)
@@ -633,11 +682,13 @@ public sealed class SalesApiTests(PostgresFixture db)
         await CreatePostingAccountAsync(client, codes.Inventory, "Inventario de prueba", "Asset", "Debit");
         await CreatePostingAccountAsync(client, codes.CostOfGoodsSold, "Costo de ventas de prueba", "Expense", "Debit");
         await CreatePostingAccountAsync(client, codes.VatPayable, "IVA por pagar de prueba", "Liability", "Credit");
+        await CreatePostingAccountAsync(client, codes.Receivable, "Cuentas por cobrar de prueba", "Asset", "Debit");
         await AssignPostingAccountAsync(client, "Cash", codes.Cash);
         await AssignPostingAccountAsync(client, "Revenue", codes.Revenue);
         await AssignPostingAccountAsync(client, "Inventory", codes.Inventory);
         await AssignPostingAccountAsync(client, "CostOfGoodsSold", codes.CostOfGoodsSold);
         await AssignPostingAccountAsync(client, "VatPayable", codes.VatPayable);
+        await AssignPostingAccountAsync(client, "AccountsReceivable", codes.Receivable);
     }
 
     private static async Task RemoveConfiguredPostingAccountsAsync(HttpClient client)
@@ -785,5 +836,6 @@ public sealed class SalesApiTests(PostgresFixture db)
         string Revenue,
         string Inventory,
         string CostOfGoodsSold,
-        string VatPayable);
+        string VatPayable,
+        string Receivable);
 }

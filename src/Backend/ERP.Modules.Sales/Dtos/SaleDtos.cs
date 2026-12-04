@@ -16,7 +16,9 @@ public sealed record ConfirmSaleRequest(
     [property: JsonRequired] IReadOnlyList<SaleLineRequest> Lines,
     Guid? EstablishmentId = null,
     Guid? EmissionPointId = null,
-    bool SimulateElectronicInvoice = false);
+    bool SimulateElectronicInvoice = false,
+    bool IsCredit = false,
+    DateOnly? DueDate = null);
 
 public sealed record SaleLineResponse(Guid Id, Guid ProductId, string Sku, string Name, decimal Quantity,
     decimal UnitPrice, decimal Discount, decimal TaxRate, decimal TaxAmount, decimal LineTotal);
@@ -25,7 +27,16 @@ public sealed record SaleResponse(Guid Id, string Number, string CustomerName, G
     DateOnly SaleDate, string Status, decimal Subtotal, decimal TaxTotal, decimal Total,
     string ElectronicStatus, Guid? StockMovementId, Guid? JournalEntryId,
     long? InvoiceSequential, string? AccessKey, string? EstablishmentCode, string? EmissionPointCode,
-    IReadOnlyList<SaleLineResponse> Lines);
+    IReadOnlyList<SaleLineResponse> Lines, bool IsCredit = false, DateOnly? DueDate = null);
+
+public sealed record ReceivableItem(Guid SaleId, string Number, DateOnly SaleDate, DateOnly DueDate,
+    decimal Amount, int DaysOverdue, string Status);
+
+public sealed record ReceivablesAging(decimal Current, decimal Days1To30, decimal Days31To60,
+    decimal Days61To90, decimal Over90);
+
+public sealed record CustomerStatement(Guid CustomerId, string CustomerName, decimal TotalCredit,
+    decimal Outstanding, ReceivablesAging Aging, IReadOnlyList<ReceivableItem> Items);
 
 public sealed record CancelSaleRequest(
     [property: JsonRequired] Guid CorrectionId,
