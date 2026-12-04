@@ -59,15 +59,24 @@ public sealed partial class PurchasesApiTests
             date,reference,amount,description
             2032-03-07,TR-OTHER,-60.00,Otro movimiento
             2032-03-07,TR-AMOUNT,-59.00,Importe distinto
+            2032-04-01,TR-001,-60.00,Fuera del intervalo
+            2032-03-06,TR-001,60.00,Ingreso
             """);
-        Assert.Equal(2, (await ImportAsync(andina, $"{bankUrl}/statements/import", otherRows)).ImportedCount);
+        Assert.Equal(4, (await ImportAsync(andina, $"{bankUrl}/statements/import", otherRows)).ImportedCount);
         var route = $"{bankUrl}/reconciliation";
         var movements = (await andina.GetFromJsonAsync<PagedResult<BankMovementResponse>>($"{route}/movements", Ct))!;
-        var movement = Assert.Single(movements.Items, row => row.Reference == "TR-001");
+        var movement = Assert.Single(movements.Items, row => row.Reference == "TR-001" && row.Amount < 0 && row.Date.Month == 3);
         var other = Assert.Single(movements.Items, row => row.Reference == "TR-OTHER");
         var differentAmount = Assert.Single(movements.Items, row => row.Reference == "TR-AMOUNT");
         var payments = (await andina.GetFromJsonAsync<PagedResult<PendingBankPaymentResponse>>($"{route}/payments", Ct))!;
         Assert.Equal(transferId, Assert.Single(payments.Items).Id);
+        string Suggestions(Guid id) => $"{route}/payments?movementId={id:D}";
+        var suggestions = (await andina.GetFromJsonAsync<PagedResult<PendingBankPaymentResponse>>(Suggestions(movement.Id), Ct))!;
+        Assert.Equal(transferId, Assert.Single(suggestions.Items).Id);
+        foreach (var excluded in movements.Items.Where(row => row.Id != movement.Id && row.Id != other.Id))
+            Assert.Empty((await andina.GetFromJsonAsync<PagedResult<PendingBankPaymentResponse>>(Suggestions(excluded.Id), Ct))!.Items);
+        using var foreignSuggestions = await pacifico.GetAsync(Suggestions(movement.Id), Ct);
+        Assert.Equal(HttpStatusCode.NotFound, foreignSuggestions.StatusCode);
 
         var matchUrl = $"{route}/movements/{movement.Id:D}/match";
         var request = new ReconcileBankMovementRequest(transferId);
@@ -90,7 +99,8 @@ public sealed partial class PurchasesApiTests
         Assert.Equal(reconciled, await retry.Content.ReadFromJsonAsync<BankMovementResponse>(Ct));
         using var duplicate = await andina.PostAsJsonAsync($"{route}/movements/{other.Id:D}/match", request, Ct);
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
-        Assert.Equal(2, (await andina.GetFromJsonAsync<PagedResult<BankMovementResponse>>($"{route}/movements", Ct))!.TotalCount);
+        Assert.Equal(4, (await andina.GetFromJsonAsync<PagedResult<BankMovementResponse>>($"{route}/movements", Ct))!.TotalCount);
+        Assert.Empty((await andina.GetFromJsonAsync<PagedResult<PendingBankPaymentResponse>>(Suggestions(other.Id), Ct))!.Items);
         Assert.Empty((await andina.GetFromJsonAsync<PagedResult<PendingBankPaymentResponse>>($"{route}/payments", Ct))!.Items);
         Assert.Equal(reconciled, Assert.Single((await andina.GetFromJsonAsync<PagedResult<BankMovementResponse>>(
             $"{route}/movements?reconciled=true", Ct))!.Items));

@@ -19,8 +19,8 @@ public sealed class PurchaseBankReconciliationController(PurchaseBankReconciliat
 
     [HttpGet("payments")]
     public Task<PagedResult<PendingBankPaymentResponse>> Payments(Guid bankId, [FromQuery] int page = 1,
-        [FromQuery] int pageSize = PageRequest.DefaultPageSize, CancellationToken ct = default) =>
-        service.ListPendingPaymentsAsync(bankId, new PageRequest(page, pageSize), ct);
+        [FromQuery] int pageSize = PageRequest.DefaultPageSize, [FromQuery] Guid? movementId = null, CancellationToken ct = default) =>
+        service.ListPendingPaymentsAsync(bankId, new PageRequest(page, pageSize), ct, movementId);
 
     [HttpPost("movements/{movementId:guid}/match")]
     public Task<BankMovementResponse> Match(Guid bankId, Guid movementId, ReconcileBankMovementRequest request, CancellationToken ct) =>

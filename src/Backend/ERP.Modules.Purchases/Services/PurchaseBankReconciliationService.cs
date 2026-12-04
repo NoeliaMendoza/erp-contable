@@ -25,7 +25,8 @@ public sealed class PurchaseBankReconciliationService(PurchasesDbContext db, ITe
             return new PagedResult<BankMovementResponse>(items, total, page.SafePage, page.SafePageSize);
         }, ct);
 
-    public Task<PagedResult<PendingBankPaymentResponse>> ListPendingPaymentsAsync(Guid bankId, PageRequest page, CancellationToken ct) =>
+    public Task<PagedResult<PendingBankPaymentResponse>> ListPendingPaymentsAsync(Guid bankId, PageRequest page, CancellationToken ct,
+        Guid? movementId = null) =>
         db.InTenantTransactionAsync(async token =>
         {
             await RequireBankAsync(bankId, token);
@@ -34,8 +35,30 @@ public sealed class PurchaseBankReconciliationService(PurchasesDbContext db, ITe
                         where payment.BankAccountId == bankId && payment.Method == PurchasePaymentMethod.BankTransfer
                             && !db.BankMovements.Any(movement => movement.PurchasePaymentId == payment.Id)
                         select new { Payment = payment, purchase.Number, purchase.SupplierName };
+            var ordered = query.OrderByDescending(row => row.Payment.PaymentDate);
+            if (movementId is { } id)
+            {
+                var movement = await db.BankMovements.AsNoTracking().SingleOrDefaultAsync(
+                    row => row.Id == id && row.BankAccountId == bankId, token)
+                    ?? throw new NotFoundException("Movimiento bancario", id);
+                if (movement.Amount >= 0 || movement.PurchasePaymentId.HasValue)
+                    return new PagedResult<PendingBankPaymentResponse>([], 0, page.SafePage, page.SafePageSize);
+
+                const int dateTolerance = 7;
+                var from = DateOnly.FromDayNumber(Math.Max(0, movement.Date.DayNumber - dateTolerance));
+                var to = DateOnly.FromDayNumber(Math.Min(DateOnly.MaxValue.DayNumber, movement.Date.DayNumber + dateTolerance));
+                var reference = movement.Reference.Replace("!", "!!", StringComparison.Ordinal)
+                    .Replace("%", "!%", StringComparison.Ordinal).Replace("_", "!_", StringComparison.Ordinal);
+                var amount = -movement.Amount;
+                query = query.Where(row => row.Payment.Amount == amount
+                    && row.Payment.PaymentDate >= from && row.Payment.PaymentDate <= to);
+                ordered = query.OrderByDescending(row => row.Payment.Reference != null
+                        && EF.Functions.ILike(row.Payment.Reference, reference, "!"))
+                    .ThenBy(row => Math.Abs(row.Payment.PaymentDate.DayNumber - movement.Date.DayNumber));
+            }
+
             var total = await query.CountAsync(token);
-            var items = await query.OrderByDescending(row => row.Payment.PaymentDate).ThenBy(row => row.Payment.Id)
+            var items = await ordered.ThenBy(row => row.Payment.Id)
                 .Skip(page.Skip).Take(page.SafePageSize)
                 .Select(row => new PendingBankPaymentResponse(row.Payment.Id, row.Payment.PurchaseId, row.Number, row.SupplierName,
                     row.Payment.PaymentDate, row.Payment.Amount, row.Payment.Reference)).ToListAsync(token);

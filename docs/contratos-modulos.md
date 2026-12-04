@@ -706,6 +706,9 @@ La conciliación bancaria usa `/api/v1/purchase-bank-accounts/{bankId}/reconcili
 `treasury.banks.manage`. `GET /api/v1/purchase-bank-accounts/reconciliation` permite seleccionar también
 cuentas inactivas que conservan movimientos históricos. `GET /movements` lista movimientos pendientes y `?reconciled=true` muestra
 los asociados. `GET /payments` lista transferencias registradas para esa cuenta que siguen pendientes.
+Con `?movementId={id}`, devuelve sugerencias para un egreso pendiente de esa cuenta. Filtra por importe
+exacto y fechas a un máximo de siete días de distancia. Prioriza la referencia coincidente sin distinguir
+mayúsculas y después la fecha más cercana. Consultar sugerencias no crea asociaciones.
 Los dos listados son paginados. `POST /movements/{movementId}/match` recibe `paymentId` y registra
 una asociación uno a uno. El movimiento debe ser un egreso de la misma cuenta y por el importe exacto
 del pago. Las fechas y referencias se muestran para revisión manual. Un reintento con la misma pareja
