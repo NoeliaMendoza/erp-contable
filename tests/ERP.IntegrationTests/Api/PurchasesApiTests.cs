@@ -246,6 +246,7 @@ public sealed class PurchasesApiTests(PostgresFixture db)
             Assert.Equal("purchase_credit_correction_not_supported", cancellationError?["code"]?.GetValue<string>());
 
             var documentsUrl = $"/api/v1/purchase-payables/documents?supplierId={purchase.SupplierId:D}";
+            var statementUrl = $"/api/v1/purchase-payables/suppliers/{purchase.SupplierId:D}/statement";
             const string balancesUrl = "/api/v1/purchase-payables/suppliers";
             var paymentUrl = $"/api/v1/purchase-payables/documents/{purchase.Id:D}/payments";
             var request = new RegisterPurchasePaymentRequest(Guid.NewGuid(), 40m, purchaseDate);
@@ -264,6 +265,24 @@ public sealed class PurchasesApiTests(PostgresFixture db)
             var first = retries[0];
             Assert.Equal(first, retries[1]);
             Assert.Equal(60m, first.BalanceAfter);
+            var current = await andina.GetFromJsonAsync<SupplierStatementResponse>($"{statementUrl}?asOf={dueDate:yyyy-MM-dd}", Ct);
+            Assert.Equal(100m, current!.TotalCredit);
+            Assert.Equal(40m, current.TotalPaid);
+            Assert.Equal(60m, current.Aging.Current);
+            Assert.Equal(60m, Assert.Single(current.Documents.Items).Balance);
+            foreach (var (days, expected) in new (int Days, PayablesAging Expected)[]
+            {
+                (30, new(0m, 60m, 0m, 0m, 0m)),
+                (31, new(0m, 0m, 60m, 0m, 0m)),
+                (61, new(0m, 0m, 0m, 60m, 0m)),
+                (91, new(0m, 0m, 0m, 0m, 60m)),
+            })
+            {
+                var aged = await andina.GetFromJsonAsync<SupplierStatementResponse>($"{statementUrl}?asOf={dueDate.AddDays(days):yyyy-MM-dd}", Ct);
+                Assert.Equal(expected, aged!.Aging);
+            }
+            using var foreignStatement = await pacifico.GetAsync(statementUrl, Ct);
+            Assert.Equal(HttpStatusCode.NotFound, foreignStatement.StatusCode);
             var suppliers = await andina.GetFromJsonAsync<PagedResult<SupplierBalanceResponse>>(balancesUrl, Ct);
             var balance = Assert.Single(suppliers!.Items, row => row.SupplierId == purchase.SupplierId);
             Assert.Equal(60m, balance.Balance);
@@ -277,12 +296,18 @@ public sealed class PurchasesApiTests(PostgresFixture db)
             var error = await overpayment.Content.ReadFromJsonAsync<JsonObject>(Ct);
             Assert.Equal("purchase_payment_exceeds_balance", error?["code"]?.GetValue<string>());
 
-            var second = await PayAsync(andina, paymentUrl, new RegisterPurchasePaymentRequest(Guid.NewGuid(), 60m, purchaseDate));
+            var secondDate = purchaseDate.AddDays(1);
+            var second = await PayAsync(andina, paymentUrl, new RegisterPurchasePaymentRequest(Guid.NewGuid(), 60m, secondDate));
             Assert.Equal(0m, second.BalanceAfter);
             Assert.Equal(first, await PayAsync(andina, paymentUrl, request));
             Assert.Empty((await andina.GetFromJsonAsync<PagedResult<PayableDocumentResponse>>(documentsUrl, Ct))!.Items);
             Assert.DoesNotContain((await andina.GetFromJsonAsync<PagedResult<SupplierBalanceResponse>>(balancesUrl, Ct))!.Items,
                 row => row.SupplierId == purchase.SupplierId);
+            var historical = await andina.GetFromJsonAsync<SupplierStatementResponse>($"{statementUrl}?asOf={purchaseDate:yyyy-MM-dd}", Ct);
+            var settled = await andina.GetFromJsonAsync<SupplierStatementResponse>($"{statementUrl}?asOf={secondDate:yyyy-MM-dd}", Ct);
+            Assert.Equal(60m, historical!.Outstanding);
+            Assert.Equal(0m, settled!.Outstanding);
+            Assert.Equal(100m, Assert.Single(settled.Documents.Items).Paid);
             await AssertPaymentJournalAsync(purchase.Id, payableCode, cashCode, [first, second]);
         }
         finally

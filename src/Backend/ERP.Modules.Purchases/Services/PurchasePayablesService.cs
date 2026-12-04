@@ -26,6 +26,43 @@ public sealed class PurchasePayablesService(
         public decimal Balance { get; init; }
     }
 
+    public Task<SupplierStatementResponse> GetStatementAsync(Guid supplierId, DateOnly? asOf, PageRequest page, CancellationToken ct) =>
+        db.InTenantTransactionAsync(async token =>
+        {
+            var supplier = await db.Suppliers.AsNoTracking().SingleOrDefaultAsync(s => s.Id == supplierId, token)
+                ?? throw new NotFoundException("Proveedor", supplierId);
+            var cutoff = asOf ?? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), Ecuador).DateTime);
+            // Clamp thresholds at the earliest supported date.
+            var days30 = cutoff.AddDays(-Math.Min(cutoff.DayNumber, 30));
+            var days60 = cutoff.AddDays(-Math.Min(cutoff.DayNumber, 60));
+            var days90 = cutoff.AddDays(-Math.Min(cutoff.DayNumber, 90));
+            var documents = CreditBalances(cutoff).Where(document => document.Purchase.SupplierId == supplierId);
+            var summary = await documents.GroupBy(_ => 1).Select(group => new
+            {
+                Count = group.Count(),
+                Credit = group.Sum(document => document.Purchase.TotalCost),
+                Outstanding = group.Sum(document => document.Balance),
+                Current = group.Sum(document => document.Purchase.DueDate >= cutoff ? document.Balance : 0m),
+                Days1To30 = group.Sum(document => document.Purchase.DueDate < cutoff && document.Purchase.DueDate >= days30 ? document.Balance : 0m),
+                Days31To60 = group.Sum(document => document.Purchase.DueDate < days30 && document.Purchase.DueDate >= days60 ? document.Balance : 0m),
+                Days61To90 = group.Sum(document => document.Purchase.DueDate < days60 && document.Purchase.DueDate >= days90 ? document.Balance : 0m),
+                Over90 = group.Sum(document => document.Purchase.DueDate < days90 ? document.Balance : 0m),
+            }).SingleOrDefaultAsync(token);
+            var items = await documents.OrderByDescending(document => document.Purchase.PurchaseDate)
+                .ThenBy(document => document.Purchase.Id).Skip(page.Skip).Take(page.SafePageSize)
+                .Select(document => new SupplierStatementDocument(document.Purchase.Id, document.Purchase.Number,
+                    document.Purchase.PurchaseDate, document.Purchase.DueDate!.Value, document.Purchase.TotalCost,
+                    document.Purchase.TotalCost - document.Balance, document.Balance))
+                .ToListAsync(token);
+
+            var credit = summary?.Credit ?? 0m;
+            var outstanding = summary?.Outstanding ?? 0m;
+            return new SupplierStatementResponse(supplier.Id, supplier.Name, cutoff, credit, credit - outstanding, outstanding,
+                new PayablesAging(summary?.Current ?? 0m, summary?.Days1To30 ?? 0m, summary?.Days31To60 ?? 0m,
+                    summary?.Days61To90 ?? 0m, summary?.Over90 ?? 0m),
+                new PagedResult<SupplierStatementDocument>(items, summary?.Count ?? 0, page.SafePage, page.SafePageSize));
+        }, ct);
+
     public Task<PagedResult<PayableDocumentResponse>> ListPendingAsync(PageRequest page, Guid? supplierId, CancellationToken ct) =>
         db.InTenantTransactionAsync(async token =>
         {
@@ -114,12 +151,15 @@ public sealed class PurchasePayablesService(
             return ToResponse(payment);
         }, ct);
 
-    private IQueryable<PendingDocument> PendingDocuments() =>
+    private IQueryable<PendingDocument> PendingDocuments() => CreditBalances(null).Where(document => document.Balance > 0m);
+
+    private IQueryable<PendingDocument> CreditBalances(DateOnly? cutoff) =>
         from purchase in db.Purchases.AsNoTracking()
         where purchase.Status == PurchaseStatus.Confirmed && purchase.DueDate != null
-        let paid = db.PurchasePayments.Where(payment => payment.TenantId == purchase.TenantId && payment.PurchaseId == purchase.Id)
+            && (cutoff == null || purchase.PurchaseDate <= cutoff)
+        let paid = db.PurchasePayments.Where(payment => payment.TenantId == purchase.TenantId && payment.PurchaseId == purchase.Id
+                && (cutoff == null || payment.PaymentDate <= cutoff))
             .Sum(payment => (decimal?)payment.Amount) ?? 0m
-        where purchase.TotalCost > paid
         select new PendingDocument { Purchase = purchase, Balance = purchase.TotalCost - paid };
 
     private static PurchasePaymentResponse Replay(PurchasePayment previous, Guid purchaseId, RegisterPurchasePaymentRequest request)

@@ -666,6 +666,12 @@ original para aplicar los pagos al mismo pasivo si el mapeo cambia después.
 por vencimiento. Se puede filtrar por `supplierId`. `GET /api/v1/purchase-payables/suppliers` agrupa el saldo y el
 número de documentos pendientes por proveedor. Ambos listados son paginados y requieren permiso de consulta de compras.
 
+`GET /api/v1/purchase-payables/suppliers/{supplierId}/statement` devuelve el total a crédito, total pagado,
+saldo, antigüedad y documentos paginados del proveedor de la empresa activa. Incluye documentos liquidados.
+`asOf` fija el corte inclusivo de las fechas de compra y pago. Si se omite, se usa la fecha de Ecuador.
+La antigüedad distribuye el saldo por días transcurridos desde el vencimiento, con tramos vigente,
+1–30, 31–60, 61–90 y más de 90 días. Un proveedor de otra empresa devuelve 404.
+
 `POST /api/v1/purchase-payables/documents/{id}/payments` requiere permiso de registro de pagos. Recibe
 `idempotencyKey` (UUID), `amount` (USD positivo, hasta dos decimales) y `paymentDate` opcional. El pago
 debita la cuenta por pagar del asiento original y acredita la Caja configurada por ACC-04. Pago y asiento se

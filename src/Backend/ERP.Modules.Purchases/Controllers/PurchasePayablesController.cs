@@ -24,6 +24,12 @@ public sealed class PurchasePayablesController(PurchasePayablesService service) 
         [FromQuery] int page = 1, [FromQuery] int pageSize = PageRequest.DefaultPageSize, CancellationToken ct = default) =>
         service.ListBalancesAsync(new PageRequest(page, pageSize), ct);
 
+    [HttpGet("suppliers/{supplierId:guid}/statement")]
+    [RequirePermission(PurchasesPermissions.DocumentsRead)]
+    public Task<SupplierStatementResponse> Statement(Guid supplierId, [FromQuery] DateOnly? asOf = null,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = PageRequest.DefaultPageSize, CancellationToken ct = default) =>
+        service.GetStatementAsync(supplierId, asOf, new PageRequest(page, pageSize), ct);
+
     [HttpPost("documents/{id:guid}/payments")]
     [RequirePermission(PurchasesPermissions.PaymentsRegister)]
     public Task<PurchasePaymentResponse> Pay(Guid id, RegisterPurchasePaymentRequest request, CancellationToken ct) =>
