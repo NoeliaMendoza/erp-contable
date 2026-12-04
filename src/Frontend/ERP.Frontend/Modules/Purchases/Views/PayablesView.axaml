@@ -1,0 +1,108 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ERP.Frontend.Modules.Purchases.ViewModels"
+             xmlns:pur="using:ERP.Frontend.Modules.Purchases"
+             xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             x:Class="ERP.Frontend.Modules.Purchases.Views.PayablesView"
+             x:DataType="vm:PayablesViewModel">
+  <StackPanel Spacing="12">
+    <Grid ColumnDefinitions="*,Auto">
+      <TextBlock Classes="h1" Text="Cuentas por pagar" />
+      <Button Grid.Column="1" Content="Actualizar" Command="{Binding LoadCommand}" />
+    </Grid>
+
+    <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
+                          SuccessMessage="{Binding SuccessMessage}" RetryCommand="{Binding LoadCommand}" />
+
+    <Border x:Name="PaymentForm" Classes="card"
+            IsVisible="{Binding Paying, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="h2" Text="{Binding Paying.Number, StringFormat='Registrar pago · {0}'}" />
+        <TextBlock Text="{Binding Paying.SupplierName}" />
+        <TextBlock Text="{Binding Paying.Balance, StringFormat='Saldo pendiente: USD {0:N2}'}" />
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="12" IsEnabled="{Binding CanEditPayment}">
+          <controls:FormField Label="Monto del pago (USD)">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding AmountText}" AutomationProperties.Name="Monto del pago (USD)" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Grid.Column="1" Label="Fecha del pago (opcional)">
+            <controls:FormField.FieldContent>
+              <CalendarDatePicker SelectedDate="{Binding PaymentDate}" AutomationProperties.Name="Fecha del pago" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+        </Grid>
+        <TextBlock IsVisible="{Binding !CanEditPayment}" TextWrapping="Wrap"
+                   Text="El resultado del pago está pendiente. Reintenta desde este formulario para conservar la misma clave." />
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" IsEnabled="{Binding !IsBusy}">
+          <Button Content="Cancelar" IsVisible="{Binding CanEditPayment}" Command="{Binding CancelPaymentCommand}" />
+          <Button Classes="primary" Content="{Binding PaymentActionLabel}" Command="{Binding SubmitPaymentCommand}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <Grid ColumnDefinitions="2*,3*" ColumnSpacing="12">
+      <Border Classes="card" VerticalAlignment="Top">
+        <StackPanel Spacing="10">
+          <TextBlock Classes="h2" Text="Saldos por proveedor" />
+          <TextBlock IsVisible="{Binding !Suppliers.Count}" Text="No hay saldos pendientes." />
+          <ItemsControl ItemsSource="{Binding Suppliers}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="pur:SupplierBalance">
+                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,2"
+                        Command="{Binding $parent[ItemsControl].((vm:PayablesViewModel)DataContext).FilterBySupplierCommand}"
+                        CommandParameter="{Binding}">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <StackPanel>
+                      <TextBlock Text="{Binding SupplierName}" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding PendingDocuments, StringFormat='Documentos: {0}'}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding Balance, StringFormat='USD {0:N2}'}" VerticalAlignment="Center" />
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <controls:PaginationBar CurrentPage="{Binding SupplierPage}" TotalPages="{Binding SupplierPages}"
+                                  CanGoPrevious="{Binding HasPreviousSupplierPage}" CanGoNext="{Binding HasNextSupplierPage}"
+                                  PreviousCommand="{Binding PreviousSuppliersCommand}" NextCommand="{Binding NextSuppliersCommand}" />
+        </StackPanel>
+      </Border>
+
+      <Border Grid.Column="1" Classes="card" VerticalAlignment="Top">
+        <StackPanel Spacing="10">
+          <TextBlock Classes="h2" Text="Documentos pendientes" />
+          <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding SupplierFilter, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <TextBlock Text="{Binding SupplierFilter.SupplierName}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <Button Grid.Column="1" Content="Ver todos" Command="{Binding FilterBySupplierCommand}" />
+          </Grid>
+          <TextBlock IsVisible="{Binding !Documents.Count}" Text="No hay documentos pendientes." />
+          <ItemsControl ItemsSource="{Binding Documents}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="pur:PayableDocument">
+                <Border Classes="list-row" Margin="0,2">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <StackPanel Spacing="3">
+                      <TextBlock Text="{Binding Number}" FontWeight="SemiBold" />
+                      <TextBlock Text="{Binding SupplierName}" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding DueDate, StringFormat='Vence el {0:dd/MM/yyyy}'}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="6" HorizontalAlignment="Right">
+                      <TextBlock Text="{Binding Balance, StringFormat='Saldo: USD {0:N2}'}" HorizontalAlignment="Right" />
+                      <Button Content="Pagar" Click="OpenPaymentForm" HorizontalAlignment="Right"
+                              IsVisible="{Binding $parent[ItemsControl].((vm:PayablesViewModel)DataContext).CanPay}"
+                              IsEnabled="{Binding $parent[ItemsControl].((vm:PayablesViewModel)DataContext).CanEditPayment}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <controls:PaginationBar CurrentPage="{Binding DocumentPage}" TotalPages="{Binding DocumentPages}"
+                                  CanGoPrevious="{Binding HasPreviousDocumentPage}" CanGoNext="{Binding HasNextDocumentPage}"
+                                  PreviousCommand="{Binding PreviousDocumentsCommand}" NextCommand="{Binding NextDocumentsCommand}" />
+        </StackPanel>
+      </Border>
+    </Grid>
+  </StackPanel>
+</UserControl>

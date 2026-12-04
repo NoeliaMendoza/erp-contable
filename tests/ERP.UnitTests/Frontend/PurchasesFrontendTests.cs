@@ -15,8 +15,10 @@ public sealed class PurchasesFrontendTests
     private const string IdentificationTypes = """[{"sriCode":"04","name":"RUC"},{"sriCode":"05","name":"Cédula"},{"sriCode":"06","name":"Pasaporte"},{"sriCode":"08","name":"Identificación del exterior"}]""";
     private const string Created = """{"id":"0195a000-0000-7000-8000-000000000001","identificationType":"06","identificationNumber":"AB123","name":"Proveedor","email":null,"phone":null,"address":null,"isActive":true}""";
 
-    [Fact]
-    public async Task Registrar_carga_catalogos_y_envia_las_lineas_del_borrador()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Registrar_carga_catalogos_y_envia_las_lineas_del_borrador(bool credit)
     {
         var requests = new List<HttpRequestMessage>();
         var draft = DraftPurchase();
@@ -62,6 +64,14 @@ public sealed class PurchasesFrontendTests
         vm.AddLineCommand.Execute(null);
         Assert.DoesNotContain(requests, request => request.Method == HttpMethod.Post);
 
+        vm.IsCredit = credit;
+        if (credit)
+        {
+            await vm.RegisterCommand.ExecuteAsync(null);
+            Assert.Contains("vencimiento", vm.ErrorMessage, StringComparison.Ordinal);
+            Assert.DoesNotContain(requests, request => request.Method == HttpMethod.Post);
+            vm.DueDate = new DateTime(2032, 3, 30);
+        }
         await vm.RegisterCommand.ExecuteAsync(null);
 
         var post = Assert.Single(requests, request => request.Method == HttpMethod.Post);
@@ -72,9 +82,15 @@ public sealed class PurchasesFrontendTests
         Assert.Equal(product.Id, line.GetProperty("productId").GetGuid());
         Assert.Equal(10m, line.GetProperty("quantity").GetDecimal());
         Assert.Equal(3m, line.GetProperty("unitCost").GetDecimal());
+        if (credit)
+            Assert.Equal("2032-03-30", body.RootElement.GetProperty("dueDate").GetString());
+        else
+            Assert.Equal(JsonValueKind.Null, body.RootElement.GetProperty("dueDate").ValueKind);
         Assert.Equal(draft.Id, Assert.Single(vm.Purchases).Id);
         Assert.Empty(vm.Lines);
         Assert.Null(vm.SelectedSupplier);
+        Assert.False(vm.IsCredit);
+        Assert.Null(vm.DueDate);
     }
 
     [Fact]
@@ -337,6 +353,152 @@ public sealed class PurchasesFrontendTests
         Json(HttpStatusCode.OK, request.RequestUri!.AbsolutePath.EndsWith("identification-types", StringComparison.Ordinal)
             ? IdentificationTypes
             : JsonSerializer.Serialize(new { items = new[] { supplier }, totalCount = 21, page = 1, pageSize = 20 }));
+
+    [Fact]
+    public async Task Reintentar_pago_conserva_la_clave_y_actualiza_el_saldo()
+    {
+        var requests = new List<HttpRequestMessage>();
+        var document = new PayableDocument(Guid.NewGuid(), "C-100", Guid.NewGuid(), "Proveedor",
+            new DateOnly(2032, 3, 1), new DateOnly(2032, 3, 31), 100m, 100m);
+        var balance = 100m;
+        var attempts = 0;
+        var api = CreateApi(["purchases.documents.read", "treasury.payments.register"], requests, request =>
+        {
+            if (request.Method == HttpMethod.Post)
+            {
+                attempts++;
+                if (attempts == 1)
+                    return Json(HttpStatusCode.ServiceUnavailable, """{"detail":"Respuesta interrumpida."}""");
+                var amount = attempts == 2 ? 40m : 60m;
+                balance -= amount;
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(new PurchasePayment(Guid.NewGuid(),
+                    document.Id, document.PurchaseDate, amount, balance, Guid.NewGuid())));
+            }
+
+            return request.RequestUri!.AbsolutePath.EndsWith("/suppliers", StringComparison.Ordinal)
+                ? PayablesPage(balance, new SupplierBalance(document.SupplierId, document.SupplierName, balance, 1))
+                : PayablesPage(balance, document with { Balance = balance });
+        }, out var session);
+        var vm = new PayablesViewModel(new PurchasesApi(api), session);
+        await WaitForIdleAsync(vm);
+        await vm.FilterBySupplierCommand.ExecuteAsync(Assert.Single(vm.Suppliers));
+        Assert.Contains(requests, request => request.RequestUri!.Query.Contains($"supplierId={document.SupplierId:D}", StringComparison.Ordinal));
+
+        vm.BeginPaymentCommand.Execute(Assert.Single(vm.Documents));
+        vm.AmountText = "101";
+        await vm.SubmitPaymentCommand.ExecuteAsync(null);
+        Assert.Equal(0, attempts);
+        vm.AmountText = "40";
+        vm.PaymentDate = document.PurchaseDate.AddDays(-1).ToDateTime(TimeOnly.MinValue);
+        await vm.SubmitPaymentCommand.ExecuteAsync(null);
+        Assert.Equal(0, attempts);
+        vm.PaymentDate = document.PurchaseDate.ToDateTime(TimeOnly.MinValue);
+        await vm.SubmitPaymentCommand.ExecuteAsync(null);
+        Assert.Equal("Respuesta interrumpida.", vm.ErrorMessage);
+        Assert.False(vm.CanEditPayment);
+        Assert.Equal("Reintentar pago", vm.PaymentActionLabel);
+        vm.CancelPaymentCommand.Execute(null);
+        Assert.NotNull(vm.Paying);
+        await vm.SubmitPaymentCommand.ExecuteAsync(null);
+        Assert.Equal(60m, Assert.Single(vm.Suppliers).Balance);
+        Assert.Equal(60m, Assert.Single(vm.Documents).Balance);
+        Assert.Null(vm.Paying);
+
+        vm.BeginPaymentCommand.Execute(Assert.Single(vm.Documents));
+        await vm.SubmitPaymentCommand.ExecuteAsync(null);
+        Assert.Empty(vm.Suppliers);
+        Assert.Empty(vm.Documents);
+        Assert.NotNull(vm.SuccessMessage);
+        var posts = requests.Where(request => request.Method == HttpMethod.Post).ToArray();
+        Assert.Equal(3, posts.Length);
+        Assert.All(posts, request =>
+        {
+            Assert.Equal($"/api/v1/purchase-payables/documents/{document.Id:D}/payments", request.RequestUri!.AbsolutePath);
+            Assert.Equal(session.TenantId.ToString(), Assert.Single(request.Headers.GetValues(SessionHeadersHandler.TenantHeader)));
+        });
+        var ct = TestContext.Current.CancellationToken;
+        var firstBody = await posts[0].Content!.ReadAsStringAsync(ct);
+        Assert.Equal(firstBody, await posts[1].Content!.ReadAsStringAsync(ct));
+        using var first = JsonDocument.Parse(firstBody);
+        using var second = JsonDocument.Parse(await posts[2].Content!.ReadAsStringAsync(ct));
+        Assert.Equal(40m, first.RootElement.GetProperty("amount").GetDecimal());
+        Assert.Equal("2032-03-01", first.RootElement.GetProperty("paymentDate").GetString());
+        Assert.Equal(60m, second.RootElement.GetProperty("amount").GetDecimal());
+        Assert.NotEqual(first.RootElement.GetProperty("idempotencyKey").GetGuid(), second.RootElement.GetProperty("idempotencyKey").GetGuid());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Rechazo_confirmado_libera_el_formulario_y_la_consulta_no_permite_pagar(bool canPay)
+    {
+        var requests = new List<HttpRequestMessage>();
+        var document = new PayableDocument(Guid.NewGuid(), "C-25", Guid.NewGuid(), "Proveedor",
+            new DateOnly(2032, 3, 1), new DateOnly(2032, 3, 31), 25m, 25m);
+        string[] permissions = canPay ? ["purchases.documents.read", "treasury.payments.register"] : ["purchases.documents.read"];
+        var api = CreateApi(permissions, requests, request =>
+            request.Method == HttpMethod.Post
+                ? Json(HttpStatusCode.UnprocessableEntity, """{"detail":"Período contable cerrado."}""")
+                : request.RequestUri!.AbsolutePath.EndsWith("/documents", StringComparison.Ordinal)
+                    ? PayablesPage(25m, document)
+                    : Json(HttpStatusCode.OK, Page), out var session);
+        var vm = new PayablesViewModel(new PurchasesApi(api), session);
+        await WaitForIdleAsync(vm);
+
+        vm.BeginPaymentCommand.Execute(Assert.Single(vm.Documents));
+        await vm.SubmitPaymentCommand.ExecuteAsync(null);
+        Assert.True(vm.CanEditPayment);
+        Assert.Equal(canPay ? "Período contable cerrado." : null, vm.ErrorMessage);
+        Assert.Equal(canPay ? 1 : 0, requests.Count(request => request.Method == HttpMethod.Post));
+        Assert.Equal(25m, Assert.Single(vm.Documents).Balance);
+        vm.CancelPaymentCommand.Execute(null);
+        Assert.Null(vm.Paying);
+    }
+
+    [Fact]
+    public async Task Cuentas_por_pagar_pagina_ambas_listas_y_vuelve_a_una_pagina_valida_al_actualizar()
+    {
+        var requests = new List<HttpRequestMessage>();
+        var total = 21;
+        var api = CreateApi(["purchases.documents.read"], requests, _ =>
+            Json(HttpStatusCode.OK, JsonSerializer.Serialize(new { items = Array.Empty<object>(), totalCount = total, page = 1, pageSize = 20 })),
+            out var session);
+        var vm = new PayablesViewModel(new PurchasesApi(api), session);
+        await WaitForIdleAsync(vm);
+
+        Assert.True(vm.HasNextSupplierPage);
+        Assert.True(vm.HasNextDocumentPage);
+        await vm.NextSuppliersCommand.ExecuteAsync(null);
+        await vm.NextDocumentsCommand.ExecuteAsync(null);
+        Assert.True(vm.HasPreviousSupplierPage);
+        Assert.True(vm.HasPreviousDocumentPage);
+        Assert.Equal(2, vm.SupplierPage);
+        Assert.Equal(2, vm.DocumentPage);
+        Assert.Contains(requests, request => request.RequestUri!.PathAndQuery.Contains("/suppliers?page=2", StringComparison.Ordinal));
+        Assert.Contains(requests, request => request.RequestUri!.PathAndQuery.Contains("/documents?page=2", StringComparison.Ordinal));
+        await vm.PreviousSuppliersCommand.ExecuteAsync(null);
+        await vm.PreviousDocumentsCommand.ExecuteAsync(null);
+        Assert.Equal(1, vm.SupplierPage);
+        Assert.Equal(1, vm.DocumentPage);
+        await vm.NextSuppliersCommand.ExecuteAsync(null);
+        await vm.NextDocumentsCommand.ExecuteAsync(null);
+
+        total = 0;
+        await vm.LoadCommand.ExecuteAsync(null);
+        Assert.Equal(1, vm.SupplierPage);
+        Assert.Equal(1, vm.DocumentPage);
+        Assert.False(vm.HasNextSupplierPage);
+        Assert.False(vm.HasNextDocumentPage);
+    }
+
+    private static HttpResponseMessage PayablesPage<T>(decimal balance, T item) =>
+        Json(HttpStatusCode.OK, JsonSerializer.Serialize(new
+        {
+            items = balance > 0 ? new[] { item } : [],
+            totalCount = balance > 0 ? 1 : 0,
+            page = 1,
+            pageSize = 20,
+        }));
 
     private static SuppliersViewModel CreateViewModel(
         IReadOnlyList<string> permissions,

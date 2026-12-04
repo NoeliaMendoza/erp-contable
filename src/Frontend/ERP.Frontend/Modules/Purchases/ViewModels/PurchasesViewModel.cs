@@ -35,6 +35,8 @@ public sealed partial class PurchasesViewModel : ViewModelBase
     [ObservableProperty] public partial PurchaseDraftLine? SelectedLine { get; set; }
     [ObservableProperty] public partial string QuantityText { get; set; } = "1";
     [ObservableProperty] public partial string UnitCostText { get; set; } = "0.00";
+    [ObservableProperty] public partial bool IsCredit { get; set; }
+    [ObservableProperty] public partial DateTime? DueDate { get; set; }
     [ObservableProperty] public partial string? Search { get; set; }
     [ObservableProperty] public partial string? SuccessMessage { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanGoPrevious)), NotifyPropertyChangedFor(nameof(CanGoNext))]
@@ -119,18 +121,26 @@ public sealed partial class PurchasesViewModel : ViewModelBase
             ErrorMessage = "Agregue al menos un artículo.";
             return;
         }
+        if (IsCredit && DueDate is null)
+        {
+            ErrorMessage = "Indique la fecha de vencimiento de la compra a crédito.";
+            return;
+        }
 
         await RunAsync(async () =>
         {
+            DateOnly? dueDate = IsCredit && DueDate is { } date ? DateOnly.FromDateTime(date) : null;
             var created = await _purchases.RegisterPurchaseAsync(new RegisterPurchaseRequest(SelectedSupplier.Id,
                 null, Lines.Select(line => new PurchaseLineRequest(
-                    line.Product.Id, line.Quantity, line.UnitCost)).ToArray()));
+                    line.Product.Id, line.Quantity, line.UnitCost)).ToArray(), dueDate));
             SuccessMessage = $"Borrador {created.Number} registrado por USD {created.TotalCost:0.00}.";
             if (!CanRead) Purchases.Insert(0, created);
             Search = null;
             Page = 1;
             Lines.Clear();
             SelectedSupplier = null;
+            IsCredit = false;
+            DueDate = null;
             OnPropertyChanged(nameof(DraftTotal));
         });
         if (ErrorMessage is null && CanRead) await LoadAsync();

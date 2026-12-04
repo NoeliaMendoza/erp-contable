@@ -52,6 +52,7 @@ public sealed class ViewLocator : IDataTemplate
         [typeof(CustomersViewModel)] = () => new CustomersView(),
         [typeof(SuppliersViewModel)] = () => new SuppliersView(),
         [typeof(PurchasesViewModel)] = () => new PurchasesView(),
+        [typeof(PayablesViewModel)] = () => new PayablesView(),
     };
 
     public Control Build(object? param) =>

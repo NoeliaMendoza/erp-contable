@@ -14,7 +14,7 @@
         <DockPanel>
           <Button DockPanel.Dock="Right" Content="Actualizar" Command="{Binding LoadCommand}"
                   IsVisible="{Binding CanRead}" />
-          <TextBlock Classes="h1" Text="Compras al contado" />
+          <TextBlock Classes="h1" Text="Compras" />
         </DockPanel>
 
         <Border Classes="card" IsVisible="{Binding CanRegister}" IsEnabled="{Binding !IsBusy}">
@@ -61,6 +61,15 @@
               </controls:FormField.FieldContent>
             </controls:FormField>
 
+            <StackPanel Orientation="Horizontal" Spacing="16">
+              <CheckBox Content="Compra a crédito" IsChecked="{Binding IsCredit}" VerticalAlignment="Center" />
+              <controls:FormField Label="Vencimiento" IsVisible="{Binding IsCredit}">
+                <controls:FormField.FieldContent>
+                  <CalendarDatePicker SelectedDate="{Binding DueDate}" AutomationProperties.Name="Vencimiento" />
+                </controls:FormField.FieldContent>
+              </controls:FormField>
+            </StackPanel>
+
             <ItemsControl ItemsSource="{Binding Lines}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:PurchaseDraftLine">
@@ -101,6 +110,8 @@
                       <TextBlock Classes="h2" Text="{Binding Number}" />
                       <TextBlock Text="{Binding SupplierName}" />
                       <TextBlock Text="{Binding PurchaseDate}" />
+                      <TextBlock Text="{Binding DueDate, StringFormat='Vence el {0:dd/MM/yyyy}'}"
+                                 IsVisible="{Binding DueDate, Converter={x:Static ObjectConverters.IsNotNull}}" />
                       <TextBlock Text="{Binding StatusLabel}" />
                     </StackPanel>
                     <TextBlock Grid.Column="1" Text="{Binding Lines.Count, StringFormat='Artículos: {0}'}"
