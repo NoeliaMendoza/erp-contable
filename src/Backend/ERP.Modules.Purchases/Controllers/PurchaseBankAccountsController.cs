@@ -14,6 +14,11 @@ public sealed class PurchaseBankAccountsController(PurchaseBankAccountService se
     [RequirePermission(PurchasesPermissions.PaymentsRegister)]
     public Task<List<PurchaseBankAccountResponse>> List(CancellationToken ct) => service.ListActiveAsync(ct);
 
+    [HttpGet("reconciliation")]
+    [RequirePermission(PurchasesPermissions.BanksManage)]
+    public Task<List<PurchaseBankAccountResponse>> ListForReconciliation(CancellationToken ct) =>
+        service.ListForReconciliationAsync(ct);
+
     [HttpPost]
     [RequirePermission(PurchasesPermissions.BanksManage)]
     public Task<PurchaseBankAccountResponse> Create(CreatePurchaseBankAccountRequest request, CancellationToken ct) =>

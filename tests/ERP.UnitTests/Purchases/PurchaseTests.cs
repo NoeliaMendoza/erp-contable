@@ -133,6 +133,41 @@ public sealed class PurchaseTests
         Assert.Equal(PurchaseStatus.Draft, purchase.Status);
     }
 
+    [Fact]
+    public void Conciliar_un_egreso_exactamente_coincidente_conserva_la_auditoria()
+    {
+        var date = new DateOnly(2026, 11, 24);
+        var bankId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var movement = PurchaseBankMovement.Create(Tenant, bankId, date, "TR-001", -3m, "Egreso", Now, null);
+        var payment = PurchasePayment.Create(Guid.NewGuid(), Create(), Guid.NewGuid(), date, 3m, 0m, Guid.NewGuid(),
+            Now, null, PurchasePaymentDetails.Parse("BankTransfer", "TR-001", bankId));
+
+        movement.Reconcile(payment, Now.AddTicks(9), userId);
+
+        Assert.Equal(payment.Id, movement.PurchasePaymentId);
+        Assert.Equal(Now, movement.ReconciledAtUtc);
+        Assert.Equal(userId, movement.ReconciledBy);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(-2)]
+    public void Conciliar_rechaza_ingresos_y_montos_distintos(decimal bankAmount)
+    {
+        var date = new DateOnly(2026, 11, 24);
+        var bankId = Guid.NewGuid();
+        var movement = PurchaseBankMovement.Create(Tenant, bankId, date, "TR-001", bankAmount, "Movimiento", Now, null);
+        var payment = PurchasePayment.Create(Guid.NewGuid(), Create(), Guid.NewGuid(), date, 3m, 0m, Guid.NewGuid(),
+            Now, null, PurchasePaymentDetails.Parse("BankTransfer", "TR-001", bankId));
+
+        var error = Assert.Throws<DomainException>(() => movement.Reconcile(payment, Now, null));
+
+        Assert.Equal("bank_reconciliation_payment_mismatch", error.Code);
+        Assert.Null(movement.PurchasePaymentId);
+        Assert.Null(movement.ReconciledAtUtc);
+    }
+
     private static Purchase Create(IReadOnlyCollection<PurchaseLineData>? lines = null, DateOnly? dueDate = null) =>
         Purchase.Create(Guid.NewGuid(), Tenant, "C-TEST", Guid.NewGuid(), "Proveedor",
             new DateOnly(2026, 11, 24), Guid.NewGuid(), lines ?? [new PurchaseLineData(Product(), 1m, 3m)], Now, null, dueDate);

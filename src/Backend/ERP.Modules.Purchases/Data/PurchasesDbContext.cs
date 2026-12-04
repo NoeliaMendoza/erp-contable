@@ -107,14 +107,22 @@ public sealed class PurchasesDbContext(
 
         modelBuilder.Entity<PurchaseBankMovement>(b =>
         {
-            b.ToTable("bank_movements", table => table.HasCheckConstraint("ck_bank_movements_nonzero_amount", "amount <> 0"));
+            b.ToTable("bank_movements", table =>
+            {
+                table.HasCheckConstraint("ck_bank_movements_nonzero_amount", "amount <> 0");
+                table.HasCheckConstraint("ck_bank_movements_reconciliation",
+                    "(purchase_payment_id IS NULL AND reconciled_at_utc IS NULL AND reconciled_by IS NULL) OR (purchase_payment_id IS NOT NULL AND reconciled_at_utc IS NOT NULL AND amount < 0)");
+            });
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.BankAccountId, x.Date, x.ReferenceKey, x.Amount }).IsUnique();
+            b.HasIndex(x => new { x.TenantId, x.PurchasePaymentId }).IsUnique();
             b.Property(x => x.Reference).HasMaxLength(PurchasePaymentDetails.ReferenceMaxLength).IsRequired();
             b.Property(x => x.ReferenceKey).HasMaxLength(PurchasePaymentDetails.ReferenceMaxLength).IsRequired();
             b.Property(x => x.Description).HasMaxLength(PurchaseBankMovement.DescriptionMaxLength).IsRequired();
             b.Property(x => x.Amount).HasPrecision(18, 2);
             b.HasOne<PurchaseBankAccount>().WithMany().HasForeignKey(x => new { x.TenantId, x.BankAccountId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<PurchasePayment>().WithMany().HasForeignKey(x => new { x.TenantId, x.PurchasePaymentId })
                 .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
 

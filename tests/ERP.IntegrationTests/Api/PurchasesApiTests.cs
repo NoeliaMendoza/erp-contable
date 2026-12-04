@@ -321,9 +321,12 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
             Assert.Equal("BankTransfer", second.Method);
             Assert.Equal(bank.Id, second.BankAccountId);
             Assert.Equal("TR-001", second.Reference);
+            await AssertBankReconciliationAsync(andina, pacifico, bank.Id, first.Id, second.Id);
             using var disabledBank = await andina.PatchAsJsonAsync($"{bankUrl}/{bank.Id:D}/status",
                 new SetPurchaseBankAccountStatusRequest(false), Ct);
             disabledBank.EnsureSuccessStatusCode();
+            var reconciliationBanks = await andina.GetFromJsonAsync<PurchaseBankAccountResponse[]>($"{bankUrl}/reconciliation", Ct);
+            Assert.Contains(reconciliationBanks!, account => account.Id == bank.Id && !account.IsActive);
             Assert.Equal(second, await PayAsync(andina, paymentUrl, transfer with { Reference = "TR-001" }));
             using var changedReference = await andina.PostAsJsonAsync(paymentUrl, transfer with { Reference = "TR-002" }, Ct);
             Assert.Equal(HttpStatusCode.Conflict, changedReference.StatusCode);

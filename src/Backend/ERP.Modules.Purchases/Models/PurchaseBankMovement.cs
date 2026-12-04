@@ -1,3 +1,4 @@
+using ERP.BuildingBlocks.Domain;
 using ERP.BuildingBlocks.Tenancy;
 
 namespace ERP.Modules.Purchases.Models;
@@ -18,6 +19,21 @@ public sealed class PurchaseBankMovement : ITenantOwned
     public string Description { get; private set; } = string.Empty;
     public DateTimeOffset ImportedAtUtc { get; private set; }
     public Guid? ImportedBy { get; private set; }
+    public Guid? PurchasePaymentId { get; private set; }
+    public DateTimeOffset? ReconciledAtUtc { get; private set; }
+    public Guid? ReconciledBy { get; private set; }
+
+    internal void Reconcile(PurchasePayment payment, DateTimeOffset now, Guid? userId)
+    {
+        if (payment.TenantId != TenantId || payment.BankAccountId != BankAccountId
+            || payment.Method != PurchasePaymentMethod.BankTransfer || Amount != -payment.Amount)
+            throw new DomainException("bank_reconciliation_payment_mismatch",
+                "El pago debe ser una transferencia de la misma cuenta bancaria y coincidir con el importe del débito.");
+
+        PurchasePaymentId = payment.Id;
+        ReconciledAtUtc = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond));
+        ReconciledBy = userId;
+    }
 
     internal static PurchaseBankMovement Create(Guid tenantId, Guid bankAccountId, DateOnly date, string reference,
         decimal amount, string description, DateTimeOffset importedAtUtc, Guid? importedBy) =>

@@ -26,6 +26,7 @@ public static class PurchasesModule
         services.AddScoped<PurchaseService>();
         services.AddScoped<PurchasePayablesService>();
         services.AddScoped<PurchaseBankAccountService>();
+        services.AddScoped<PurchaseBankReconciliationService>();
         services.AddValidatorsFromAssemblyContaining<SaveSupplierRequestValidator>();
         services.AddSingleton<IPermissionProvider, PurchasesPermissionProvider>();
         return services;

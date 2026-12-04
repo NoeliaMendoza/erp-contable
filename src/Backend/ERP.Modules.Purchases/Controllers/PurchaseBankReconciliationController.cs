@@ -1,0 +1,28 @@
+using ERP.BuildingBlocks.Paging;
+using ERP.Infrastructure.Web;
+using ERP.Modules.Purchases.Dtos;
+using ERP.Modules.Purchases.Services;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+
+namespace ERP.Modules.Purchases.Controllers;
+
+[Route(ApiRoutes.V1 + "/purchase-bank-accounts/{bankId:guid}/reconciliation")]
+[Tags("Purchases")]
+[RequirePermission(PurchasesPermissions.BanksManage)]
+public sealed class PurchaseBankReconciliationController(PurchaseBankReconciliationService service) : ApiControllerBase
+{
+    [HttpGet("movements")]
+    public Task<PagedResult<BankMovementResponse>> Movements(Guid bankId, [FromQuery] bool reconciled = false,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = PageRequest.DefaultPageSize, CancellationToken ct = default) =>
+        service.ListMovementsAsync(bankId, reconciled, new PageRequest(page, pageSize), ct);
+
+    [HttpGet("payments")]
+    public Task<PagedResult<PendingBankPaymentResponse>> Payments(Guid bankId, [FromQuery] int page = 1,
+        [FromQuery] int pageSize = PageRequest.DefaultPageSize, CancellationToken ct = default) =>
+        service.ListPendingPaymentsAsync(bankId, new PageRequest(page, pageSize), ct);
+
+    [HttpPost("movements/{movementId:guid}/match")]
+    public Task<BankMovementResponse> Match(Guid bankId, Guid movementId, ReconcileBankMovementRequest request, CancellationToken ct) =>
+        service.ReconcileAsync(bankId, movementId, request.PaymentId, ct);
+}

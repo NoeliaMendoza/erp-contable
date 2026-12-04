@@ -11,7 +11,13 @@ namespace ERP.Modules.Purchases.Services;
 public sealed class PurchaseBankAccountService(PurchasesDbContext db, ITenantContext tenant, TimeProvider clock)
 {
     public Task<List<PurchaseBankAccountResponse>> ListActiveAsync(CancellationToken ct) =>
-        db.InTenantTransactionAsync(token => db.BankAccounts.AsNoTracking().Where(bank => bank.IsActive)
+        ListAsync(includeInactive: false, ct);
+
+    public Task<List<PurchaseBankAccountResponse>> ListForReconciliationAsync(CancellationToken ct) =>
+        ListAsync(includeInactive: true, ct);
+
+    private Task<List<PurchaseBankAccountResponse>> ListAsync(bool includeInactive, CancellationToken ct) =>
+        db.InTenantTransactionAsync(token => db.BankAccounts.AsNoTracking().Where(bank => includeInactive || bank.IsActive)
             .OrderBy(bank => bank.Name).ThenBy(bank => bank.Id)
             .Select(bank => new PurchaseBankAccountResponse(bank.Id, bank.Name, bank.LastFour, bank.IsActive))
             .ToListAsync(token), ct);

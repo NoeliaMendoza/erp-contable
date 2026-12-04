@@ -701,6 +701,16 @@ cuántas filas se importaron y cuántas se omitieron. Las importaciones simultá
 y el índice único protege el extracto ante reintentos. Importar registra movimientos del extracto para
 su conciliación posterior.
 
+La conciliación bancaria usa `/api/v1/purchase-bank-accounts/{bankId}/reconciliation` y requiere
+`treasury.banks.manage`. `GET /api/v1/purchase-bank-accounts/reconciliation` permite seleccionar también
+cuentas inactivas que conservan movimientos históricos. `GET /movements` lista movimientos pendientes y `?reconciled=true` muestra
+los asociados. `GET /payments` lista transferencias registradas para esa cuenta que siguen pendientes.
+Los dos listados son paginados. `POST /movements/{movementId}/match` recibe `paymentId` y registra
+una asociación uno a uno. El movimiento debe ser un egreso de la misma cuenta y por el importe exacto
+del pago. Las fechas y referencias se muestran para revisión manual. Un reintento con la misma pareja
+devuelve el vínculo original. Reutilizar un movimiento o pago en otra asociación devuelve 409.
+La conciliación utiliza el asiento que ya generó el pago.
+
 Al confirmar la recepción, Compras abre la transacción y los contextos de
 Inventario y Contabilidad se incorporan a ella. Si falla la recepción o el asiento, el documento queda como borrador.
 El reintento de una compra confirmada devuelve los identificadores originales. Ventas también abre una transacción

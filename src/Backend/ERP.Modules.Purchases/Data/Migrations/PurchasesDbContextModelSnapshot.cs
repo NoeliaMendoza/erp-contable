@@ -191,6 +191,18 @@ namespace ERP.Modules.Purchases.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("imported_by");
 
+                    b.Property<Guid?>("PurchasePaymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("purchase_payment_id");
+
+                    b.Property<DateTimeOffset?>("ReconciledAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reconciled_at_utc");
+
+                    b.Property<Guid?>("ReconciledBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reconciled_by");
+
                     b.Property<string>("Reference")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -210,6 +222,10 @@ namespace ERP.Modules.Purchases.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_bank_movements");
 
+                    b.HasIndex("TenantId", "PurchasePaymentId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_bank_movements_tenant_id_purchase_payment_id");
+
                     b.HasIndex("TenantId", "BankAccountId", "Date", "ReferenceKey", "Amount")
                         .IsUnique()
                         .HasDatabaseName("ix_bank_movements_tenant_id_bank_account_id_date_reference_key");
@@ -217,6 +233,8 @@ namespace ERP.Modules.Purchases.Data.Migrations
                     b.ToTable("bank_movements", "purchases", t =>
                         {
                             t.HasCheckConstraint("ck_bank_movements_nonzero_amount", "amount <> 0");
+
+                            t.HasCheckConstraint("ck_bank_movements_reconciliation", "(purchase_payment_id IS NULL AND reconciled_at_utc IS NULL AND reconciled_by IS NULL) OR (purchase_payment_id IS NOT NULL AND reconciled_at_utc IS NOT NULL AND amount < 0)");
                         });
                 });
 
@@ -354,6 +372,9 @@ namespace ERP.Modules.Purchases.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_purchase_payments");
 
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_purchase_payments_tenant_id_id");
+
                     b.HasIndex("TenantId", "BankAccountId")
                         .HasDatabaseName("ix_purchase_payments_tenant_id_bank_account_id");
 
@@ -477,6 +498,13 @@ namespace ERP.Modules.Purchases.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_bank_movements_bank_accounts_tenant_id_bank_account_id");
+
+                    b.HasOne("ERP.Modules.Purchases.Models.PurchasePayment", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PurchasePaymentId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_bank_movements_purchase_payments_tenant_id_purchase_payment");
                 });
 
             modelBuilder.Entity("ERP.Modules.Purchases.Models.PurchaseLine", b =>
