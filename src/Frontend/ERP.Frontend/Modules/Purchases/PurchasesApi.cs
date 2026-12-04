@@ -58,10 +58,25 @@ public sealed record PayableDocument(Guid Id, string Number, Guid SupplierId, st
 
 public sealed record SupplierBalance(Guid SupplierId, string SupplierName, decimal Balance, int PendingDocuments);
 
-public sealed record RegisterPurchasePayment(Guid IdempotencyKey, decimal Amount, DateOnly? PaymentDate);
+public sealed record RegisterPurchasePayment(Guid IdempotencyKey, decimal Amount, DateOnly? PaymentDate,
+    string? Method = null, Guid? BankAccountId = null, string? Reference = null);
 
 public sealed record PurchasePayment(Guid Id, Guid PurchaseId, DateOnly PaymentDate,
-    decimal Amount, decimal BalanceAfter, Guid JournalEntryId);
+    decimal Amount, decimal BalanceAfter, Guid JournalEntryId,
+    string Method = "Cash", Guid? BankAccountId = null, string? Reference = null);
+
+public sealed record PurchaseBankAccount(Guid Id, string Name, string LastFour, bool IsActive)
+{
+    public string Label => $"{Name} · •••• {LastFour}{(IsActive ? string.Empty : " (inactiva)")}";
+}
+
+public sealed record PayablesAging(decimal Current, decimal Days1To30, decimal Days31To60, decimal Days61To90, decimal Over90);
+
+public sealed record SupplierStatementDocument(Guid Id, string Number, DateOnly PurchaseDate, DateOnly DueDate,
+    decimal TotalCost, decimal Paid, decimal Balance);
+
+public sealed record SupplierStatement(Guid SupplierId, string SupplierName, DateOnly AsOf,
+    decimal TotalCredit, decimal TotalPaid, decimal Outstanding, PayablesAging Aging, PagedResult<SupplierStatementDocument> Documents);
 
 /// <summary>Cliente del módulo Compras sobre el cliente HTTP autenticado y tenant-aware compartido.</summary>
 public sealed class PurchasesApi(ErpApiClient api)
@@ -96,8 +111,18 @@ public sealed class PurchasesApi(ErpApiClient api)
         return api.GetAsync<PagedResult<PayableDocument>>($"api/v1/purchase-payables/documents?page={page}&pageSize={pageSize}{supplier}", ct);
     }
 
-    public Task<PagedResult<SupplierBalance>> ListSupplierBalancesAsync(int page, int pageSize, CancellationToken ct = default) =>
-        api.GetAsync<PagedResult<SupplierBalance>>($"api/v1/purchase-payables/suppliers?page={page}&pageSize={pageSize}", ct);
+    public Task<PagedResult<SupplierBalance>> ListSupplierBalancesAsync(int page, int pageSize, bool includeSettled = false,
+        CancellationToken ct = default) =>
+        api.GetAsync<PagedResult<SupplierBalance>>($"api/v1/purchase-payables/suppliers?page={page}&pageSize={pageSize}&includeSettled={includeSettled.ToString().ToLowerInvariant()}", ct);
+
+    public Task<SupplierStatement> GetSupplierStatementAsync(Guid id, DateOnly? asOf, int page, int pageSize, CancellationToken ct = default)
+    {
+        var cutoff = asOf is { } date ? $"&asOf={date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}" : string.Empty;
+        return api.GetAsync<SupplierStatement>($"api/v1/purchase-payables/suppliers/{id:D}/statement?page={page}&pageSize={pageSize}{cutoff}", ct);
+    }
+
+    public Task<IReadOnlyList<PurchaseBankAccount>> ListPaymentBanksAsync(CancellationToken ct = default) =>
+        api.GetAsync<IReadOnlyList<PurchaseBankAccount>>("api/v1/purchase-bank-accounts", ct);
 
     public Task<PurchasePayment> RegisterPaymentAsync(Guid purchaseId, RegisterPurchasePayment request, CancellationToken ct = default) =>
         api.SendJsonAsync<PurchasePayment>(HttpMethod.Post, $"api/v1/purchase-payables/documents/{purchaseId:D}/payments", request, ct);

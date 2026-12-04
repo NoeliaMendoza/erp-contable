@@ -80,15 +80,16 @@ public sealed class PurchasePayablesService(
             return new PagedResult<PayableDocumentResponse>(items, total, page.SafePage, page.SafePageSize);
         }, ct);
 
-    public Task<PagedResult<SupplierBalanceResponse>> ListBalancesAsync(PageRequest page, CancellationToken ct) =>
+    public Task<PagedResult<SupplierBalanceResponse>> ListBalancesAsync(PageRequest page, bool includeSettled, CancellationToken ct) =>
         db.InTenantTransactionAsync(async token =>
         {
-            var balances = PendingDocuments().GroupBy(document => document.Purchase.SupplierId)
+            var documents = includeSettled ? CreditBalances(null) : PendingDocuments();
+            var balances = documents.GroupBy(document => document.Purchase.SupplierId)
                 .Select(group => new
                 {
                     SupplierId = group.Key,
                     Balance = group.Sum(document => document.Balance),
-                    PendingDocuments = group.Count(),
+                    PendingDocuments = group.Count(document => document.Balance > 0m),
                 });
             var query = from balance in balances
                         join supplier in db.Suppliers.AsNoTracking() on balance.SupplierId equals supplier.Id

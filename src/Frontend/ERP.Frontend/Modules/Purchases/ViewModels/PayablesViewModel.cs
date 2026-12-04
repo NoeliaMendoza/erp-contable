@@ -26,11 +26,15 @@ public sealed partial class PayablesViewModel : ViewModelBase
     public bool CanPay { get; }
     public ObservableCollection<SupplierBalance> Suppliers { get; } = [];
     public ObservableCollection<PayableDocument> Documents { get; } = [];
+    public ObservableCollection<PurchaseBankAccount> Banks { get; } = [];
 
     [ObservableProperty] public partial SupplierBalance? SupplierFilter { get; set; }
     [ObservableProperty] public partial PayableDocument? Paying { get; set; }
     [ObservableProperty] public partial string AmountText { get; set; } = string.Empty;
     [ObservableProperty] public partial DateTime? PaymentDate { get; set; }
+    [ObservableProperty] public partial bool IsBankTransfer { get; set; }
+    [ObservableProperty] public partial PurchaseBankAccount? SelectedBank { get; set; }
+    [ObservableProperty] public partial string? PaymentReference { get; set; }
     [ObservableProperty] public partial string? SuccessMessage { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanEditPayment)), NotifyPropertyChangedFor(nameof(PaymentActionLabel))]
     public partial RegisterPurchasePayment? PendingRequest { get; set; }
@@ -61,7 +65,7 @@ public sealed partial class PayablesViewModel : ViewModelBase
 
     private async Task LoadListsAsync()
     {
-        var supplierTask = _api.ListSupplierBalancesAsync(SupplierPage, PageSize);
+        var supplierTask = _api.ListSupplierBalancesAsync(SupplierPage, PageSize, includeSettled: true);
         var documentTask = _api.ListPayableDocumentsAsync(DocumentPage, PageSize, SupplierFilter?.SupplierId);
         await Task.WhenAll(supplierTask, documentTask);
         var suppliers = await supplierTask;
@@ -71,7 +75,7 @@ public sealed partial class PayablesViewModel : ViewModelBase
         if (SupplierPage > SupplierPages)
         {
             SupplierPage = SupplierPages;
-            suppliers = await _api.ListSupplierBalancesAsync(SupplierPage, PageSize);
+            suppliers = await _api.ListSupplierBalancesAsync(SupplierPage, PageSize, includeSettled: true);
         }
         DocumentPages = Math.Max(1, documents.TotalPages);
         if (DocumentPage > DocumentPages)
@@ -116,7 +120,30 @@ public sealed partial class PayablesViewModel : ViewModelBase
         Paying = document;
         AmountText = document.Balance.ToString("0.00", CultureInfo.CurrentCulture);
         PaymentDate = null;
+        IsBankTransfer = false;
+        SelectedBank = null;
+        PaymentReference = null;
         ErrorMessage = SuccessMessage = null;
+    }
+
+    partial void OnIsBankTransferChanged(bool value)
+    {
+        if (value && CanPay) _ = LoadBanksCommand.ExecuteAsync(null);
+    }
+
+    [RelayCommand]
+    private Task LoadBanksAsync()
+    {
+        if (IsBusy || !CanPay) return Task.CompletedTask;
+        return RunAsync(async () =>
+        {
+            var selectedId = SelectedBank?.Id;
+            var banks = await _api.ListPaymentBanksAsync();
+            Banks.Clear();
+            foreach (var bank in banks) Banks.Add(bank);
+            SelectedBank = banks.SingleOrDefault(bank => bank.Id == selectedId)
+                ?? (banks.Count == 1 ? banks[0] : null);
+        });
     }
 
     [RelayCommand]
@@ -152,7 +179,16 @@ public sealed partial class PayablesViewModel : ViewModelBase
             return null;
         }
 
-        return new RegisterPurchasePayment(Guid.NewGuid(), amount, date);
+        if (!IsBankTransfer)
+            return new RegisterPurchasePayment(Guid.NewGuid(), amount, date, Reference: PaymentReference?.Trim());
+
+        if (SelectedBank is not { } bank || string.IsNullOrWhiteSpace(PaymentReference))
+        {
+            ErrorMessage = "Seleccione la cuenta de origen e indique la referencia de la transferencia.";
+            return null;
+        }
+
+        return new RegisterPurchasePayment(Guid.NewGuid(), amount, date, "BankTransfer", bank.Id, PaymentReference.Trim());
     }
 
     private async Task PostPaymentAsync(PayableDocument document, RegisterPurchasePayment payment)

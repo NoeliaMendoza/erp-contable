@@ -664,7 +664,8 @@ original para aplicar los pagos al mismo pasivo si el mapeo cambia después.
 
 `GET /api/v1/purchase-payables/documents` lista compras a crédito confirmadas con saldo pendiente, ordenadas
 por vencimiento. Se puede filtrar por `supplierId`. `GET /api/v1/purchase-payables/suppliers` agrupa el saldo y el
-número de documentos pendientes por proveedor. Ambos listados son paginados y requieren permiso de consulta de compras.
+número de documentos pendientes por proveedor. `includeSettled=true` incluye los proveedores con compras a
+crédito ya liquidadas. Ambos listados son paginados y requieren permiso de consulta de compras.
 
 `GET /api/v1/purchase-payables/suppliers/{supplierId}/statement` devuelve el total a crédito, total pagado,
 saldo, antigüedad y documentos paginados del proveedor de la empresa activa. Incluye documentos liquidados.

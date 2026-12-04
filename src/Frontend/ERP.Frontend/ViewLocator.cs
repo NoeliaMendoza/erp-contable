@@ -60,6 +60,7 @@ public sealed class ViewLocator : IDataTemplate
         [typeof(SuppliersViewModel)] = () => new SuppliersView(),
         [typeof(PurchasesViewModel)] = () => new PurchasesView(),
         [typeof(PayablesViewModel)] = () => new PayablesView(),
+        [typeof(BankTreasuryViewModel)] = () => new BankTreasuryView(),
     };
 
     public Control Build(object? param) =>

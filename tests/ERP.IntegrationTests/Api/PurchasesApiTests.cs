@@ -334,6 +334,10 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
             Assert.Empty((await andina.GetFromJsonAsync<PagedResult<PayableDocumentResponse>>(documentsUrl, Ct))!.Items);
             Assert.DoesNotContain((await andina.GetFromJsonAsync<PagedResult<SupplierBalanceResponse>>(balancesUrl, Ct))!.Items,
                 row => row.SupplierId == purchase.SupplierId);
+            var allSuppliers = await andina.GetFromJsonAsync<PagedResult<SupplierBalanceResponse>>($"{balancesUrl}?includeSettled=true", Ct);
+            var settledSupplier = Assert.Single(allSuppliers!.Items, row => row.SupplierId == purchase.SupplierId);
+            Assert.Equal(0m, settledSupplier.Balance);
+            Assert.Equal(0, settledSupplier.PendingDocuments);
             var historical = await andina.GetFromJsonAsync<SupplierStatementResponse>($"{statementUrl}?asOf={purchaseDate:yyyy-MM-dd}", Ct);
             var settled = await andina.GetFromJsonAsync<SupplierStatementResponse>($"{statementUrl}?asOf={secondDate:yyyy-MM-dd}", Ct);
             Assert.Equal(60m, historical!.Outstanding);

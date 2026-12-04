@@ -121,6 +121,7 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, Frontend
     public SuppliersViewModel PurchaseSuppliers() => new(new PurchasesApi(api), session);
     public PurchasesViewModel Purchases() => new(new PurchasesApi(api), new InventoryApi(api), session);
     public PayablesViewModel PurchasePayables() => new(new PurchasesApi(api), session);
+    public BankTreasuryViewModel PurchaseBankTreasury() => new(new BankTreasuryApi(api));
 }
 
 /// <summary>Módulos funcionales conocidos por el escritorio (el código coincide con tenant_features en la API).</summary>

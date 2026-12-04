@@ -137,6 +137,11 @@ public sealed partial class ShellViewModel : ViewModelBase
             MenuItems.Add(new MenuEntry("Cuentas por pagar", pages.PurchasePayables));
         }
 
+        if (session.EnabledFeatures.Contains("purchases") && session.Can("treasury.banks.manage"))
+        {
+            MenuItems.Add(new MenuEntry("Conciliación bancaria", pages.PurchaseBankTreasury));
+        }
+
         foreach (var module in FrontendModules.Pending.Where(m => session.EnabledFeatures.Contains(m.FeatureCode)))
         {
             MenuItems.Add(new MenuEntry(module.Title, () => pages.Placeholder(module)));
