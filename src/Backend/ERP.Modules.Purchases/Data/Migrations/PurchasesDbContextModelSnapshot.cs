@@ -184,6 +184,69 @@ namespace ERP.Modules.Purchases.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ERP.Modules.Purchases.Models.PurchasePayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<decimal>("BalanceAfter")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("balance_after");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("IdempotencyKey")
+                        .HasColumnType("uuid")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<Guid>("JournalEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("journal_entry_id");
+
+                    b.Property<DateOnly>("PaymentDate")
+                        .HasColumnType("date")
+                        .HasColumnName("payment_date");
+
+                    b.Property<Guid>("PurchaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("purchase_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_purchase_payments");
+
+                    b.HasIndex("TenantId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_purchase_payments_tenant_id_idempotency_key");
+
+                    b.HasIndex("TenantId", "PurchaseId")
+                        .HasDatabaseName("ix_purchase_payments_tenant_id_purchase_id");
+
+                    b.ToTable("purchase_payments", "purchases", t =>
+                        {
+                            t.HasCheckConstraint("ck_purchase_payments_nonnegative_balance", "balance_after >= 0");
+
+                            t.HasCheckConstraint("ck_purchase_payments_positive_amount", "amount > 0");
+                        });
+                });
+
             modelBuilder.Entity("ERP.Modules.Purchases.Models.Supplier", b =>
                 {
                     b.Property<Guid>("Id")
@@ -287,6 +350,17 @@ namespace ERP.Modules.Purchases.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_purchase_lines_purchases_tenant_id_purchase_id");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Purchases.Models.PurchasePayment", b =>
+                {
+                    b.HasOne("ERP.Modules.Purchases.Models.Purchase", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PurchaseId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_purchase_payments_purchases_tenant_id_purchase_id");
                 });
 
             modelBuilder.Entity("ERP.Modules.Purchases.Models.Purchase", b =>

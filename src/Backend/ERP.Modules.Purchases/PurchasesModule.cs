@@ -24,6 +24,7 @@ public static class PurchasesModule
         services.AddModuleDbContext<PurchasesDbContext>(configuration, PurchasesDbContext.Schema);
         services.AddScoped<SupplierService>();
         services.AddScoped<PurchaseService>();
+        services.AddScoped<PurchasePayablesService>();
         services.AddValidatorsFromAssemblyContaining<SaveSupplierRequestValidator>();
         services.AddSingleton<IPermissionProvider, PurchasesPermissionProvider>();
         return services;

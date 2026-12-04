@@ -618,6 +618,16 @@ La recepción de una compra a crédito debita Inventario y acredita Cuentas por 
 por `IPostingAccountMap` para la empresa activa. Compras conserva el código de la cuenta por pagar del asiento
 original para aplicar los pagos al mismo pasivo si el mapeo cambia después.
 
+`GET /api/v1/purchase-payables/documents` lista compras a crédito confirmadas con saldo pendiente, ordenadas
+por vencimiento. Se puede filtrar por `supplierId`. `GET /api/v1/purchase-payables/suppliers` agrupa el saldo y el
+número de documentos pendientes por proveedor. Ambos listados son paginados y requieren permiso de consulta de compras.
+
+`POST /api/v1/purchase-payables/documents/{id}/payments` requiere permiso de registro de pagos. Recibe
+`idempotencyKey` (UUID), `amount` (USD positivo, hasta dos decimales) y `paymentDate` opcional. El pago
+debita la cuenta por pagar del asiento original y acredita la Caja configurada por ACC-04. Pago y asiento se
+confirman en la misma transacción. Un monto superior al saldo devuelve 422. La misma clave con los mismos
+datos devuelve el pago y el saldo posterior originales. Si se reutiliza con datos distintos, devuelve 409.
+
 Al confirmar la recepción, Compras abre la transacción y los contextos de
 Inventario y Contabilidad se incorporan a ella. Si falla la recepción o el asiento, el documento queda como borrador.
 El reintento de una compra confirmada devuelve los identificadores originales. Ventas también abre una transacción
