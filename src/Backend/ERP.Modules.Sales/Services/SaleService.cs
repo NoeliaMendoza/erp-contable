@@ -287,8 +287,7 @@ public sealed partial class SaleService(
         DateOnly saleDate, CancellationToken ct)
     {
         var issuer = await invoiceIssuerProvider.ResolveAsync(request.EstablishmentId, request.EmissionPointId, ct);
-        if (string.IsNullOrWhiteSpace(issuer.EstablishmentAddress))
-            throw new DomainException("sales_issuer_address_missing", "Complete la dirección del establecimiento antes de simular la factura.");
+        var establishmentAddress = RequireIssuerAddress(issuer.EstablishmentAddress);
 
         const string documentTypeCode = InvoiceDocumentTypeCode;
         var tenantId = tenant.RequireTenantId();
@@ -314,7 +313,7 @@ public sealed partial class SaleService(
         var lines = sale.Lines.Select(line => new SriInvoiceLine(line.Sku, line.Name, line.Quantity,
             line.UnitPrice, line.Discount, ResolveSriVatPercentageCode(line.TaxRate), line.TaxRate, line.TaxAmount)).ToArray();
         var document = new SriInvoiceXmlData(accessKey, saleDate, issuer.Ruc, issuer.LegalName,
-            issuer.TradeName, issuer.EstablishmentAddress, issuer.EstablishmentAddress, issuer.EstablishmentCode,
+            issuer.TradeName, establishmentAddress, establishmentAddress, issuer.EstablishmentCode,
             issuer.EmissionPointCode, sequential, SriEnvironment.Pruebas, issuer.SpecialTaxpayerResolution,
             issuer.KeepsAccounting, customer.IdentificationType, customer.IdentificationNumber,
             customer.Name, customer.Address, "01", lines);
@@ -327,13 +326,20 @@ public sealed partial class SaleService(
         await db.SaveChangesAsync(ct);
     }
 
-    private static string ResolveSriVatPercentageCode(decimal percentage) => percentage switch
+    internal static string ResolveSriVatPercentageCode(decimal percentage) => percentage switch
     {
         0m => "0",
         15m => "4",
         _ => throw new DomainException("sales_sri_tax_rate_unmapped",
             $"La tarifa de IVA {percentage:0.####}% aún no tiene un código SRI verificado para el XML simulado."),
     };
+
+    internal static string RequireIssuerAddress(string? address)
+    {
+        if (string.IsNullOrWhiteSpace(address))
+            throw new DomainException("sales_issuer_address_missing", "Complete la dirección del establecimiento antes de simular la factura.");
+        return address;
+    }
 
     private static SaleResponse ToResponse(Sale sale) => new(
         sale.Id, sale.Number, sale.CustomerName, sale.CustomerId, sale.SaleDate, sale.Status.ToString(),

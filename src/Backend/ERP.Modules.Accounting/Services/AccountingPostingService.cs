@@ -229,13 +229,20 @@ public sealed class AccountingPostingService(
         List<JournalEntryLineEntity> lines, SaleReturnPostingAmounts amounts)
     {
         const string cash = "Caja por venta al contado";
+        const string receivablePrefix = "Cuenta por cobrar ";
         const string income = "Ingresos de venta";
         const string vat = "IVA calculado";
         const string cost = "Costo de mercancía vendida";
         const string stock = "Salida de inventario";
+        var debitLines = lines.Where(line => line.Memo == cash
+            || line.Memo?.StartsWith(receivablePrefix, StringComparison.Ordinal) == true).ToList();
+        if (debitLines.Count != 1)
+            throw new DomainException("sale_return_history_missing", "El asiento debe identificar una sola cuenta de cobro de la venta.");
+
+        var debitMemo = debitLines[0].Memo!;
         var components = new Dictionary<string, decimal>(StringComparer.Ordinal)
         {
-            [cash] = amounts.Subtotal + amounts.Tax,
+            [debitMemo] = amounts.Subtotal + amounts.Tax,
             [income] = amounts.Subtotal,
             [vat] = amounts.Tax,
             [cost] = amounts.StockCost,
@@ -243,9 +250,10 @@ public sealed class AccountingPostingService(
         };
 
         var memos = lines.Where(l => l.Memo is not null).Select(l => l.Memo!).ToHashSet(StringComparer.Ordinal);
+        var debitMemos = new HashSet<string>(StringComparer.Ordinal) { debitMemo, cost };
         if (original.SourceModule != "sales" || original.SourceDocumentType != "sale"
             || memos.Count != lines.Count || lines.Any(l => !components.ContainsKey(l.Memo!)
-                || ((l.Memo is cash or cost) ? l.Debit <= 0m : l.Credit <= 0m))
+                || (debitMemos.Contains(l.Memo!) ? l.Debit <= 0m : l.Credit <= 0m))
             || components.Any(c => c.Value > 0m && !memos.Contains(c.Key)))
         {
             throw new DomainException("sale_return_history_missing", "El asiento original no contiene componentes de venta verificables.");
