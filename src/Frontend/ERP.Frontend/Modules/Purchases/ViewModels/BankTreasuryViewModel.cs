@@ -28,9 +28,13 @@ public sealed partial class BankTreasuryViewModel : ViewModelBase
     [ObservableProperty] public partial string? FileName { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanImport))]
     public partial StatementPreview? Preview { get; set; }
-    [ObservableProperty] public partial BankMovement? SelectedMovement { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanSuggest))]
+    public partial BankMovement? SelectedMovement { get; set; }
     [ObservableProperty] public partial PendingBankPayment? SelectedPayment { get; set; }
-    [ObservableProperty] public partial bool ShowReconciled { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanSuggest))]
+    public partial bool ShowReconciled { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(PaymentListTitle))]
+    public partial bool ShowingSuggestions { get; private set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanGoBackMovements), nameof(CanGoForwardMovements), nameof(MovementPages))]
     public partial PagedResult<BankMovement>? Movements { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanGoBackPayments), nameof(CanGoForwardPayments), nameof(PaymentPages))]
@@ -44,6 +48,16 @@ public sealed partial class BankTreasuryViewModel : ViewModelBase
     public bool CanGoForwardMovements => Movements?.Page < MovementPages;
     public bool CanGoBackPayments => Payments?.Page > 1;
     public bool CanGoForwardPayments => Payments?.Page < PaymentPages;
+    public bool CanSuggest => !ShowReconciled && SelectedMovement is { Amount: < 0 };
+    public string PaymentListTitle => ShowingSuggestions ? "Transferencias sugeridas" : "Transferencias pendientes";
+
+    partial void OnSelectedMovementChanged(BankMovement? value)
+    {
+        SelectedPayment = null;
+        if (!ShowingSuggestions) return;
+        ShowingSuggestions = false;
+        Payments = null;
+    }
 
     partial void OnSelectedBankChanged(PurchaseBankAccount? value)
     {
@@ -143,8 +157,24 @@ public sealed partial class BankTreasuryViewModel : ViewModelBase
     [RelayCommand] private Task RefreshAsync() => RefreshAsync(1, 1);
     [RelayCommand] private Task PreviousMovementAsync() => RefreshAsync((Movements?.Page ?? 1) - 1, Payments?.Page ?? 1);
     [RelayCommand] private Task NextMovementAsync() => RefreshAsync((Movements?.Page ?? 1) + 1, Payments?.Page ?? 1);
-    [RelayCommand] private Task PreviousPaymentAsync() => RefreshAsync(Movements?.Page ?? 1, (Payments?.Page ?? 1) - 1);
-    [RelayCommand] private Task NextPaymentAsync() => RefreshAsync(Movements?.Page ?? 1, (Payments?.Page ?? 1) + 1);
+    [RelayCommand] private Task PreviousPaymentAsync() => LoadPaymentsAsync((Payments?.Page ?? 1) - 1, ShowingSuggestions);
+    [RelayCommand] private Task NextPaymentAsync() => LoadPaymentsAsync((Payments?.Page ?? 1) + 1, ShowingSuggestions);
+    [RelayCommand] private Task ShowAllPaymentsAsync() => LoadPaymentsAsync(1, false);
+    [RelayCommand] private Task SuggestPaymentsAsync() => LoadPaymentsAsync(1, true);
+
+    private Task LoadPaymentsAsync(int page, bool suggest)
+    {
+        if (IsBusy || SelectedBank is not { } bank || page < 1 || (suggest && !CanSuggest)) return Task.CompletedTask;
+        var movementId = suggest ? SelectedMovement?.Id : null;
+        return RunAsync(async () =>
+        {
+            var payments = await _api.ListPaymentsAsync(bank.Id, page, movementId);
+            if (SelectedBank?.Id != bank.Id || (suggest && (!CanSuggest || SelectedMovement?.Id != movementId))) return;
+            SelectedPayment = null;
+            ShowingSuggestions = suggest;
+            Payments = payments;
+        });
+    }
 
     private Task RefreshAsync(int movementPage, int paymentPage) =>
         IsBusy || SelectedBank is not { } bank || movementPage < 1 || paymentPage < 1

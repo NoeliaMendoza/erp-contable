@@ -31,8 +31,12 @@ public sealed class BankTreasuryApi(ErpApiClient api)
     public Task<PagedResult<BankMovement>> ListMovementsAsync(Guid bankId, int page, bool reconciled) =>
         api.GetAsync<PagedResult<BankMovement>>($"{Route}/{bankId:D}/reconciliation/movements?page={page}&reconciled={reconciled.ToString().ToLowerInvariant()}");
 
-    public Task<PagedResult<PendingBankPayment>> ListPaymentsAsync(Guid bankId, int page) =>
-        api.GetAsync<PagedResult<PendingBankPayment>>($"{Route}/{bankId:D}/reconciliation/payments?page={page}");
+    public Task<PagedResult<PendingBankPayment>> ListPaymentsAsync(Guid bankId, int page, Guid? movementId = null)
+    {
+        var path = $"{Route}/{bankId:D}/reconciliation/payments?page={page}";
+        if (movementId is { } id) path += $"&movementId={id:D}";
+        return api.GetAsync<PagedResult<PendingBankPayment>>(path);
+    }
 
     public Task<BankMovement> MatchAsync(Guid bankId, Guid movementId, Guid paymentId) =>
         api.SendJsonAsync<BankMovement>(HttpMethod.Post,

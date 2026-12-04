@@ -119,7 +119,12 @@
           </Border>
           <Border Grid.Column="1" Classes="card">
             <StackPanel Spacing="8">
-              <TextBlock Classes="h2" Text="Transferencias pendientes" />
+              <TextBlock Classes="h2" Text="{Binding PaymentListTitle}" />
+              <WrapPanel IsVisible="{Binding !ShowReconciled}">
+                <Button Content="Buscar coincidencias" Command="{Binding SuggestPaymentsCommand}"
+                        IsEnabled="{Binding CanSuggest}" Margin="0,0,8,4" />
+                <Button Content="Ver todos los pagos" Command="{Binding ShowAllPaymentsCommand}" Margin="0,0,0,4" />
+              </WrapPanel>
               <TextBlock Text="{Binding Payments.TotalCount, StringFormat='Pagos: {0}'}" />
               <ListBox ItemsSource="{Binding Payments.Items}" SelectedItem="{Binding SelectedPayment}" MaxHeight="360"
                        AutomationProperties.Name="Transferencias pendientes">

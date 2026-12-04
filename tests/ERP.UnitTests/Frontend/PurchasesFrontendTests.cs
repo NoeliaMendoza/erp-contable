@@ -575,12 +575,23 @@ public sealed class PurchasesFrontendTests
         Assert.Equal("extracto.csv", vm.FileName);
         await vm.ImportCommand.ExecuteAsync(null);
         Assert.Null(vm.Preview);
-        vm.SelectedMovement = Assert.Single(vm.Movements!.Items);
+        var selectedMovement = Assert.Single(vm.Movements!.Items);
+        vm.SelectedMovement = selectedMovement;
+        Assert.True(vm.CanSuggest);
+        await vm.SuggestPaymentsCommand.ExecuteAsync(null);
+        Assert.True(vm.ShowingSuggestions);
+        Assert.Contains(requests, request => request.RequestUri!.Query.Contains(
+            $"movementId={selectedMovement.Id:D}", StringComparison.Ordinal));
+        await vm.ShowAllPaymentsCommand.ExecuteAsync(null);
+        Assert.False(vm.ShowingSuggestions);
+        Assert.DoesNotContain("movementId", requests[^1].RequestUri!.Query, StringComparison.Ordinal);
+        await vm.SuggestPaymentsCommand.ExecuteAsync(null);
         vm.SelectedPayment = Assert.Single(vm.Payments!.Items);
         await vm.MatchCommand.ExecuteAsync(null);
         Assert.True(matched);
         Assert.Empty(vm.Movements.Items);
         Assert.Empty(vm.Payments.Items);
+        Assert.False(vm.ShowingSuggestions);
         var posts = requests.Where(request => request.Method == HttpMethod.Post).ToArray();
         Assert.Equal(3, posts.Length);
         Assert.All(posts, request => Assert.Equal(session.TenantId.ToString(),
