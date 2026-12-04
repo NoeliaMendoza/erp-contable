@@ -14,7 +14,7 @@ using Npgsql;
 namespace ERP.IntegrationTests.Api;
 
 [Collection(PostgresCollection.Name)]
-public sealed class PurchasesApiTests(PostgresFixture db)
+public sealed partial class PurchasesApiTests(PostgresFixture db)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -219,6 +219,16 @@ public sealed class PurchasesApiTests(PostgresFixture db)
         await CreateAccountAsync(andina, inventoryCode);
         await CreateAccountAsync(andina, payableCode, "Liability", "Credit");
         await CreateAccountAsync(andina, cashCode);
+        var bankCode = $"BANK-{Guid.NewGuid():N}"[..24];
+        await CreateAccountAsync(andina, bankCode);
+        const string bankUrl = "/api/v1/purchase-bank-accounts";
+        using var configuredBank = await andina.PostAsJsonAsync(bankUrl,
+            new CreatePurchaseBankAccountRequest("Banco de prueba", "0012", bankCode), Ct);
+        configuredBank.EnsureSuccessStatusCode();
+        var bank = (await configuredBank.Content.ReadFromJsonAsync<PurchaseBankAccountResponse>(Ct))!;
+        Assert.Contains((await andina.GetFromJsonAsync<PurchaseBankAccountResponse[]>(bankUrl, Ct))!, item => item.Id == bank.Id);
+        Assert.DoesNotContain((await pacifico.GetFromJsonAsync<PurchaseBankAccountResponse[]>(bankUrl, Ct))!, item => item.Id == bank.Id);
+        await AssertBankStatementImportAsync(andina, pacifico, bank.Id);
 
         const string mapUrl = "/api/v1/accounting/posting-accounts";
         var original = (await andina.GetFromJsonAsync<PostingAccountResponse[]>(mapUrl, Ct))!;
@@ -246,6 +256,7 @@ public sealed class PurchasesApiTests(PostgresFixture db)
             Assert.Equal("purchase_credit_correction_not_supported", cancellationError?["code"]?.GetValue<string>());
 
             var documentsUrl = $"/api/v1/purchase-payables/documents?supplierId={purchase.SupplierId:D}";
+            var statementUrl = $"/api/v1/purchase-payables/suppliers/{purchase.SupplierId:D}/statement";
             const string balancesUrl = "/api/v1/purchase-payables/suppliers";
             var paymentUrl = $"/api/v1/purchase-payables/documents/{purchase.Id:D}/payments";
             var request = new RegisterPurchasePaymentRequest(Guid.NewGuid(), 40m, purchaseDate);
@@ -264,6 +275,24 @@ public sealed class PurchasesApiTests(PostgresFixture db)
             var first = retries[0];
             Assert.Equal(first, retries[1]);
             Assert.Equal(60m, first.BalanceAfter);
+            var current = await andina.GetFromJsonAsync<SupplierStatementResponse>($"{statementUrl}?asOf={dueDate:yyyy-MM-dd}", Ct);
+            Assert.Equal(100m, current!.TotalCredit);
+            Assert.Equal(40m, current.TotalPaid);
+            Assert.Equal(60m, current.Aging.Current);
+            Assert.Equal(60m, Assert.Single(current.Documents.Items).Balance);
+            foreach (var (days, expected) in new (int Days, PayablesAging Expected)[]
+            {
+                (30, new(0m, 60m, 0m, 0m, 0m)),
+                (31, new(0m, 0m, 60m, 0m, 0m)),
+                (61, new(0m, 0m, 0m, 60m, 0m)),
+                (91, new(0m, 0m, 0m, 0m, 60m)),
+            })
+            {
+                var aged = await andina.GetFromJsonAsync<SupplierStatementResponse>($"{statementUrl}?asOf={dueDate.AddDays(days):yyyy-MM-dd}", Ct);
+                Assert.Equal(expected, aged!.Aging);
+            }
+            using var foreignStatement = await pacifico.GetAsync(statementUrl, Ct);
+            Assert.Equal(HttpStatusCode.NotFound, foreignStatement.StatusCode);
             var suppliers = await andina.GetFromJsonAsync<PagedResult<SupplierBalanceResponse>>(balancesUrl, Ct);
             var balance = Assert.Single(suppliers!.Items, row => row.SupplierId == purchase.SupplierId);
             Assert.Equal(60m, balance.Balance);
@@ -277,13 +306,44 @@ public sealed class PurchasesApiTests(PostgresFixture db)
             var error = await overpayment.Content.ReadFromJsonAsync<JsonObject>(Ct);
             Assert.Equal("purchase_payment_exceeds_balance", error?["code"]?.GetValue<string>());
 
-            var second = await PayAsync(andina, paymentUrl, new RegisterPurchasePaymentRequest(Guid.NewGuid(), 60m, purchaseDate));
+            var secondDate = purchaseDate.AddDays(1);
+            var transfer = new RegisterPurchasePaymentRequest(Guid.NewGuid(), 60m, secondDate, "BankTransfer", bank.Id, " TR-001 ");
+            using var foreignBankResponse = await pacifico.PostAsJsonAsync(bankUrl,
+                new CreatePurchaseBankAccountRequest("Banco Pacífico de prueba", "0034", bankCode), Ct);
+            foreignBankResponse.EnsureSuccessStatusCode();
+            var foreignBank = (await foreignBankResponse.Content.ReadFromJsonAsync<PurchaseBankAccountResponse>(Ct))!;
+            using var rejectedBank = await andina.PostAsJsonAsync(paymentUrl, transfer with { BankAccountId = foreignBank.Id }, Ct);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, rejectedBank.StatusCode);
+            var bankError = await rejectedBank.Content.ReadFromJsonAsync<JsonObject>(Ct);
+            Assert.Equal("purchase_payment_bank_unavailable", bankError?["code"]?.GetValue<string>());
+            var second = await PayAsync(andina, paymentUrl, transfer);
             Assert.Equal(0m, second.BalanceAfter);
+            Assert.Equal("BankTransfer", second.Method);
+            Assert.Equal(bank.Id, second.BankAccountId);
+            Assert.Equal("TR-001", second.Reference);
+            await AssertBankReconciliationAsync(andina, pacifico, bank.Id, first.Id, second.Id);
+            using var disabledBank = await andina.PatchAsJsonAsync($"{bankUrl}/{bank.Id:D}/status",
+                new SetPurchaseBankAccountStatusRequest(false), Ct);
+            disabledBank.EnsureSuccessStatusCode();
+            var reconciliationBanks = await andina.GetFromJsonAsync<PurchaseBankAccountResponse[]>($"{bankUrl}/reconciliation", Ct);
+            Assert.Contains(reconciliationBanks!, account => account.Id == bank.Id && !account.IsActive);
+            Assert.Equal(second, await PayAsync(andina, paymentUrl, transfer with { Reference = "TR-001" }));
+            using var changedReference = await andina.PostAsJsonAsync(paymentUrl, transfer with { Reference = "TR-002" }, Ct);
+            Assert.Equal(HttpStatusCode.Conflict, changedReference.StatusCode);
             Assert.Equal(first, await PayAsync(andina, paymentUrl, request));
             Assert.Empty((await andina.GetFromJsonAsync<PagedResult<PayableDocumentResponse>>(documentsUrl, Ct))!.Items);
             Assert.DoesNotContain((await andina.GetFromJsonAsync<PagedResult<SupplierBalanceResponse>>(balancesUrl, Ct))!.Items,
                 row => row.SupplierId == purchase.SupplierId);
-            await AssertPaymentJournalAsync(purchase.Id, payableCode, cashCode, [first, second]);
+            var allSuppliers = await andina.GetFromJsonAsync<PagedResult<SupplierBalanceResponse>>($"{balancesUrl}?includeSettled=true", Ct);
+            var settledSupplier = Assert.Single(allSuppliers!.Items, row => row.SupplierId == purchase.SupplierId);
+            Assert.Equal(0m, settledSupplier.Balance);
+            Assert.Equal(0, settledSupplier.PendingDocuments);
+            var historical = await andina.GetFromJsonAsync<SupplierStatementResponse>($"{statementUrl}?asOf={purchaseDate:yyyy-MM-dd}", Ct);
+            var settled = await andina.GetFromJsonAsync<SupplierStatementResponse>($"{statementUrl}?asOf={secondDate:yyyy-MM-dd}", Ct);
+            Assert.Equal(60m, historical!.Outstanding);
+            Assert.Equal(0m, settled!.Outstanding);
+            Assert.Equal(100m, Assert.Single(settled.Documents.Items).Paid);
+            await AssertPaymentJournalAsync(purchase.Id, payableCode, [(first, cashCode), (second, bankCode)]);
         }
         finally
         {
@@ -305,7 +365,7 @@ public sealed class PurchasesApiTests(PostgresFixture db)
         return (await response.Content.ReadFromJsonAsync<PurchasePaymentResponse>(Ct))!;
     }
 
-    private async Task AssertPaymentJournalAsync(Guid purchaseId, string payable, string cash, PurchasePaymentResponse[] payments)
+    private async Task AssertPaymentJournalAsync(Guid purchaseId, string payable, (PurchasePaymentResponse Payment, string Account)[] payments)
     {
         await using var connection = new NpgsqlConnection(db.AppConnectionString);
         await connection.OpenAsync(Ct);
@@ -323,13 +383,13 @@ public sealed class PurchasesApiTests(PostgresFixture db)
         command.Parameters.AddWithValue("purchase", purchaseId);
         await using var reader = await command.ExecuteReaderAsync(Ct);
         Assert.True(await reader.NextResultAsync(Ct));
-        foreach (var payment in payments)
+        foreach (var (payment, account) in payments)
         {
             Assert.True(await reader.ReadAsync(Ct));
             Assert.Equal((payment.Id, payment.JournalEntryId, payable.ToUpperInvariant(), payment.Amount, 0m),
                 (reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2), reader.GetDecimal(3), reader.GetDecimal(4)));
             Assert.True(await reader.ReadAsync(Ct));
-            Assert.Equal((payment.Id, payment.JournalEntryId, cash.ToUpperInvariant(), 0m, payment.Amount),
+            Assert.Equal((payment.Id, payment.JournalEntryId, account.ToUpperInvariant(), 0m, payment.Amount),
                 (reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2), reader.GetDecimal(3), reader.GetDecimal(4)));
         }
         Assert.False(await reader.ReadAsync(Ct));

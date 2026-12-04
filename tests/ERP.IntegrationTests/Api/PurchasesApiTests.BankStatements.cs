@@ -1,0 +1,98 @@
+using System.Net;
+using System.Net.Http.Json;
+using ERP.BuildingBlocks.Paging;
+using ERP.Modules.Purchases.Dtos;
+
+namespace ERP.IntegrationTests.Api;
+
+public sealed partial class PurchasesApiTests
+{
+    private static async Task AssertBankStatementImportAsync(HttpClient andina, HttpClient pacifico, Guid bankId)
+    {
+        var route = $"/api/v1/purchase-bank-accounts/{bankId:D}/statements";
+        var valid = new BankStatementCsvRequest("""
+            date,reference,amount,description
+            2032-03-06,TR-001,-60.00,Transferencia
+            2032-03-06,tr-001,-60,Duplicado
+            """);
+        var invalid = valid with { Csv = valid.Csv + "\n2032-03-06,TR-002,0,Monto inválido" };
+
+        using var previewResponse = await andina.PostAsJsonAsync($"{route}/preview", invalid, Ct);
+        previewResponse.EnsureSuccessStatusCode();
+        var preview = (await previewResponse.Content.ReadFromJsonAsync<BankStatementPreview>(Ct))!;
+        Assert.Equal(3, preview.TotalRows);
+        Assert.Equal(-60m, Assert.Single(preview.AcceptedRows).Amount);
+        Assert.Collection(preview.Issues,
+            duplicate => Assert.Equal("bank_statement_duplicate_in_file", duplicate.Code),
+            invalidRow => Assert.Equal("bank_statement_row_invalid", invalidRow.Code));
+        using var foreignPreview = await pacifico.PostAsJsonAsync($"{route}/preview", valid, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, foreignPreview.StatusCode);
+        using var foreignImport = await pacifico.PostAsJsonAsync($"{route}/import", valid, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, foreignImport.StatusCode);
+        using var rejected = await andina.PostAsJsonAsync($"{route}/import", invalid, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, rejected.StatusCode);
+
+        var imports = await Task.WhenAll(ImportAsync(andina, $"{route}/import", valid), ImportAsync(andina, $"{route}/import", valid));
+        Assert.Contains(new BankStatementImportResponse(1, 1), imports);
+        Assert.Contains(new BankStatementImportResponse(0, 2), imports);
+        using var repeatedPreview = await andina.PostAsJsonAsync($"{route}/preview", valid, Ct);
+        repeatedPreview.EnsureSuccessStatusCode();
+        var repeated = (await repeatedPreview.Content.ReadFromJsonAsync<BankStatementPreview>(Ct))!;
+        Assert.Empty(repeated.AcceptedRows);
+        Assert.Collection(repeated.Issues,
+            duplicate => Assert.Equal("bank_statement_duplicate_imported", duplicate.Code),
+            duplicate => Assert.Equal("bank_statement_duplicate_in_file", duplicate.Code));
+    }
+
+    private static async Task<BankStatementImportResponse> ImportAsync(HttpClient client, string path, BankStatementCsvRequest csv)
+    {
+        using var response = await client.PostAsJsonAsync(path, csv, Ct);
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync(Ct));
+        return (await response.Content.ReadFromJsonAsync<BankStatementImportResponse>(Ct))!;
+    }
+
+    private static async Task AssertBankReconciliationAsync(HttpClient andina, HttpClient pacifico, Guid bankId,
+        Guid cashPaymentId, Guid transferId)
+    {
+        var bankUrl = $"/api/v1/purchase-bank-accounts/{bankId:D}";
+        var otherRows = new BankStatementCsvRequest("""
+            date,reference,amount,description
+            2032-03-07,TR-OTHER,-60.00,Otro movimiento
+            2032-03-07,TR-AMOUNT,-59.00,Importe distinto
+            """);
+        Assert.Equal(2, (await ImportAsync(andina, $"{bankUrl}/statements/import", otherRows)).ImportedCount);
+        var route = $"{bankUrl}/reconciliation";
+        var movements = (await andina.GetFromJsonAsync<PagedResult<BankMovementResponse>>($"{route}/movements", Ct))!;
+        var movement = Assert.Single(movements.Items, row => row.Reference == "TR-001");
+        var other = Assert.Single(movements.Items, row => row.Reference == "TR-OTHER");
+        var differentAmount = Assert.Single(movements.Items, row => row.Reference == "TR-AMOUNT");
+        var payments = (await andina.GetFromJsonAsync<PagedResult<PendingBankPaymentResponse>>($"{route}/payments", Ct))!;
+        Assert.Equal(transferId, Assert.Single(payments.Items).Id);
+
+        var matchUrl = $"{route}/movements/{movement.Id:D}/match";
+        var request = new ReconcileBankMovementRequest(transferId);
+        using var foreign = await pacifico.PostAsJsonAsync(matchUrl, request, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+        using var foreignList = await pacifico.GetAsync($"{route}/payments", Ct);
+        Assert.Equal(HttpStatusCode.NotFound, foreignList.StatusCode);
+        using var notTransfer = await andina.PostAsJsonAsync(matchUrl, new ReconcileBankMovementRequest(cashPaymentId), Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, notTransfer.StatusCode);
+        using var wrongAmount = await andina.PostAsJsonAsync($"{route}/movements/{differentAmount.Id:D}/match", request, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, wrongAmount.StatusCode);
+
+        using var response = await andina.PostAsJsonAsync(matchUrl, request, Ct);
+        response.EnsureSuccessStatusCode();
+        var reconciled = (await response.Content.ReadFromJsonAsync<BankMovementResponse>(Ct))!;
+        Assert.Equal(transferId, reconciled.PurchasePaymentId);
+        Assert.NotNull(reconciled.ReconciledAtUtc);
+        using var retry = await andina.PostAsJsonAsync(matchUrl, request, Ct);
+        retry.EnsureSuccessStatusCode();
+        Assert.Equal(reconciled, await retry.Content.ReadFromJsonAsync<BankMovementResponse>(Ct));
+        using var duplicate = await andina.PostAsJsonAsync($"{route}/movements/{other.Id:D}/match", request, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        Assert.Equal(2, (await andina.GetFromJsonAsync<PagedResult<BankMovementResponse>>($"{route}/movements", Ct))!.TotalCount);
+        Assert.Empty((await andina.GetFromJsonAsync<PagedResult<PendingBankPaymentResponse>>($"{route}/payments", Ct))!.Items);
+        Assert.Equal(reconciled, Assert.Single((await andina.GetFromJsonAsync<PagedResult<BankMovementResponse>>(
+            $"{route}/movements?reconciled=true", Ct))!.Items));
+    }
+}

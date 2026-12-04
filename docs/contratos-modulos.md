@@ -664,13 +664,53 @@ original para aplicar los pagos al mismo pasivo si el mapeo cambia después.
 
 `GET /api/v1/purchase-payables/documents` lista compras a crédito confirmadas con saldo pendiente, ordenadas
 por vencimiento. Se puede filtrar por `supplierId`. `GET /api/v1/purchase-payables/suppliers` agrupa el saldo y el
-número de documentos pendientes por proveedor. Ambos listados son paginados y requieren permiso de consulta de compras.
+número de documentos pendientes por proveedor. `includeSettled=true` incluye los proveedores con compras a
+crédito ya liquidadas. Ambos listados son paginados y requieren permiso de consulta de compras.
+
+`GET /api/v1/purchase-payables/suppliers/{supplierId}/statement` devuelve el total a crédito, total pagado,
+saldo, antigüedad y documentos paginados del proveedor de la empresa activa. Incluye documentos liquidados.
+`asOf` fija el corte inclusivo de las fechas de compra y pago. Si se omite, se usa la fecha de Ecuador.
+La antigüedad distribuye el saldo por días transcurridos desde el vencimiento, con tramos vigente,
+1–30, 31–60, 61–90 y más de 90 días. Un proveedor de otra empresa devuelve 404.
 
 `POST /api/v1/purchase-payables/documents/{id}/payments` requiere permiso de registro de pagos. Recibe
 `idempotencyKey` (UUID), `amount` (USD positivo, hasta dos decimales) y `paymentDate` opcional. El pago
-debita la cuenta por pagar del asiento original y acredita la Caja configurada por ACC-04. Pago y asiento se
+debita la cuenta por pagar del asiento original y acredita la cuenta de origen según el medio. Pago y asiento se
 confirman en la misma transacción. Un monto superior al saldo devuelve 422. La misma clave con los mismos
 datos devuelve el pago y el saldo posterior originales. Si se reutiliza con datos distintos, devuelve 409.
+
+El registro de pagos admite `method` con los valores `Cash` y `BankTransfer`. Omitirlo mantiene el pago en
+efectivo y usa la cuenta `Cash`. Una transferencia requiere `bankAccountId` y `reference`, y acredita el
+código contable configurado para esa cuenta bancaria activa de la empresa. Contabilidad valida el código
+al registrar el asiento. Medio, banco y referencia se comparan en los reintentos.
+
+`GET /api/v1/purchase-bank-accounts` lista las cuentas bancarias activas para seleccionar el origen del pago.
+Con el permiso `treasury.banks.manage`, `POST` en esa ruta registra nombre, últimos cuatro dígitos y código
+contable. `PATCH /api/v1/purchase-bank-accounts/{id}/status` cambia su estado y conserva el historial de pagos.
+
+`POST /api/v1/purchase-bank-accounts/{id}/statements/preview` recibe el contenido de un CSV en `csv` y
+requiere `treasury.banks.manage`. El encabezado es `date,reference,amount,description`. Se usa fecha
+`AAAA-MM-DD`, punto decimal y montos negativos para egresos o positivos para ingresos. La vista previa
+devuelve filas aceptadas y observaciones por registro, contando el encabezado como el primero. Detecta
+duplicados dentro del archivo y respecto a importaciones anteriores de la misma cuenta, por fecha,
+referencia sin distinguir mayúsculas y monto. El límite es 1000 movimientos y 256 000 caracteres.
+La vista previa se limita a una cuenta activa de la empresa y no guarda movimientos.
+
+`POST /api/v1/purchase-bank-accounts/{id}/statements/import` recibe el mismo CSV y vuelve a validarlo.
+Las filas inválidas impiden la importación y devuelven 422. Los duplicados se omiten y la respuesta indica
+cuántas filas se importaron y cuántas se omitieron. Las importaciones simultáneas de una cuenta se serializan
+y el índice único protege el extracto ante reintentos. Importar registra movimientos del extracto para
+su conciliación posterior.
+
+La conciliación bancaria usa `/api/v1/purchase-bank-accounts/{bankId}/reconciliation` y requiere
+`treasury.banks.manage`. `GET /api/v1/purchase-bank-accounts/reconciliation` permite seleccionar también
+cuentas inactivas que conservan movimientos históricos. `GET /movements` lista movimientos pendientes y `?reconciled=true` muestra
+los asociados. `GET /payments` lista transferencias registradas para esa cuenta que siguen pendientes.
+Los dos listados son paginados. `POST /movements/{movementId}/match` recibe `paymentId` y registra
+una asociación uno a uno. El movimiento debe ser un egreso de la misma cuenta y por el importe exacto
+del pago. Las fechas y referencias se muestran para revisión manual. Un reintento con la misma pareja
+devuelve el vínculo original. Reutilizar un movimiento o pago en otra asociación devuelve 409.
+La conciliación utiliza el asiento que ya generó el pago.
 
 Al confirmar la recepción, Compras abre la transacción y los contextos de
 Inventario y Contabilidad se incorporan a ella. Si falla la recepción o el asiento, el documento queda como borrador.

@@ -1,0 +1,40 @@
+using ERP.Frontend.Shared.Api;
+
+namespace ERP.Frontend.Modules.Purchases;
+
+public sealed record CreatePurchaseBankAccount(string Name, string LastFour, string LedgerAccountCode);
+public sealed record StatementRow(int RowNumber, DateOnly Date, string Reference, decimal Amount, string Description);
+public sealed record StatementIssue(int RowNumber, string Code, string Message);
+public sealed record StatementPreview(int TotalRows, IReadOnlyList<StatementRow> AcceptedRows, IReadOnlyList<StatementIssue> Issues);
+public sealed record StatementImport(int ImportedCount, int DuplicateCount);
+public sealed record BankMovement(Guid Id, DateOnly Date, string Reference, decimal Amount, string Description,
+    Guid? PurchasePaymentId, DateTimeOffset? ReconciledAtUtc);
+public sealed record PendingBankPayment(Guid Id, Guid PurchaseId, string PurchaseNumber, string SupplierName,
+    DateOnly PaymentDate, decimal Amount, string? Reference);
+
+public sealed class BankTreasuryApi(ErpApiClient api)
+{
+    private const string Route = "api/v1/purchase-bank-accounts";
+
+    public Task<IReadOnlyList<PurchaseBankAccount>> ListBanksAsync() =>
+        api.GetAsync<IReadOnlyList<PurchaseBankAccount>>($"{Route}/reconciliation");
+
+    public Task<PurchaseBankAccount> CreateBankAsync(CreatePurchaseBankAccount request) =>
+        api.SendJsonAsync<PurchaseBankAccount>(HttpMethod.Post, Route, request);
+
+    public Task<StatementPreview> PreviewAsync(Guid bankId, string csv) =>
+        api.SendJsonAsync<StatementPreview>(HttpMethod.Post, $"{Route}/{bankId:D}/statements/preview", new { csv });
+
+    public Task<StatementImport> ImportAsync(Guid bankId, string csv) =>
+        api.SendJsonAsync<StatementImport>(HttpMethod.Post, $"{Route}/{bankId:D}/statements/import", new { csv });
+
+    public Task<PagedResult<BankMovement>> ListMovementsAsync(Guid bankId, int page, bool reconciled) =>
+        api.GetAsync<PagedResult<BankMovement>>($"{Route}/{bankId:D}/reconciliation/movements?page={page}&reconciled={reconciled.ToString().ToLowerInvariant()}");
+
+    public Task<PagedResult<PendingBankPayment>> ListPaymentsAsync(Guid bankId, int page) =>
+        api.GetAsync<PagedResult<PendingBankPayment>>($"{Route}/{bankId:D}/reconciliation/payments?page={page}");
+
+    public Task<BankMovement> MatchAsync(Guid bankId, Guid movementId, Guid paymentId) =>
+        api.SendJsonAsync<BankMovement>(HttpMethod.Post,
+            $"{Route}/{bankId:D}/reconciliation/movements/{movementId:D}/match", new { paymentId });
+}

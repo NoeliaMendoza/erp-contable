@@ -21,8 +21,15 @@ public sealed class PurchasePayablesController(PurchasePayablesService service) 
     [HttpGet("suppliers")]
     [RequirePermission(PurchasesPermissions.DocumentsRead)]
     public Task<PagedResult<SupplierBalanceResponse>> Balances(
+        [FromQuery] int page = 1, [FromQuery] int pageSize = PageRequest.DefaultPageSize,
+        [FromQuery] bool includeSettled = false, CancellationToken ct = default) =>
+        service.ListBalancesAsync(new PageRequest(page, pageSize), includeSettled, ct);
+
+    [HttpGet("suppliers/{supplierId:guid}/statement")]
+    [RequirePermission(PurchasesPermissions.DocumentsRead)]
+    public Task<SupplierStatementResponse> Statement(Guid supplierId, [FromQuery] DateOnly? asOf = null,
         [FromQuery] int page = 1, [FromQuery] int pageSize = PageRequest.DefaultPageSize, CancellationToken ct = default) =>
-        service.ListBalancesAsync(new PageRequest(page, pageSize), ct);
+        service.GetStatementAsync(supplierId, asOf, new PageRequest(page, pageSize), ct);
 
     [HttpPost("documents/{id:guid}/payments")]
     [RequirePermission(PurchasesPermissions.PaymentsRegister)]

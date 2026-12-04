@@ -362,6 +362,7 @@ public sealed class PurchasesFrontendTests
             new DateOnly(2032, 3, 1), new DateOnly(2032, 3, 31), 100m, 100m);
         var balance = 100m;
         var attempts = 0;
+        var bank = new PurchaseBankAccount(Guid.NewGuid(), "Banco", "0012", true);
         var api = CreateApi(["purchases.documents.read", "treasury.payments.register"], requests, request =>
         {
             if (request.Method == HttpMethod.Post)
@@ -375,7 +376,10 @@ public sealed class PurchasesFrontendTests
                     document.Id, document.PurchaseDate, amount, balance, Guid.NewGuid())));
             }
 
-            return request.RequestUri!.AbsolutePath.EndsWith("/suppliers", StringComparison.Ordinal)
+            if (request.RequestUri!.AbsolutePath == "/api/v1/purchase-bank-accounts")
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(new[] { bank }));
+
+            return request.RequestUri.AbsolutePath.EndsWith("/suppliers", StringComparison.Ordinal)
                 ? PayablesPage(balance, new SupplierBalance(document.SupplierId, document.SupplierName, balance, 1))
                 : PayablesPage(balance, document with { Balance = balance });
         }, out var session);
@@ -393,6 +397,12 @@ public sealed class PurchasesFrontendTests
         await vm.SubmitPaymentCommand.ExecuteAsync(null);
         Assert.Equal(0, attempts);
         vm.PaymentDate = document.PurchaseDate.ToDateTime(TimeOnly.MinValue);
+        vm.IsBankTransfer = true;
+        await WaitForIdleAsync(vm);
+        Assert.Equal(bank, vm.SelectedBank);
+        await vm.SubmitPaymentCommand.ExecuteAsync(null);
+        Assert.Equal(0, attempts);
+        vm.PaymentReference = " TR-001 ";
         await vm.SubmitPaymentCommand.ExecuteAsync(null);
         Assert.Equal("Respuesta interrumpida.", vm.ErrorMessage);
         Assert.False(vm.CanEditPayment);
@@ -423,6 +433,9 @@ public sealed class PurchasesFrontendTests
         using var second = JsonDocument.Parse(await posts[2].Content!.ReadAsStringAsync(ct));
         Assert.Equal(40m, first.RootElement.GetProperty("amount").GetDecimal());
         Assert.Equal("2032-03-01", first.RootElement.GetProperty("paymentDate").GetString());
+        Assert.Equal("BankTransfer", first.RootElement.GetProperty("method").GetString());
+        Assert.Equal(bank.Id, first.RootElement.GetProperty("bankAccountId").GetGuid());
+        Assert.Equal("TR-001", first.RootElement.GetProperty("reference").GetString());
         Assert.Equal(60m, second.RootElement.GetProperty("amount").GetDecimal());
         Assert.NotEqual(first.RootElement.GetProperty("idempotencyKey").GetGuid(), second.RootElement.GetProperty("idempotencyKey").GetGuid());
     }
@@ -489,6 +502,132 @@ public sealed class PurchasesFrontendTests
         Assert.Equal(1, vm.DocumentPage);
         Assert.False(vm.HasNextSupplierPage);
         Assert.False(vm.HasNextDocumentPage);
+    }
+
+    [Fact]
+    public async Task Abre_el_estado_de_cuenta_de_un_proveedor_liquidado_y_aplica_el_corte()
+    {
+        var requests = new List<HttpRequestMessage>();
+        var supplier = new SupplierBalance(Guid.NewGuid(), "Proveedor liquidado", 0m, 0);
+        var cutoff = new DateOnly(2032, 3, 31);
+        var statement = new SupplierStatement(supplier.SupplierId, supplier.SupplierName, cutoff, 100m, 100m, 0m,
+            new PayablesAging(0m, 0m, 0m, 0m, 0m), new PagedResult<SupplierStatementDocument>([], 0, 1, 20));
+        var api = CreateApi(["purchases.documents.read"], requests, request =>
+            request.RequestUri!.AbsolutePath.EndsWith("/statement", StringComparison.Ordinal)
+                ? Json(HttpStatusCode.OK, JsonSerializer.Serialize(statement))
+                : request.RequestUri.AbsolutePath.EndsWith("/suppliers", StringComparison.Ordinal)
+                    ? PayablesPage(1m, supplier)
+                    : Json(HttpStatusCode.OK, Page), out var session);
+        var vm = new PayablesViewModel(new PurchasesApi(api), session);
+        await WaitForIdleAsync(vm);
+        Assert.Contains(requests, request => request.RequestUri!.Query.Contains("includeSettled=true", StringComparison.Ordinal));
+
+        await vm.OpenStatementCommand.ExecuteAsync(Assert.Single(vm.Suppliers));
+        Assert.Equal(100m, vm.Statement?.TotalPaid);
+        Assert.Equal(0m, vm.Statement?.Outstanding);
+        vm.StatementDate = cutoff.ToDateTime(TimeOnly.MinValue);
+        await vm.RefreshStatementCommand.ExecuteAsync(null);
+        Assert.Contains("asOf=2032-03-31", requests[^1].RequestUri!.Query, StringComparison.Ordinal);
+        vm.CloseStatementCommand.Execute(null);
+        Assert.Null(vm.Statement);
+    }
+
+    [Fact]
+    public async Task Tesoreria_previsualiza_importa_y_concilia_con_el_contexto_activo()
+    {
+        const string csv = "date,reference,amount,description\n2032-03-01,TR-001,-40,Pago";
+        var requests = new List<HttpRequestMessage>();
+        var bank = new PurchaseBankAccount(Guid.NewGuid(), "Banco", "0012", true);
+        var date = new DateOnly(2032, 3, 1);
+        var movement = new BankMovement(Guid.NewGuid(), date, "TR-001", -40m, "Pago", null, null);
+        var payment = new PendingBankPayment(Guid.NewGuid(), Guid.NewGuid(), "C-001", "Proveedor", date, 40m, "TR-001");
+        var imported = false;
+        var matched = false;
+        var api = CreateApi(["treasury.banks.manage"], requests, request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/preview", StringComparison.Ordinal))
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(new StatementPreview(1,
+                    [new StatementRow(2, date, "TR-001", -40m, "Pago")], [])));
+            if (path.EndsWith("/import", StringComparison.Ordinal))
+            {
+                imported = true;
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(new StatementImport(1, 0)));
+            }
+            if (path.EndsWith("/match", StringComparison.Ordinal))
+            {
+                matched = true;
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(movement with { PurchasePaymentId = payment.Id }));
+            }
+            if (path.EndsWith("/movements", StringComparison.Ordinal))
+                return PayablesPage(imported && !matched ? 1m : 0m, movement);
+            if (path.EndsWith("/payments", StringComparison.Ordinal))
+                return PayablesPage(matched ? 0m : 1m, payment);
+            return Json(HttpStatusCode.OK, JsonSerializer.Serialize(new[] { bank }));
+        }, out var session);
+        var vm = new BankTreasuryViewModel(new BankTreasuryApi(api));
+        await WaitForIdleAsync(vm);
+
+        await vm.ImportCommand.ExecuteAsync(null);
+        Assert.False(imported);
+        await vm.PreviewFileAsync("extracto.csv", csv);
+        Assert.True(vm.CanImport);
+        Assert.Equal("extracto.csv", vm.FileName);
+        await vm.ImportCommand.ExecuteAsync(null);
+        Assert.Null(vm.Preview);
+        vm.SelectedMovement = Assert.Single(vm.Movements!.Items);
+        vm.SelectedPayment = Assert.Single(vm.Payments!.Items);
+        await vm.MatchCommand.ExecuteAsync(null);
+        Assert.True(matched);
+        Assert.Empty(vm.Movements.Items);
+        Assert.Empty(vm.Payments.Items);
+        var posts = requests.Where(request => request.Method == HttpMethod.Post).ToArray();
+        Assert.Equal(3, posts.Length);
+        Assert.All(posts, request => Assert.Equal(session.TenantId.ToString(),
+            Assert.Single(request.Headers.GetValues(SessionHeadersHandler.TenantHeader))));
+        var ct = TestContext.Current.CancellationToken;
+        Assert.Equal(await posts[0].Content!.ReadAsStringAsync(ct), await posts[1].Content!.ReadAsStringAsync(ct));
+        using var match = JsonDocument.Parse(await posts[2].Content!.ReadAsStringAsync(ct));
+        Assert.Equal(payment.Id, match.RootElement.GetProperty("paymentId").GetGuid());
+    }
+
+    [Fact]
+    public async Task Tesoreria_valida_la_configuracion_y_bloquea_la_importacion_con_filas_invalidas()
+    {
+        var requests = new List<HttpRequestMessage>();
+        var bank = new PurchaseBankAccount(Guid.NewGuid(), "Banco de prueba", "0012", true);
+        var api = CreateApi(["treasury.banks.manage"], requests, request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (request.Method == HttpMethod.Post && path == "/api/v1/purchase-bank-accounts")
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(bank));
+            if (path.EndsWith("/preview", StringComparison.Ordinal))
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(new StatementPreview(2,
+                    [new StatementRow(2, new DateOnly(2032, 3, 1), "TR-001", -40m, "Pago")],
+                    [new StatementIssue(3, "bank_statement_row_invalid", "Fila inválida.")])));
+            return Json(HttpStatusCode.OK, path.EndsWith("/movements", StringComparison.Ordinal)
+                || path.EndsWith("/payments", StringComparison.Ordinal) ? Page : "[]");
+        }, out _);
+        var vm = new BankTreasuryViewModel(new BankTreasuryApi(api));
+        await WaitForIdleAsync(vm);
+
+        await vm.CreateBankCommand.ExecuteAsync(null);
+        Assert.NotNull(vm.ErrorMessage);
+        vm.BankName = bank.Name;
+        vm.LastFour = bank.LastFour;
+        vm.LedgerCode = "1.01.02";
+        await vm.CreateBankCommand.ExecuteAsync(null);
+        Assert.Equal(bank, vm.SelectedBank);
+        Assert.Empty(vm.LedgerCode);
+
+        await vm.PreviewFileAsync("muy-grande.csv", new string('a', 256_001));
+        Assert.Null(vm.Preview);
+        Assert.Contains("256 000", vm.ErrorMessage, StringComparison.Ordinal);
+        await vm.PreviewFileAsync("extracto.csv", "extracto con errores");
+        Assert.NotNull(vm.Preview);
+        Assert.False(vm.CanImport);
+        await vm.ImportCommand.ExecuteAsync(null);
+        Assert.DoesNotContain(requests, request => request.RequestUri!.AbsolutePath.EndsWith("/import", StringComparison.Ordinal));
     }
 
     private static HttpResponseMessage PayablesPage<T>(decimal balance, T item) =>

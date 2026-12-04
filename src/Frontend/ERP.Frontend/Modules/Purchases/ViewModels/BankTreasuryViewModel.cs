@@ -1,0 +1,171 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using ERP.Frontend.Shared.Api;
+using ERP.Frontend.Shared.Mvvm;
+
+namespace ERP.Frontend.Modules.Purchases.ViewModels;
+
+public sealed partial class BankTreasuryViewModel : ViewModelBase
+{
+    internal const int MaxCsvLength = 256_000;
+    private readonly BankTreasuryApi _api;
+    private string? _previewedCsv;
+
+    public BankTreasuryViewModel(BankTreasuryApi api)
+    {
+        _api = api;
+        _ = LoadBanksCommand.ExecuteAsync(null);
+    }
+
+    public ObservableCollection<PurchaseBankAccount> Banks { get; } = [];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanImport))]
+    public partial PurchaseBankAccount? SelectedBank { get; set; }
+    [ObservableProperty] public partial string BankName { get; set; } = string.Empty;
+    [ObservableProperty] public partial string LastFour { get; set; } = string.Empty;
+    [ObservableProperty] public partial string LedgerCode { get; set; } = string.Empty;
+    [ObservableProperty] public partial string? SuccessMessage { get; set; }
+    [ObservableProperty] public partial string? FileName { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanImport))]
+    public partial StatementPreview? Preview { get; set; }
+    [ObservableProperty] public partial BankMovement? SelectedMovement { get; set; }
+    [ObservableProperty] public partial PendingBankPayment? SelectedPayment { get; set; }
+    [ObservableProperty] public partial bool ShowReconciled { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanGoBackMovements), nameof(CanGoForwardMovements), nameof(MovementPages))]
+    public partial PagedResult<BankMovement>? Movements { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanGoBackPayments), nameof(CanGoForwardPayments), nameof(PaymentPages))]
+    public partial PagedResult<PendingBankPayment>? Payments { get; set; }
+
+    public bool CanImport => SelectedBank?.IsActive == true
+        && Preview is { AcceptedRows.Count: > 0 } && Preview.Issues.All(issue => issue.Code != "bank_statement_row_invalid");
+    public int MovementPages => Math.Max(1, Movements?.TotalPages ?? 1);
+    public int PaymentPages => Math.Max(1, Payments?.TotalPages ?? 1);
+    public bool CanGoBackMovements => Movements?.Page > 1;
+    public bool CanGoForwardMovements => Movements?.Page < MovementPages;
+    public bool CanGoBackPayments => Payments?.Page > 1;
+    public bool CanGoForwardPayments => Payments?.Page < PaymentPages;
+
+    partial void OnSelectedBankChanged(PurchaseBankAccount? value)
+    {
+        ResetPreview();
+        Movements = null;
+        Payments = null;
+        SelectedMovement = null;
+        SelectedPayment = null;
+        if (value is not null && !IsBusy) _ = RefreshCommand.ExecuteAsync(null);
+    }
+
+    partial void OnShowReconciledChanged(bool value)
+    {
+        if (SelectedBank is not null && !IsBusy) _ = RefreshCommand.ExecuteAsync(null);
+    }
+
+    [RelayCommand]
+    private Task LoadBanksAsync() => IsBusy ? Task.CompletedTask : RunAsync(async () =>
+    {
+        var selectedId = SelectedBank?.Id;
+        var banks = await _api.ListBanksAsync();
+        Banks.Clear();
+        foreach (var bank in banks) Banks.Add(bank);
+        SelectedBank = banks.FirstOrDefault(bank => bank.Id == selectedId) ?? (banks.Count > 0 ? banks[0] : null);
+        if (SelectedBank is { } selected) await RefreshListsAsync(selected.Id, 1, 1);
+    });
+
+    [RelayCommand]
+    private Task CreateBankAsync()
+    {
+        if (IsBusy) return Task.CompletedTask;
+        if (string.IsNullOrWhiteSpace(BankName) || LastFour.Trim().Length != 4 || string.IsNullOrWhiteSpace(LedgerCode))
+        {
+            ErrorMessage = "Indique el nombre, los últimos cuatro dígitos y el código contable.";
+            return Task.CompletedTask;
+        }
+        SuccessMessage = null;
+        return RunAsync(async () =>
+        {
+            var bank = await _api.CreateBankAsync(new CreatePurchaseBankAccount(BankName, LastFour, LedgerCode));
+            Banks.Add(bank);
+            SelectedBank = bank;
+            BankName = LastFour = LedgerCode = string.Empty;
+            SuccessMessage = "Cuenta bancaria registrada.";
+            await RefreshListsAsync(bank.Id, 1, 1);
+        });
+    }
+
+    public Task PreviewFileAsync(string fileName, string csv)
+    {
+        if (IsBusy || SelectedBank is not { IsActive: true } bank) return Task.CompletedTask;
+        ResetPreview();
+        SuccessMessage = null;
+        if (csv.Length > MaxCsvLength)
+        {
+            ErrorMessage = "El extracto supera el límite de 256 000 caracteres.";
+            return Task.CompletedTask;
+        }
+        return RunAsync(async () =>
+        {
+            var preview = await _api.PreviewAsync(bank.Id, csv);
+            _previewedCsv = csv;
+            FileName = fileName;
+            Preview = preview;
+        });
+    }
+
+    [RelayCommand]
+    private Task ImportAsync()
+    {
+        if (IsBusy || !CanImport || SelectedBank is not { } bank || _previewedCsv is not { } csv) return Task.CompletedTask;
+        SuccessMessage = null;
+        return RunAsync(async () =>
+        {
+            var result = await _api.ImportAsync(bank.Id, csv);
+            ResetPreview();
+            SuccessMessage = $"Movimientos importados: {result.ImportedCount}. Duplicados omitidos: {result.DuplicateCount}.";
+            ShowReconciled = false;
+            await RefreshListsAsync(bank.Id, 1, 1);
+        });
+    }
+
+    [RelayCommand]
+    private Task MatchAsync()
+    {
+        if (IsBusy || ShowReconciled || SelectedBank is not { } bank
+            || SelectedMovement is not { } movement || SelectedPayment is not { } payment) return Task.CompletedTask;
+        SuccessMessage = null;
+        return RunAsync(async () =>
+        {
+            await _api.MatchAsync(bank.Id, movement.Id, payment.Id);
+            SuccessMessage = $"Movimiento {movement.Reference} conciliado con el pago de {payment.PurchaseNumber}.";
+            await RefreshListsAsync(bank.Id, 1, 1);
+        });
+    }
+
+    [RelayCommand] private Task RefreshAsync() => RefreshAsync(1, 1);
+    [RelayCommand] private Task PreviousMovementAsync() => RefreshAsync((Movements?.Page ?? 1) - 1, Payments?.Page ?? 1);
+    [RelayCommand] private Task NextMovementAsync() => RefreshAsync((Movements?.Page ?? 1) + 1, Payments?.Page ?? 1);
+    [RelayCommand] private Task PreviousPaymentAsync() => RefreshAsync(Movements?.Page ?? 1, (Payments?.Page ?? 1) - 1);
+    [RelayCommand] private Task NextPaymentAsync() => RefreshAsync(Movements?.Page ?? 1, (Payments?.Page ?? 1) + 1);
+
+    private Task RefreshAsync(int movementPage, int paymentPage) =>
+        IsBusy || SelectedBank is not { } bank || movementPage < 1 || paymentPage < 1
+            ? Task.CompletedTask
+            : RunAsync(() => RefreshListsAsync(bank.Id, movementPage, paymentPage));
+
+    private async Task RefreshListsAsync(Guid bankId, int movementPage, int paymentPage)
+    {
+        var movements = _api.ListMovementsAsync(bankId, movementPage, ShowReconciled);
+        var payments = _api.ListPaymentsAsync(bankId, paymentPage);
+        await Task.WhenAll(movements, payments);
+        SelectedMovement = null;
+        SelectedPayment = null;
+        Movements = await movements;
+        Payments = await payments;
+    }
+
+    private void ResetPreview()
+    {
+        _previewedCsv = null;
+        FileName = null;
+        Preview = null;
+    }
+}
