@@ -128,7 +128,7 @@ public sealed class SalesFrontendTests
     {
         var line = new SaleLineResponse(Guid.NewGuid(), ProductId, Product.Sku, "Servicio", 2m,
             5m, 1m, 15m, 1.35m, 10.35m);
-        Assert.Contains("descuento USD 1.00", line.Display, StringComparison.Ordinal);
+        Assert.Contains($"descuento USD {1m:N2}", line.Display, StringComparison.Ordinal);
         Assert.Contains("IVA 15%", line.Display, StringComparison.Ordinal);
 
         var sale = ConfirmedSale();

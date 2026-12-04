@@ -10,7 +10,8 @@ public sealed record RegisterPurchaseLineRequest(
 public sealed record RegisterPurchaseRequest(
     [property: JsonRequired] Guid SupplierId,
     DateOnly? PurchaseDate,
-    [property: JsonRequired] IReadOnlyList<RegisterPurchaseLineRequest> Lines);
+    [property: JsonRequired] IReadOnlyList<RegisterPurchaseLineRequest> Lines,
+    DateOnly? DueDate = null);
 
 public sealed record PurchaseLineResponse(
     Guid Id,
@@ -33,7 +34,8 @@ public sealed record PurchaseResponse(
     decimal TotalCost,
     Guid? StockMovementId,
     Guid? JournalEntryId,
-    IReadOnlyList<PurchaseLineResponse> Lines);
+    IReadOnlyList<PurchaseLineResponse> Lines,
+    DateOnly? DueDate = null);
 
 public sealed record CancelPurchaseRequest(
     [property: JsonRequired] Guid CorrectionId,

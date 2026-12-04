@@ -12,7 +12,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace ERP.Modules.Purchases.Services;
 
-/// <summary>Registro, consulta y confirmación de compras al contado de la empresa activa.</summary>
+/// <summary>Registro, consulta y confirmación de compras de la empresa activa.</summary>
 public sealed class PurchaseService(
     PurchasesDbContext db,
     IProductCatalog products,
@@ -23,7 +23,8 @@ public sealed class PurchaseService(
     IInventoryReturnService inventoryReturns,
     IAccountingPostingService accounting,
     SharedTenantTransactionContext sharedTransaction,
-    IConfiguration configuration)
+    IConfiguration configuration,
+    IPostingAccountMap postingAccounts)
 {
     private static readonly TimeZoneInfo EcuadorTimeZone = TimeZoneInfo.FindSystemTimeZoneById("America/Guayaquil");
 
@@ -65,7 +66,7 @@ public sealed class PurchaseService(
             var purchase = Purchase.Create(id, tenant.RequireTenantId(), $"C-{id:N}"[..30], supplier.Id, supplier.Name,
                 purchaseDate, warehouse.WarehouseId,
                 request.Lines.Select(line => new PurchaseLineData(productById[line.ProductId], line.Quantity, line.UnitCost)).ToArray(),
-                now, tenant.UserId);
+                now, tenant.UserId, request.DueDate);
 
             db.Purchases.Add(purchase);
             await db.SaveChangesAsync(token);
@@ -118,11 +119,8 @@ public sealed class PurchaseService(
             if (purchase.Status == PurchaseStatus.Confirmed)
                 return ToResponse(purchase);
 
-            var accounts = configuration.GetSection($"Purchases:PostingAccounts:{tenantId:D}");
-            var inventoryAccount = accounts["Inventory"]?.Trim().ToUpperInvariant();
-            var cashAccount = accounts["Cash"]?.Trim().ToUpperInvariant();
-            if (string.IsNullOrEmpty(inventoryAccount) || string.IsNullOrEmpty(cashAccount) || inventoryAccount == cashAccount)
-                throw new DomainException("purchase_posting_accounts_invalid", "Configure cuentas distintas de Inventario y Caja para la empresa.");
+            var isCredit = purchase.DueDate.HasValue;
+            var (inventoryAccount, creditAccount) = await ResolveAccountsAsync(tenantId, isCredit, token);
 
             var movement = await inventory.RegisterAsync(new InventoryMovementRequest(
                 purchase.ReceiptIdempotencyKey, PurchasesModule.Module, "receipt", purchase.Id,
@@ -133,16 +131,35 @@ public sealed class PurchaseService(
 
             var posting = await accounting.PostAsync(new PostingRequest(
                 purchase.ReceiptIdempotencyKey, PurchasesModule.Module, "receipt", purchase.Id,
-                purchase.PurchaseDate, $"Compra al contado {purchase.Number}",
+                purchase.PurchaseDate, $"Compra {(isCredit ? "a crédito" : "al contado")} {purchase.Number}",
                 [
                     new PostingLine(inventoryAccount, movement.TotalCost, 0m, "Entrada de inventario"),
-                    new PostingLine(cashAccount, 0m, movement.TotalCost, "Compra al contado"),
+                    new PostingLine(creditAccount, 0m, movement.TotalCost, isCredit ? "Cuenta por pagar al proveedor" : "Compra al contado"),
                 ]), token);
-            purchase.Confirm(movement.MovementId, posting.JournalEntryId);
+            purchase.Confirm(movement.MovementId, posting.JournalEntryId, isCredit ? creditAccount : null);
             await db.SaveChangesAsync(token);
             return ToResponse(purchase);
         }, ct);
 
+    private async Task<(string Inventory, string Credit)> ResolveAccountsAsync(Guid tenantId, bool isCredit, CancellationToken ct)
+    {
+        if (isCredit)
+        {
+            var accounts = await postingAccounts.ResolveAsync([PostingAccountFunction.Inventory, PostingAccountFunction.AccountsPayable], ct);
+            var inventory = accounts[PostingAccountFunction.Inventory];
+            var payable = accounts[PostingAccountFunction.AccountsPayable];
+            if (inventory == payable)
+                throw new DomainException("purchase_posting_accounts_invalid", "Configure cuentas distintas de Inventario y Cuentas por pagar.");
+            return (inventory, payable);
+        }
+
+        var cashAccounts = configuration.GetSection($"Purchases:PostingAccounts:{tenantId:D}");
+        var inventoryAccount = cashAccounts["Inventory"]?.Trim().ToUpperInvariant();
+        var cashAccount = cashAccounts["Cash"]?.Trim().ToUpperInvariant();
+        if (string.IsNullOrEmpty(inventoryAccount) || string.IsNullOrEmpty(cashAccount) || inventoryAccount == cashAccount)
+            throw new DomainException("purchase_posting_accounts_invalid", "Configure cuentas distintas de Inventario y Caja para la empresa.");
+        return (inventoryAccount, cashAccount);
+    }
     public Task<PurchaseCancellationResponse> CancelAsync(Guid id, CancelPurchaseRequest request, CancellationToken ct) =>
         CorrectAsync(id, request, null, ct);
 
@@ -185,6 +202,12 @@ public sealed class PurchaseService(
         {
             var purchase = await db.Purchases.AsNoTracking().Include(p => p.Lines)
                 .SingleOrDefaultAsync(p => p.Id == id, token) ?? throw new NotFoundException("Compra", id);
+            if (purchase.DueDate.HasValue)
+            {
+                throw new DomainException("purchase_credit_correction_not_supported",
+                    "La anulación y devolución de compras a crédito no está disponible.");
+            }
+
             if (purchase.Status != PurchaseStatus.Confirmed || purchase.StockMovementId is not { } movementId
                 || purchase.JournalEntryId is not { } journalId)
             {
@@ -242,13 +265,14 @@ public sealed class PurchaseService(
         }
 
         return lines;
+
     }
 
     private static PurchaseResponse ToResponse(Purchase purchase) => new(
         purchase.Id, purchase.Number, purchase.SupplierId, purchase.SupplierName, purchase.PurchaseDate,
         purchase.WarehouseId, purchase.Status.ToString(), purchase.TotalCost, purchase.StockMovementId,
         purchase.JournalEntryId, purchase.Lines.Select(line => new PurchaseLineResponse(line.Id,
-            line.ProductId, line.Code, line.Name, line.UnitCode, line.Quantity, line.UnitCost, line.LineCost)).ToArray());
+            line.ProductId, line.Code, line.Name, line.UnitCode, line.Quantity, line.UnitCost, line.LineCost)).ToArray(), purchase.DueDate);
 
     private static string Contains(string term) =>
         "%" + term.Replace("\\", "\\\\", StringComparison.Ordinal)

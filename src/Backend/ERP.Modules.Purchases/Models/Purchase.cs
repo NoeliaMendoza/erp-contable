@@ -10,7 +10,7 @@ public enum PurchaseStatus
     Confirmed = 2,
 }
 
-/// <summary>Compra al contado de una empresa. Una compra confirmada es inmutable.</summary>
+/// <summary>Compra de una empresa. El documento confirmado conserva las condiciones pactadas.</summary>
 public sealed class Purchase : ITenantOwned
 {
     private readonly List<PurchaseLine> _lines = [];
@@ -23,6 +23,8 @@ public sealed class Purchase : ITenantOwned
     public Guid SupplierId { get; private set; }
     public string SupplierName { get; private set; } = string.Empty;
     public DateOnly PurchaseDate { get; private set; }
+    public DateOnly? DueDate { get; private set; }
+    public string? PayableAccountCode { get; private set; }
     public Guid WarehouseId { get; private set; }
     public PurchaseStatus Status { get; private set; }
     public decimal TotalCost { get; private set; }
@@ -36,7 +38,7 @@ public sealed class Purchase : ITenantOwned
 
     public static Purchase Create(Guid id, Guid tenantId, string number, Guid supplierId, string supplierName,
         DateOnly purchaseDate, Guid warehouseId, IReadOnlyCollection<PurchaseLineData> lines,
-        DateTimeOffset nowUtc, Guid? userId)
+        DateTimeOffset nowUtc, Guid? userId, DateOnly? dueDate = null)
     {
         if (id == Guid.Empty || tenantId == Guid.Empty || supplierId == Guid.Empty || warehouseId == Guid.Empty)
             throw new DomainException("purchase_identity_invalid", "La compra, empresa, proveedor y bodega deben ser válidos.");
@@ -44,6 +46,8 @@ public sealed class Purchase : ITenantOwned
             throw new DomainException("purchase_number_invalid", "El número de compra es obligatorio y admite máximo 30 caracteres.");
         if (string.IsNullOrWhiteSpace(supplierName) || supplierName.Trim().Length > 200)
             throw new DomainException("purchase_supplier_invalid", "El proveedor debe tener un nombre válido.");
+        if (dueDate is { } due && due < purchaseDate)
+            throw new DomainException("purchase_due_date_invalid", "El vencimiento no puede ser anterior a la fecha de compra.");
         if (lines is null || lines.Count == 0 || lines.Any(line => line is null))
             throw new DomainException("purchase_lines_invalid", "La compra debe incluir al menos un artículo.");
         if (lines.Select(line => line.Product.ProductId).Distinct().Count() != lines.Count)
@@ -57,6 +61,7 @@ public sealed class Purchase : ITenantOwned
             SupplierId = supplierId,
             SupplierName = supplierName.Trim(),
             PurchaseDate = purchaseDate,
+            DueDate = dueDate,
             WarehouseId = warehouseId,
             Status = PurchaseStatus.Draft,
             CreatedAtUtc = nowUtc,
@@ -77,20 +82,23 @@ public sealed class Purchase : ITenantOwned
         return purchase;
     }
 
-    public void Confirm(Guid stockMovementId, Guid journalEntryId)
+    public void Confirm(Guid stockMovementId, Guid journalEntryId, string? payableAccountCode = null)
     {
         if (Status == PurchaseStatus.Confirmed)
         {
-            if (StockMovementId != stockMovementId || JournalEntryId != journalEntryId)
+            if (StockMovementId != stockMovementId || JournalEntryId != journalEntryId || PayableAccountCode != payableAccountCode)
                 throw new ConflictException("purchase_confirmation_conflict", "La compra ya fue confirmada con otros movimientos.");
             return;
         }
 
         if (_lines.Count == 0 || stockMovementId == Guid.Empty || journalEntryId == Guid.Empty)
             throw new DomainException("purchase_confirmation_invalid", "La compra requiere líneas, movimiento de inventario y asiento contable.");
+        if (DueDate.HasValue && string.IsNullOrWhiteSpace(payableAccountCode))
+            throw new DomainException("purchase_payable_account_required", "La compra a crédito requiere una cuenta por pagar.");
 
         StockMovementId = stockMovementId;
         JournalEntryId = journalEntryId;
+        PayableAccountCode = payableAccountCode;
         Status = PurchaseStatus.Confirmed;
     }
 }

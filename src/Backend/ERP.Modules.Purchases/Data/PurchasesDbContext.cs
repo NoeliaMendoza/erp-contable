@@ -23,6 +23,7 @@ public sealed class PurchasesDbContext(
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<Purchase> Purchases => Set<Purchase>();
     public DbSet<PurchaseLine> PurchaseLines => Set<PurchaseLine>();
+    public DbSet<PurchasePayment> PurchasePayments => Set<PurchasePayment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -84,10 +85,26 @@ public sealed class PurchasesDbContext(
                 .HasDatabaseName("ux_purchases_tenant_number");
             b.Property(x => x.Number).HasMaxLength(30).IsRequired();
             b.Property(x => x.SupplierName).HasMaxLength(200).IsRequired();
+            b.Property(x => x.PayableAccountCode).HasMaxLength(40);
             b.Property(x => x.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
             b.Property(x => x.TotalCost).HasPrecision(18, 2);
             b.Ignore(x => x.ReceiptIdempotencyKey);
             b.HasOne<Supplier>().WithMany().HasForeignKey(x => new { x.TenantId, x.SupplierId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PurchasePayment>(b =>
+        {
+            b.ToTable("purchase_payments", table =>
+            {
+                table.HasCheckConstraint("ck_purchase_payments_positive_amount", "amount > 0");
+                table.HasCheckConstraint("ck_purchase_payments_nonnegative_balance", "balance_after >= 0");
+            });
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
+            b.Property(x => x.Amount).HasPrecision(18, 2);
+            b.Property(x => x.BalanceAfter).HasPrecision(18, 2);
+            b.HasOne<Purchase>().WithMany().HasForeignKey(x => new { x.TenantId, x.PurchaseId })
                 .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
 
