@@ -394,6 +394,17 @@ public sealed class SalesApiTests(PostgresFixture db)
         var request = new ConfirmSaleRequest(customer.Id, new DateOnly(2098, 12, 1),
             idempotencyKey, warehouse.Id, [new SaleLineRequest(product.Id, 2m)], SimulateElectronicInvoice: true);
 
+        await using var scope = api.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantSession>()
+            .ConfirmTenant(DevelopmentSeeder.TenantAndinaId, []);
+        var sales = scope.ServiceProvider.GetRequiredService<SalesDbContext>();
+        var sequences = sales.InvoiceSequences.AsNoTracking()
+            .OrderBy(sequence => sequence.EstablishmentId)
+            .ThenBy(sequence => sequence.EmissionPointId)
+            .ThenBy(sequence => sequence.DocumentTypeCode)
+            .Select(sequence => new { sequence.EstablishmentId, sequence.EmissionPointId, sequence.DocumentTypeCode, sequence.LastNumber });
+        var sequencesBefore = await sales.InTenantTransactionAsync(token => sequences.ToListAsync(token), Ct);
+
         using var response = await andina.PostAsJsonAsync("/api/v1/sales/confirm", request, Ct);
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
@@ -403,10 +414,6 @@ public sealed class SalesApiTests(PostgresFixture db)
             $"/api/v1/stock?search={product.Sku}&warehouseId={warehouse.Id:D}", Ct);
         Assert.Equal(10m, Assert.Single(stock!.Items.Items).QuantityOnHand);
 
-        await using var scope = api.Services.CreateAsyncScope();
-        scope.ServiceProvider.GetRequiredService<TenantSession>()
-            .ConfirmTenant(DevelopmentSeeder.TenantAndinaId, []);
-        var sales = scope.ServiceProvider.GetRequiredService<SalesDbContext>();
         var inventory = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
         var accounting = scope.ServiceProvider.GetRequiredService<AccountingDbContext>();
         Assert.Equal(0, await sales.InTenantTransactionAsync(
@@ -415,8 +422,8 @@ public sealed class SalesApiTests(PostgresFixture db)
             token => inventory.InventoryMovements.CountAsync(movement => movement.IdempotencyKey == idempotencyKey, token), Ct));
         Assert.Equal(0, await accounting.InTenantTransactionAsync(
             token => accounting.JournalEntries.CountAsync(entry => entry.IdempotencyKey == idempotencyKey, token), Ct));
-        Assert.Equal(0, await sales.InTenantTransactionAsync(
-            token => sales.InvoiceSequences.CountAsync(token), Ct));
+        var sequencesAfter = await sales.InTenantTransactionAsync(token => sequences.ToListAsync(token), Ct);
+        Assert.Equal(sequencesBefore, sequencesAfter);
     }
 
     [Fact]
