@@ -19,6 +19,7 @@ public sealed partial class PurchaseFiscalForm : ObservableObject
     [ObservableProperty] public partial decimal? Ice { get; set; }
     [ObservableProperty] public partial decimal? Vat { get; set; }
     [ObservableProperty] public partial decimal? DocumentTotal { get; set; }
+    [ObservableProperty] public partial string? PaymentMethodCodes { get; set; }
 
     internal PurchaseFiscalRequest? Read()
     {
@@ -31,6 +32,7 @@ public sealed partial class PurchaseFiscalForm : ObservableObject
 
         return new PurchaseFiscalRequest(DocumentType.Trim(), SupportCode.Trim(), DateOnly.FromDateTime(date),
             Establishment.Trim(), EmissionPoint.Trim(), Sequential.Trim(), Authorization.Trim(),
-            notSubject, zeroRate, taxed, exempt, ice, vat, total);
+            notSubject, zeroRate, taxed, exempt, ice, vat, total,
+            string.IsNullOrWhiteSpace(PaymentMethodCodes) ? [] : PaymentMethodCodes.Split(',', StringSplitOptions.TrimEntries));
     }
 }

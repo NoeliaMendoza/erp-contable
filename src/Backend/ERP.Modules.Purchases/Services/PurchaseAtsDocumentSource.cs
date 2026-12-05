@@ -33,6 +33,8 @@ public sealed class PurchaseAtsDocumentSource(PurchasesDbContext db) : IAtsDocum
                 var issues = AtsPurchaseDocumentCatalog.Validate(fiscal?.DocumentType, fiscal?.SupportCode, fiscal?.IssueDate ?? purchase.PurchaseDate).ToList();
                 if (fiscal is null)
                     issues.Add(new AtsIssue("ats_purchase_tax_breakdown_missing", "error", "Falta el desglose de bases imponibles e impuestos."));
+                else if (AtsPaymentMethods.ValidatePurchase(fiscal.PaymentMethodCodes ?? [], fiscal.IssueDate, fiscal.DocumentTotal) is { } paymentIssue)
+                    issues.Add(paymentIssue);
                 if (code is null)
                     issues.Add(new AtsIssue("ats_purchase_identification_type_missing", "error", "El proveedor no tiene un tipo de identificación aplicable al ATS."));
                 return new AtsSourceDocument("purchase", purchase.Id, purchase.Number, purchase.PurchaseDate, purchase.TotalCost, fiscal?.Vat, issues, code);

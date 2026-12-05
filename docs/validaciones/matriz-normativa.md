@@ -82,3 +82,10 @@ y datos pendientes del período.
 En Orvix, **Compras → Registrar comprobante fiscal para el ATS** habilita la captura del comprobante
 al registrar el borrador. Los importes ausentes se deben declarar expresamente como cero cuando no
 apliquen. El documento entra en la vista previa del ATS cuando se confirma la compra.
+
+El comprobante de compra admite varios `paymentMethodCodes` de la tabla 13, filas 240–261
+de **TABLAS REFERENCIALES**. Se validan las vigencias a la fecha del comprobante. La
+[ficha técnica del SRI](https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/72d717c2-88ed-47b7-baba-50b87b7198b7/Ficha%20Tecnica%20Transaccional%20Simplificado%20ATS.pdf)
+exige informar las formas de pago cuando las bases más los impuestos superan USD 500 desde el
+20 de diciembre de 2023, o USD 1000 para fechas anteriores. El sistema no deduce un código
+a partir de la condición contado o crédito.

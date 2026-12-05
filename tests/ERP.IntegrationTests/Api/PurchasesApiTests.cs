@@ -160,12 +160,20 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
         Assert.Equal("purchase_fiscal_total_mismatch",
             (await inconsistent.Content.ReadFromJsonAsync<JsonObject>(Ct))?["code"]?.GetValue<string>());
 
-        using var registered = await andina.PostAsJsonAsync("/api/v1/purchases", request, Ct);
+        using var withoutMethod = await andina.PostAsJsonAsync("/api/v1/purchases",
+            request with { FiscalDocument = fiscal with { TaxedBase = 600m, Vat = 90m, DocumentTotal = 690m } }, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, withoutMethod.StatusCode);
+        Assert.Equal("ats_purchase_payment_method_missing",
+            (await withoutMethod.Content.ReadFromJsonAsync<JsonObject>(Ct))?["code"]?.GetValue<string>());
+
+        using var registered = await andina.PostAsJsonAsync("/api/v1/purchases",
+            request with { FiscalDocument = fiscal with { PaymentMethodCodes = ["01", "20"] } }, Ct);
         registered.EnsureSuccessStatusCode();
         var fiscalPurchase = (await registered.Content.ReadFromJsonAsync<PurchaseResponse>(Ct))!;
         await ConfirmAsync(andina, $"/api/v1/purchases/{fiscalPurchase.Id:D}/confirm");
         var saved = (await andina.GetFromJsonAsync<PurchaseResponse>($"/api/v1/purchases/{fiscalPurchase.Id:D}", Ct))!;
         Assert.Equal(11.5m, saved.FiscalDocument!.DocumentTotal);
+        Assert.Equal(["01", "20"], saved.FiscalDocument.PaymentMethodCodes);
         Assert.Equal(10m, saved.TotalCost);
         var fiscalPreview = (await andina.GetFromJsonAsync<AtsPreviewResponse>(atsUrl, Ct))!;
         var fiscalSource = Assert.Single(fiscalPreview.Documents, row => row.DocumentId == fiscalPurchase.Id);

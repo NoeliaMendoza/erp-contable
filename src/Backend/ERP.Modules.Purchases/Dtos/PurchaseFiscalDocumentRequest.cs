@@ -16,4 +16,5 @@ public sealed record PurchaseFiscalDocumentRequest(
     [property: JsonRequired] decimal ExemptBase,
     [property: JsonRequired] decimal Ice,
     [property: JsonRequired] decimal Vat,
-    [property: JsonRequired] decimal DocumentTotal);
+    [property: JsonRequired] decimal DocumentTotal,
+    IReadOnlyList<string>? PaymentMethodCodes = null);

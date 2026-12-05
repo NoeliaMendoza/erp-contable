@@ -31,10 +31,13 @@ internal static class PurchaseFiscalDocumentRegistration
             throw new DomainException("purchase_fiscal_amount_invalid", "Los importes fiscales deben ser no negativos y admitir hasta dos decimales.");
         if (amounts.Sum() != request.DocumentTotal)
             throw new DomainException("purchase_fiscal_total_mismatch", "Las bases más el IVA y el ICE no coinciden con el total del comprobante.");
+        var paymentCodes = request.PaymentMethodCodes?.Select(code => code?.Trim() ?? string.Empty).ToArray() ?? [];
+        if (AtsPaymentMethods.ValidatePurchase(paymentCodes, issueDate, request.DocumentTotal) is { } paymentIssue)
+            throw new DomainException(paymentIssue.Code, paymentIssue.Message);
 
         return new PurchaseFiscalDocument(documentType, supportCode, issueDate, establishment, emissionPoint, sequential, authorization,
             request.NotSubjectBase, request.ZeroRateBase, request.TaxedBase, request.ExemptBase, request.Ice, request.Vat, request.DocumentTotal,
-            supplier.IdentificationType, supplier.IdentificationNumber);
+            supplier.IdentificationType, supplier.IdentificationNumber, paymentCodes);
     }
 
     private static string RequireDigits(string? value, int min, int max, string field)

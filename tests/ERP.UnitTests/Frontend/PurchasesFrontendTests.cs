@@ -92,6 +92,7 @@ public sealed class PurchasesFrontendTests
             form.TaxedBase = 30;
             form.Vat = 4.5m;
             form.DocumentTotal = 34.5m;
+            form.PaymentMethodCodes = "01, 20";
         }
         await vm.RegisterCommand.ExecuteAsync(null);
 
@@ -115,6 +116,7 @@ public sealed class PurchasesFrontendTests
             Assert.Equal("000000012", fiscalBody.GetProperty("sequential").GetString());
             Assert.Equal(4.5m, fiscalBody.GetProperty("vat").GetDecimal());
             Assert.Equal(34.5m, fiscalBody.GetProperty("documentTotal").GetDecimal());
+            Assert.Equal(["01", "20"], fiscalBody.GetProperty("paymentMethodCodes").EnumerateArray().Select(item => item.GetString()));
         }
         else
             Assert.Equal(JsonValueKind.Null, fiscalBody.ValueKind);

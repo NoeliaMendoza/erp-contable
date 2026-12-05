@@ -165,6 +165,12 @@
                                      Increment="0.01" ShowButtonSpinner="False" AutomationProperties.Name="Total fiscal" />
                     </controls:FormField.FieldContent>
                   </controls:FormField>
+                  <controls:FormField Grid.Column="3" Label="Códigos de pago ATS">
+                    <controls:FormField.FieldContent>
+                      <TextBox Text="{Binding FiscalForm.PaymentMethodCodes}" PlaceholderText="Separados por comas"
+                               AutomationProperties.Name="Códigos de forma de pago ATS" />
+                    </controls:FormField.FieldContent>
+                  </controls:FormField>
                 </Grid>
               </StackPanel>
             </StackPanel>
