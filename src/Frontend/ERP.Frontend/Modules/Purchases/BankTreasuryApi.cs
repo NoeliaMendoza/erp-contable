@@ -8,7 +8,13 @@ public sealed record StatementIssue(int RowNumber, string Code, string Message);
 public sealed record StatementPreview(int TotalRows, IReadOnlyList<StatementRow> AcceptedRows, IReadOnlyList<StatementIssue> Issues);
 public sealed record StatementImport(int ImportedCount, int DuplicateCount);
 public sealed record BankMovement(Guid Id, DateOnly Date, string Reference, decimal Amount, string Description,
-    Guid? PurchasePaymentId, DateTimeOffset? ReconciledAtUtc, string? DiscardReason = null, DateTimeOffset? DiscardedAtUtc = null);
+    Guid? PurchasePaymentId, DateTimeOffset? ReconciledAtUtc, string? DiscardReason = null, DateTimeOffset? DiscardedAtUtc = null,
+    Guid? JournalEntryId = null, int? JournalLineNumber = null)
+{
+    public string? JournalLinkLabel => JournalEntryId is { } id ? $"Asiento {id:D} · línea {JournalLineNumber}" : null;
+}
+public sealed record BankJournalCandidate(Guid JournalEntryId, int LineNumber, DateOnly AccountingDate, decimal Amount,
+    string Description, string? Memo, string SourceModule, string SourceDocumentType, Guid SourceDocumentId);
 public sealed record PendingBankPayment(Guid Id, Guid PurchaseId, string PurchaseNumber, string SupplierName,
     DateOnly PaymentDate, decimal Amount, string? Reference);
 public sealed record TreasuryAccountBalance(Guid? BankId, string Name, string AccountCode, decimal ClosingBalance);
@@ -63,4 +69,12 @@ public sealed class BankTreasuryApi(ErpApiClient api)
     public Task<BankMovement> DiscardAsync(Guid bankId, Guid movementId, string reason) =>
         api.SendJsonAsync<BankMovement>(HttpMethod.Post,
             $"{Route}/{bankId:D}/reconciliation/movements/{movementId:D}/discard", new { reason });
+
+    public Task<PagedResult<BankJournalCandidate>> ListJournalCandidatesAsync(Guid bankId, Guid movementId, int page) =>
+        api.GetAsync<PagedResult<BankJournalCandidate>>(
+            $"{Route}/{bankId:D}/reconciliation/movements/{movementId:D}/journal-candidates?page={page}");
+
+    public Task<BankMovement> MatchJournalLineAsync(Guid bankId, Guid movementId, Guid journalEntryId, int lineNumber) =>
+        api.SendJsonAsync<BankMovement>(HttpMethod.Post,
+            $"{Route}/{bankId:D}/reconciliation/movements/{movementId:D}/match-journal-line", new { journalEntryId, lineNumber });
 }

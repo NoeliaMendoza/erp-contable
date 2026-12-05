@@ -49,6 +49,9 @@ public sealed partial class BankTreasuryViewModel : ViewModelBase
     public partial PagedResult<BankMovement>? Movements { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanGoBackPayments), nameof(CanGoForwardPayments), nameof(PaymentPages))]
     public partial PagedResult<PendingBankPayment>? Payments { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(JournalPages), nameof(CanGoBackJournal), nameof(CanGoForwardJournal))]
+    public partial PagedResult<BankJournalCandidate>? JournalCandidates { get; private set; }
+    [ObservableProperty] public partial BankJournalCandidate? SelectedJournalLine { get; set; }
 
     public bool CanImport => SelectedBank?.IsActive == true
         && Preview is { AcceptedRows.Count: > 0 } && Preview.Issues.All(issue => issue.Code != "bank_statement_row_invalid");
@@ -60,12 +63,17 @@ public sealed partial class BankTreasuryViewModel : ViewModelBase
     public bool CanGoForwardPayments => Payments?.Page < PaymentPages;
     public bool ShowingPending => MovementStatus == Pending;
     public bool CanSuggest => ShowingPending && SelectedMovement is { Amount: < 0 };
-    public bool CanDiscard => ShowingPending && SelectedMovement is { PurchasePaymentId: null, DiscardedAtUtc: null };
+    public bool CanDiscard => ShowingPending && SelectedMovement is { ReconciledAtUtc: null, DiscardedAtUtc: null };
+    public int JournalPages => Math.Max(1, JournalCandidates?.TotalPages ?? 1);
+    public bool CanGoBackJournal => JournalCandidates?.Page > 1;
+    public bool CanGoForwardJournal => JournalCandidates?.Page < JournalPages;
     public string PaymentListTitle => ShowingSuggestions ? "Transferencias sugeridas" : "Transferencias pendientes";
 
     partial void OnSelectedMovementChanged(BankMovement? value)
     {
         SelectedPayment = null;
+        SelectedJournalLine = null;
+        JournalCandidates = null;
         DiscardReason = string.Empty;
         if (!ShowingSuggestions) return;
         ShowingSuggestions = false;
@@ -198,6 +206,36 @@ public sealed partial class BankTreasuryViewModel : ViewModelBase
     [RelayCommand] private Task NextPaymentAsync() => LoadPaymentsAsync((Payments?.Page ?? 1) + 1, ShowingSuggestions);
     [RelayCommand] private Task ShowAllPaymentsAsync() => LoadPaymentsAsync(1, false);
     [RelayCommand] private Task SuggestPaymentsAsync() => LoadPaymentsAsync(1, true);
+    [RelayCommand] private Task SearchJournalAsync() => LoadJournalAsync(1);
+    [RelayCommand] private Task PreviousJournalAsync() => LoadJournalAsync((JournalCandidates?.Page ?? 1) - 1);
+    [RelayCommand] private Task NextJournalAsync() => LoadJournalAsync((JournalCandidates?.Page ?? 1) + 1);
+
+    private Task LoadJournalAsync(int page)
+    {
+        if (IsBusy || page < 1 || !CanDiscard || SelectedBank is not { } bank || SelectedMovement is not { } movement)
+            return Task.CompletedTask;
+        return RunAsync(async () =>
+        {
+            var candidates = await _api.ListJournalCandidatesAsync(bank.Id, movement.Id, page);
+            if (SelectedBank?.Id != bank.Id || SelectedMovement?.Id != movement.Id || !CanDiscard) return;
+            SelectedJournalLine = null;
+            JournalCandidates = candidates;
+        });
+    }
+
+    [RelayCommand]
+    private Task MatchJournalAsync()
+    {
+        if (IsBusy || !CanDiscard || SelectedBank is not { } bank || SelectedMovement is not { } movement
+            || SelectedJournalLine is not { } line) return Task.CompletedTask;
+        SuccessMessage = null;
+        return RunAsync(async () =>
+        {
+            await _api.MatchJournalLineAsync(bank.Id, movement.Id, line.JournalEntryId, line.LineNumber);
+            SuccessMessage = $"Movimiento {movement.Reference} conciliado con la línea {line.LineNumber} del asiento.";
+            await RefreshListsAsync(bank.Id, 1, 1);
+        });
+    }
 
     [RelayCommand]
     private Task ApplyPeriodAsync()

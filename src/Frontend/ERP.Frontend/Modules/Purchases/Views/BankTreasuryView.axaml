@@ -153,6 +153,8 @@
                         <TextBlock Text="{Binding Reference}" FontWeight="SemiBold" />
                         <TextBlock Text="{Binding Date, StringFormat='{}{0:dd/MM/yyyy}'}" />
                         <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding JournalLinkLabel}" TextWrapping="Wrap"
+                                   IsVisible="{Binding JournalLinkLabel, Converter={x:Static ObjectConverters.IsNotNull}}" />
                         <TextBlock Text="{Binding DiscardReason, StringFormat='Motivo del descarte: {0}'}" TextWrapping="Wrap"
                                    IsVisible="{Binding DiscardReason, Converter={x:Static ObjectConverters.IsNotNull}}" />
                       </StackPanel>
@@ -197,7 +199,7 @@
             </StackPanel>
           </Border>
         </Grid>
-        <Button Classes="primary" Content="Conciliar selección" Command="{Binding MatchCommand}"
+        <Button Classes="primary" Content="Conciliar transferencia" Command="{Binding MatchCommand}"
                 IsVisible="{Binding ShowingPending}" HorizontalAlignment="Right">
           <Button.IsEnabled>
             <MultiBinding Converter="{x:Static BoolConverters.And}">
@@ -206,6 +208,40 @@
             </MultiBinding>
           </Button.IsEnabled>
         </Button>
+        <Border Classes="card" IsVisible="{Binding CanDiscard}">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Classes="h2" Text="Líneas de asiento" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Content="Buscar asientos" Command="{Binding SearchJournalCommand}" />
+            </Grid>
+            <StackPanel Spacing="8" IsVisible="{Binding JournalCandidates, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <TextBlock Text="{Binding JournalCandidates.TotalCount, StringFormat='Coincidencias: {0}'}" />
+              <ListBox ItemsSource="{Binding JournalCandidates.Items}" SelectedItem="{Binding SelectedJournalLine}" MaxHeight="250"
+                       AutomationProperties.Name="Líneas de asiento sugeridas">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="pur:BankJournalCandidate">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <StackPanel Spacing="2">
+                        <TextBlock Text="{Binding Description}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Memo}" TextWrapping="Wrap" />
+                        <WrapPanel>
+                          <TextBlock Margin="0,0,8,0" Text="{Binding AccountingDate, StringFormat='{}{0:dd/MM/yyyy}'}" />
+                          <TextBlock Text="{Binding LineNumber, StringFormat='Línea {0}'}" />
+                        </WrapPanel>
+                      </StackPanel>
+                      <TextBlock Grid.Column="1" Text="{Binding Amount, StringFormat='USD {0:N2}'}" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <controls:PaginationBar CurrentPage="{Binding JournalCandidates.Page}" TotalPages="{Binding JournalPages}"
+                                      CanGoPrevious="{Binding CanGoBackJournal}" CanGoNext="{Binding CanGoForwardJournal}"
+                                      PreviousCommand="{Binding PreviousJournalCommand}" NextCommand="{Binding NextJournalCommand}" />
+              <Button Classes="primary" Content="Conciliar línea de asiento" Command="{Binding MatchJournalCommand}"
+                      IsEnabled="{Binding SelectedJournalLine, Converter={x:Static ObjectConverters.IsNotNull}}" HorizontalAlignment="Right" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
         <Border Classes="card" IsVisible="{Binding CanDiscard}">
           <StackPanel Spacing="8">
             <controls:FormField Label="Motivo del descarte">
