@@ -11,7 +11,8 @@ using Microsoft.EntityFrameworkCore;
 namespace ERP.Modules.Purchases.Services;
 
 public sealed class PurchaseBankReconciliationService(
-    PurchasesDbContext db, ITenantContext tenant, TimeProvider clock, ITrialBalanceService ledger, IPostingAccountMap postingAccounts)
+    PurchasesDbContext db, ITenantContext tenant, TimeProvider clock, ITrialBalanceService ledger, IPostingAccountMap postingAccounts,
+    SharedTenantTransactionContext transaction, IAccountingPeriodService periods)
 {
     public async Task<IReadOnlyList<TreasuryAccountBalanceResponse>> ListBalancesAsync(DateOnly asOf, CancellationToken ct)
     {
@@ -126,7 +127,7 @@ public sealed class PurchaseBankReconciliationService(
         }, ct);
 
     public Task<BankMovementResponse> ReconcileAsync(Guid bankId, Guid movementId, Guid paymentId, CancellationToken ct) =>
-        db.InTenantTransactionAsync(async token =>
+        db.InSharedTenantTransactionAsync(transaction, async token =>
         {
             if (paymentId == Guid.Empty)
                 throw new DomainException("bank_reconciliation_payment_required", "Seleccione el pago que desea conciliar.");
@@ -144,6 +145,12 @@ public sealed class PurchaseBankReconciliationService(
                 ?? throw new NotFoundException("Pago de compra", paymentId);
             if (await db.BankMovements.AnyAsync(row => row.PurchasePaymentId == paymentId, token))
                 throw new ConflictException("bank_payment_already_reconciled", "El pago ya está conciliado con otro movimiento.");
+
+            var firstDate = movement.Date <= payment.PaymentDate ? movement.Date : payment.PaymentDate;
+            var lastDate = movement.Date >= payment.PaymentDate ? movement.Date : payment.PaymentDate;
+            var period = await periods.RequireOpenForPostingAsync(firstDate, token);
+            if (lastDate > period.EndDate)
+                await periods.RequireOpenForPostingAsync(lastDate, token);
 
             movement.Reconcile(payment, clock.GetUtcNow(), tenant.UserId);
             await db.SaveChangesAsync(token);

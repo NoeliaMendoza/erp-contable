@@ -702,6 +702,10 @@ cuántas filas se importaron y cuántas se omitieron. Las importaciones simultá
 y el índice único protege el extracto ante reintentos. Importar registra movimientos del extracto para
 su conciliación posterior.
 
+Cada fila nueva requiere un período contable abierto para su fecha. Si alguna no lo tiene,
+la importación completa se rechaza con 422. Los duplicados se omiten antes de esa validación,
+de modo que un reintento de un extracto ya importado funciona después del cierre.
+
 La conciliación bancaria usa `/api/v1/purchase-bank-accounts/{bankId}/reconciliation` y requiere
 `treasury.banks.manage`. `GET /api/v1/purchase-bank-accounts/reconciliation` permite seleccionar también
 cuentas inactivas que conservan movimientos históricos. `GET /movements` lista movimientos pendientes y `?reconciled=true` muestra
@@ -714,6 +718,8 @@ una asociación uno a uno. El movimiento debe ser un egreso de la misma cuenta y
 del pago. Las fechas y referencias se muestran para revisión manual. Un reintento con la misma pareja
 devuelve el vínculo original. Reutilizar un movimiento o pago en otra asociación devuelve 409.
 La conciliación utiliza el asiento que ya generó el pago.
+Una asociación nueva exige períodos abiertos para la fecha del movimiento y la fecha del pago.
+El reintento de la pareja original sigue devolviendo el vínculo después del cierre.
 
 `GET /api/v1/treasury/account-balances?asOf=AAAA-MM-DD` lista las cuentas bancarias habilitadas
 con cuenta contable activa e imputable y la cuenta vigente de Caja, si está configurada y no figura ya

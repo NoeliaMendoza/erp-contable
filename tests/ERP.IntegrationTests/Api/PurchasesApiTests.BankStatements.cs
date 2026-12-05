@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using ERP.BuildingBlocks.Paging;
 using ERP.Modules.Accounting.Dtos;
 using ERP.Modules.Purchases.Dtos;
@@ -62,7 +63,7 @@ public sealed partial class PurchasesApiTests
     }
 
     private static async Task AssertBankReconciliationAsync(HttpClient andina, HttpClient pacifico, Guid bankId,
-        Guid cashPaymentId, Guid transferId)
+        Guid cashPaymentId, Guid transferId, Guid marchPeriodId)
     {
         var bankUrl = $"/api/v1/purchase-bank-accounts/{bankId:D}";
         var otherRows = new BankStatementCsvRequest("""
@@ -99,14 +100,46 @@ public sealed partial class PurchasesApiTests
         using var wrongAmount = await andina.PostAsJsonAsync($"{route}/movements/{differentAmount.Id:D}/match", request, Ct);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, wrongAmount.StatusCode);
 
+        await ClosePeriodAsync(andina, marchPeriodId);
+        try
+        {
+            using var closed = await andina.PostAsJsonAsync(matchUrl, request, Ct);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, closed.StatusCode);
+            Assert.Equal("period_closed", (await closed.Content.ReadFromJsonAsync<JsonObject>(Ct))?["code"]?.GetValue<string>());
+            Assert.Equal(0, (await ImportAsync(andina, $"{bankUrl}/statements/import", otherRows)).ImportedCount);
+            var mixed = new BankStatementCsvRequest("""
+                date,reference,amount,description
+                2032-04-03,TR-NEW-APR,-10,Pago
+                2032-03-08,TR-NEW-MAR,-10,Pago
+                """);
+            using var rejected = await andina.PostAsJsonAsync($"{bankUrl}/statements/import", mixed, Ct);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, rejected.StatusCode);
+            Assert.Equal("period_closed", (await rejected.Content.ReadFromJsonAsync<JsonObject>(Ct))?["code"]?.GetValue<string>());
+            using var preview = await andina.PostAsJsonAsync($"{bankUrl}/statements/preview", mixed, Ct);
+            preview.EnsureSuccessStatusCode();
+            Assert.Equal(2, (await preview.Content.ReadFromJsonAsync<BankStatementPreview>(Ct))!.AcceptedRows.Count);
+        }
+        finally
+        {
+            await ReopenPeriodAsync(andina, marchPeriodId, "Habilitar prueba de conciliación");
+        }
+
         using var response = await andina.PostAsJsonAsync(matchUrl, request, Ct);
         response.EnsureSuccessStatusCode();
         var reconciled = (await response.Content.ReadFromJsonAsync<BankMovementResponse>(Ct))!;
         Assert.Equal(transferId, reconciled.PurchasePaymentId);
         Assert.NotNull(reconciled.ReconciledAtUtc);
-        using var retry = await andina.PostAsJsonAsync(matchUrl, request, Ct);
-        retry.EnsureSuccessStatusCode();
-        Assert.Equal(reconciled, await retry.Content.ReadFromJsonAsync<BankMovementResponse>(Ct));
+        await ClosePeriodAsync(andina, marchPeriodId);
+        try
+        {
+            using var retry = await andina.PostAsJsonAsync(matchUrl, request, Ct);
+            retry.EnsureSuccessStatusCode();
+            Assert.Equal(reconciled, await retry.Content.ReadFromJsonAsync<BankMovementResponse>(Ct));
+        }
+        finally
+        {
+            await ReopenPeriodAsync(andina, marchPeriodId, "Restaurar período después de la prueba");
+        }
         using var duplicate = await andina.PostAsJsonAsync($"{route}/movements/{other.Id:D}/match", request, Ct);
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
         Assert.Equal(4, (await andina.GetFromJsonAsync<PagedResult<BankMovementResponse>>($"{route}/movements", Ct))!.TotalCount);

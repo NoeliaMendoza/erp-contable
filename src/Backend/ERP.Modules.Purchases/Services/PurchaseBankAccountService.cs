@@ -1,6 +1,7 @@
 using ERP.BuildingBlocks.Domain;
 using ERP.BuildingBlocks.Tenancy;
 using ERP.Infrastructure.Persistence;
+using ERP.Modules.Accounting.Contracts;
 using ERP.Modules.Purchases.Data;
 using ERP.Modules.Purchases.Dtos;
 using ERP.Modules.Purchases.Models;
@@ -8,7 +9,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ERP.Modules.Purchases.Services;
 
-public sealed class PurchaseBankAccountService(PurchasesDbContext db, ITenantContext tenant, TimeProvider clock)
+public sealed class PurchaseBankAccountService(PurchasesDbContext db, ITenantContext tenant, TimeProvider clock,
+    SharedTenantTransactionContext transaction, IAccountingPeriodService periods)
 {
     public Task<List<PurchaseBankAccountResponse>> ListActiveAsync(CancellationToken ct) =>
         ListAsync(includeInactive: false, ct);
@@ -49,7 +51,7 @@ public sealed class PurchaseBankAccountService(PurchasesDbContext db, ITenantCon
         }, ct);
 
     public Task<BankStatementImportResponse> ImportStatementAsync(Guid id, BankStatementCsvRequest request, CancellationToken ct) =>
-        db.InTenantTransactionAsync(async token =>
+        db.InSharedTenantTransactionAsync(transaction, async token =>
         {
             var tenantId = tenant.RequireTenantId();
             await RequireActiveBankAsync(id, token);
@@ -60,6 +62,12 @@ public sealed class PurchaseBankAccountService(PurchasesDbContext db, ITenantCon
             var lockKey = $"{tenantId:D}|purchases:bank-statement:{id:D}";
             await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", token);
             var import = await ExcludeImportedRowsAsync(id, preview, token);
+            DateOnly? checkedThrough = null;
+            foreach (var date in import.AcceptedRows.Select(row => row.Date).Distinct().Order())
+            {
+                if (date <= checkedThrough) continue;
+                checkedThrough = (await periods.RequireOpenForPostingAsync(date, token)).EndDate;
+            }
             var now = clock.GetUtcNow();
             db.BankMovements.AddRange(import.AcceptedRows.Select(row =>
                 PurchaseBankMovement.Create(tenantId, id, row.Date, row.Reference, row.Amount, row.Description, now, tenant.UserId)));
