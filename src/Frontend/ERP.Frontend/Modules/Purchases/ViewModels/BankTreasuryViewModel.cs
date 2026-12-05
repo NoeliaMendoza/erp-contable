@@ -9,6 +9,9 @@ namespace ERP.Frontend.Modules.Purchases.ViewModels;
 public sealed partial class BankTreasuryViewModel : ViewModelBase
 {
     internal const int MaxCsvLength = 256_000;
+    private const string Pending = "Pendientes";
+    private const string Reconciled = "Conciliadas";
+    private const string Discarded = "Descartadas";
     private readonly BankTreasuryApi _api;
     private string? _previewedCsv;
     private (DateOnly From, DateOnly To)? _period;
@@ -20,6 +23,7 @@ public sealed partial class BankTreasuryViewModel : ViewModelBase
     }
 
     public ObservableCollection<PurchaseBankAccount> Banks { get; } = [];
+    public IReadOnlyList<string> MovementStatuses { get; } = [Pending, Reconciled, Discarded];
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanImport))]
     public partial PurchaseBankAccount? SelectedBank { get; set; }
     [ObservableProperty] public partial string BankName { get; set; } = string.Empty;
@@ -33,11 +37,12 @@ public sealed partial class BankTreasuryViewModel : ViewModelBase
     [ObservableProperty] public partial IReadOnlyList<TreasuryAccountBalance>? AccountBalances { get; private set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanImport))]
     public partial StatementPreview? Preview { get; set; }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanSuggest))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanSuggest), nameof(CanDiscard))]
     public partial BankMovement? SelectedMovement { get; set; }
     [ObservableProperty] public partial PendingBankPayment? SelectedPayment { get; set; }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanSuggest))]
-    public partial bool ShowReconciled { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanSuggest), nameof(CanDiscard), nameof(ShowingPending))]
+    public partial string MovementStatus { get; set; } = Pending;
+    [ObservableProperty] public partial string DiscardReason { get; set; } = string.Empty;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PaymentListTitle))]
     public partial bool ShowingSuggestions { get; private set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanGoBackMovements), nameof(CanGoForwardMovements), nameof(MovementPages))]
@@ -53,12 +58,15 @@ public sealed partial class BankTreasuryViewModel : ViewModelBase
     public bool CanGoForwardMovements => Movements?.Page < MovementPages;
     public bool CanGoBackPayments => Payments?.Page > 1;
     public bool CanGoForwardPayments => Payments?.Page < PaymentPages;
-    public bool CanSuggest => !ShowReconciled && SelectedMovement is { Amount: < 0 };
+    public bool ShowingPending => MovementStatus == Pending;
+    public bool CanSuggest => ShowingPending && SelectedMovement is { Amount: < 0 };
+    public bool CanDiscard => ShowingPending && SelectedMovement is { PurchasePaymentId: null, DiscardedAtUtc: null };
     public string PaymentListTitle => ShowingSuggestions ? "Transferencias sugeridas" : "Transferencias pendientes";
 
     partial void OnSelectedMovementChanged(BankMovement? value)
     {
         SelectedPayment = null;
+        DiscardReason = string.Empty;
         if (!ShowingSuggestions) return;
         ShowingSuggestions = false;
         Payments = null;
@@ -75,8 +83,10 @@ public sealed partial class BankTreasuryViewModel : ViewModelBase
         if (value is not null && !IsBusy) _ = RefreshCommand.ExecuteAsync(null);
     }
 
-    partial void OnShowReconciledChanged(bool value)
+    partial void OnMovementStatusChanged(string value)
     {
+        SelectedMovement = null;
+        Movements = null;
         if (SelectedBank is not null && !IsBusy) _ = RefreshCommand.ExecuteAsync(null);
     }
 
@@ -141,7 +151,7 @@ public sealed partial class BankTreasuryViewModel : ViewModelBase
             var result = await _api.ImportAsync(bank.Id, csv);
             ResetPreview();
             SuccessMessage = $"Movimientos importados: {result.ImportedCount}. Duplicados omitidos: {result.DuplicateCount}.";
-            ShowReconciled = false;
+            MovementStatus = Pending;
             await RefreshListsAsync(bank.Id, 1, 1);
         });
     }
@@ -149,13 +159,34 @@ public sealed partial class BankTreasuryViewModel : ViewModelBase
     [RelayCommand]
     private Task MatchAsync()
     {
-        if (IsBusy || ShowReconciled || SelectedBank is not { } bank
+        if (IsBusy || !ShowingPending || SelectedBank is not { } bank
             || SelectedMovement is not { } movement || SelectedPayment is not { } payment) return Task.CompletedTask;
         SuccessMessage = null;
         return RunAsync(async () =>
         {
             await _api.MatchAsync(bank.Id, movement.Id, payment.Id);
             SuccessMessage = $"Movimiento {movement.Reference} conciliado con el pago de {payment.PurchaseNumber}.";
+            await RefreshListsAsync(bank.Id, 1, 1);
+        });
+    }
+
+    [RelayCommand]
+    private Task DiscardAsync()
+    {
+        if (IsBusy || !CanDiscard || SelectedBank is not { } bank || SelectedMovement is not { } movement)
+            return Task.CompletedTask;
+        var reason = DiscardReason.Trim();
+        if (reason.Length is 0 or > 250)
+        {
+            ErrorMessage = "Indique un motivo de hasta 250 caracteres.";
+            return Task.CompletedTask;
+        }
+
+        SuccessMessage = null;
+        return RunAsync(async () =>
+        {
+            await _api.DiscardAsync(bank.Id, movement.Id, reason);
+            SuccessMessage = $"Movimiento {movement.Reference} descartado.";
             await RefreshListsAsync(bank.Id, 1, 1);
         });
     }
@@ -213,7 +244,8 @@ public sealed partial class BankTreasuryViewModel : ViewModelBase
 
     private async Task RefreshListsAsync(Guid bankId, int movementPage, int paymentPage)
     {
-        var movements = _api.ListMovementsAsync(bankId, movementPage, ShowReconciled, _period);
+        var movements = _api.ListMovementsAsync(bankId, movementPage, MovementStatus == Reconciled, _period,
+            discarded: MovementStatus == Discarded);
         var payments = _api.ListPaymentsAsync(bankId, paymentPage);
         await Task.WhenAll(movements, payments);
         SelectedMovement = null;

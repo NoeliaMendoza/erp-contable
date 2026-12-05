@@ -86,7 +86,8 @@
             <TextBlock FontWeight="SemiBold" Text="{Binding Summary.Difference, StringFormat='Diferencia del período: USD {0:N2}'}" />
             <WrapPanel>
               <TextBlock Margin="0,0,12,0" Text="{Binding Summary.ReconciledCount, StringFormat='Conciliadas: {0}'}" />
-              <TextBlock Text="{Binding Summary.PendingCount, StringFormat='Pendientes: {0}'}" />
+              <TextBlock Margin="0,0,12,0" Text="{Binding Summary.PendingCount, StringFormat='Pendientes: {0}'}" />
+              <TextBlock Text="{Binding Summary.DiscardedCount, StringFormat='Descartadas: {0}'}" />
             </WrapPanel>
           </StackPanel>
         </StackPanel>
@@ -131,7 +132,11 @@
       </Border>
       <StackPanel Spacing="10" IsVisible="{Binding SelectedBank, Converter={x:Static ObjectConverters.IsNotNull}}">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-          <CheckBox Content="Ver movimientos conciliados" IsChecked="{Binding ShowReconciled}" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="Estado" VerticalAlignment="Center" />
+            <ComboBox ItemsSource="{Binding MovementStatuses}" SelectedItem="{Binding MovementStatus}"
+                      AutomationProperties.Name="Estado de las partidas" />
+          </StackPanel>
           <Button Grid.Column="1" Content="Actualizar" Command="{Binding RefreshCommand}" />
         </Grid>
         <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
@@ -148,6 +153,8 @@
                         <TextBlock Text="{Binding Reference}" FontWeight="SemiBold" />
                         <TextBlock Text="{Binding Date, StringFormat='{}{0:dd/MM/yyyy}'}" />
                         <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding DiscardReason, StringFormat='Motivo del descarte: {0}'}" TextWrapping="Wrap"
+                                   IsVisible="{Binding DiscardReason, Converter={x:Static ObjectConverters.IsNotNull}}" />
                       </StackPanel>
                       <TextBlock Grid.Column="1" Text="{Binding Amount, StringFormat='USD {0:N2}'}" />
                     </Grid>
@@ -159,10 +166,10 @@
                                       PreviousCommand="{Binding PreviousMovementCommand}" NextCommand="{Binding NextMovementCommand}" />
             </StackPanel>
           </Border>
-          <Border Grid.Column="1" Classes="card">
+          <Border Grid.Column="1" Classes="card" IsVisible="{Binding ShowingPending}">
             <StackPanel Spacing="8">
               <TextBlock Classes="h2" Text="{Binding PaymentListTitle}" />
-              <WrapPanel IsVisible="{Binding !ShowReconciled}">
+              <WrapPanel>
                 <Button Content="Buscar coincidencias" Command="{Binding SuggestPaymentsCommand}"
                         IsEnabled="{Binding CanSuggest}" Margin="0,0,8,4" />
                 <Button Content="Ver todos los pagos" Command="{Binding ShowAllPaymentsCommand}" Margin="0,0,0,4" />
@@ -191,7 +198,7 @@
           </Border>
         </Grid>
         <Button Classes="primary" Content="Conciliar selección" Command="{Binding MatchCommand}"
-                IsVisible="{Binding !ShowReconciled}" HorizontalAlignment="Right">
+                IsVisible="{Binding ShowingPending}" HorizontalAlignment="Right">
           <Button.IsEnabled>
             <MultiBinding Converter="{x:Static BoolConverters.And}">
               <Binding Path="SelectedMovement" Converter="{x:Static ObjectConverters.IsNotNull}" />
@@ -199,6 +206,16 @@
             </MultiBinding>
           </Button.IsEnabled>
         </Button>
+        <Border Classes="card" IsVisible="{Binding CanDiscard}">
+          <StackPanel Spacing="8">
+            <controls:FormField Label="Motivo del descarte">
+              <controls:FormField.FieldContent>
+                <TextBox Text="{Binding DiscardReason}" MaxLength="250" AutomationProperties.Name="Motivo del descarte" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <Button Content="Descartar partida" Command="{Binding DiscardCommand}" HorizontalAlignment="Right" />
+          </StackPanel>
+        </Border>
       </StackPanel>
     </StackPanel>
   </StackPanel>

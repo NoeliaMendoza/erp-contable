@@ -8,13 +8,13 @@ public sealed record StatementIssue(int RowNumber, string Code, string Message);
 public sealed record StatementPreview(int TotalRows, IReadOnlyList<StatementRow> AcceptedRows, IReadOnlyList<StatementIssue> Issues);
 public sealed record StatementImport(int ImportedCount, int DuplicateCount);
 public sealed record BankMovement(Guid Id, DateOnly Date, string Reference, decimal Amount, string Description,
-    Guid? PurchasePaymentId, DateTimeOffset? ReconciledAtUtc);
+    Guid? PurchasePaymentId, DateTimeOffset? ReconciledAtUtc, string? DiscardReason = null, DateTimeOffset? DiscardedAtUtc = null);
 public sealed record PendingBankPayment(Guid Id, Guid PurchaseId, string PurchaseNumber, string SupplierName,
     DateOnly PaymentDate, decimal Amount, string? Reference);
 public sealed record TreasuryAccountBalance(Guid? BankId, string Name, string AccountCode, decimal ClosingBalance);
 public sealed record BankReconciliationSummary(DateOnly From, DateOnly To, string AccountCode, decimal LedgerOpeningBalance,
     decimal LedgerClosingBalance, decimal LedgerNetMovement, decimal StatementNetMovement, decimal Difference,
-    int ReconciledCount, int PendingCount);
+    int ReconciledCount, int PendingCount, int DiscardedCount = 0);
 
 public sealed class BankTreasuryApi(ErpApiClient api)
 {
@@ -33,9 +33,10 @@ public sealed class BankTreasuryApi(ErpApiClient api)
         api.SendJsonAsync<StatementImport>(HttpMethod.Post, $"{Route}/{bankId:D}/statements/import", new { csv });
 
     public Task<PagedResult<BankMovement>> ListMovementsAsync(Guid bankId, int page, bool reconciled,
-        (DateOnly From, DateOnly To)? period = null)
+        (DateOnly From, DateOnly To)? period = null, bool discarded = false)
     {
         var path = $"{Route}/{bankId:D}/reconciliation/movements?page={page}&reconciled={reconciled.ToString().ToLowerInvariant()}";
+        if (discarded) path += "&discarded=true";
         if (period is { } dates) path += FormattableString.Invariant($"&from={dates.From:yyyy-MM-dd}&to={dates.To:yyyy-MM-dd}");
         return api.GetAsync<PagedResult<BankMovement>>(path);
     }
@@ -58,4 +59,8 @@ public sealed class BankTreasuryApi(ErpApiClient api)
     public Task<BankMovement> MatchAsync(Guid bankId, Guid movementId, Guid paymentId) =>
         api.SendJsonAsync<BankMovement>(HttpMethod.Post,
             $"{Route}/{bankId:D}/reconciliation/movements/{movementId:D}/match", new { paymentId });
+
+    public Task<BankMovement> DiscardAsync(Guid bankId, Guid movementId, string reason) =>
+        api.SendJsonAsync<BankMovement>(HttpMethod.Post,
+            $"{Route}/{bankId:D}/reconciliation/movements/{movementId:D}/discard", new { reason });
 }

@@ -658,6 +658,60 @@ public sealed class PurchasesFrontendTests
         Assert.DoesNotContain(requests, request => request.RequestUri!.AbsolutePath.EndsWith("/import", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task Tesoreria_descarta_con_motivo_y_muestra_la_partida_en_su_propio_estado()
+    {
+        var requests = new List<HttpRequestMessage>();
+        var bank = new PurchaseBankAccount(Guid.NewGuid(), "Banco", "0012", true);
+        var movement = new BankMovement(Guid.NewGuid(), new DateOnly(2032, 3, 1), "TR-02", -20m, "Pago", null, null);
+        var discarded = movement with
+        {
+            DiscardReason = "Operación ajena",
+            DiscardedAtUtc = new DateTimeOffset(2032, 3, 2, 0, 0, 0, TimeSpan.Zero),
+        };
+        var saved = false;
+        var api = CreateApi(["treasury.banks.manage"], requests, request =>
+        {
+            var uri = request.RequestUri!;
+            if (uri.AbsolutePath.EndsWith("/discard", StringComparison.Ordinal))
+            {
+                saved = true;
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(discarded));
+            }
+            if (uri.AbsolutePath.EndsWith("/movements", StringComparison.Ordinal))
+            {
+                var showDiscarded = uri.Query.Contains("discarded=true", StringComparison.Ordinal);
+                return PayablesPage(showDiscarded == saved ? 1m : 0m, showDiscarded ? discarded : movement);
+            }
+            return Json(HttpStatusCode.OK, uri.AbsolutePath.EndsWith("/payments", StringComparison.Ordinal)
+                ? Page : JsonSerializer.Serialize(new[] { bank }));
+        }, out _);
+        var vm = new BankTreasuryViewModel(new BankTreasuryApi(api));
+        await WaitForIdleAsync(vm);
+        vm.SelectedMovement = Assert.Single(vm.Movements!.Items);
+        Assert.True(vm.CanDiscard);
+        await vm.DiscardCommand.ExecuteAsync(null);
+        Assert.NotNull(vm.ErrorMessage);
+        Assert.False(saved);
+
+        vm.DiscardReason = $" {discarded.DiscardReason} ";
+        await vm.DiscardCommand.ExecuteAsync(null);
+        Assert.True(saved);
+        Assert.Empty(vm.Movements.Items);
+        Assert.Empty(vm.DiscardReason);
+        var discardRequest = Assert.Single(requests, request => request.Method == HttpMethod.Post);
+        Assert.EndsWith($"/movements/{movement.Id:D}/discard", discardRequest.RequestUri!.AbsolutePath, StringComparison.Ordinal);
+        using var payload = JsonDocument.Parse(await discardRequest.Content!.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(discarded.DiscardReason, payload.RootElement.GetProperty("reason").GetString());
+
+        vm.MovementStatus = "Descartadas";
+        await WaitForIdleAsync(vm);
+        vm.SelectedMovement = Assert.Single(vm.Movements!.Items);
+        Assert.Equal(discarded, vm.SelectedMovement);
+        Assert.False(vm.CanDiscard);
+        Assert.False(vm.CanSuggest);
+    }
+
     private static HttpResponseMessage PayablesPage<T>(decimal balance, T item) =>
         Json(HttpStatusCode.OK, JsonSerializer.Serialize(new
         {
