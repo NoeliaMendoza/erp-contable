@@ -35,3 +35,9 @@ El [ejemplo XML del SRI de 2016](https://descargas.sri.gob.ec/download/anexos/at
 pasó la validación estructural con la copia del XSD, sin diagnósticos. Su SHA-256 es
 `4EAB10E89468F2D5848BBD788441887CE926F678667BA5D0DA981B0E01B5E597`. Esta comparación no verifica las
 reglas del programa ATS para septiembre de 2026 en adelante.
+
+La vista previa `GET /api/v1/reporting/ats/preview?year=&month=` requiere `reporting.tax.read`.
+Devuelve el intervalo, los documentos fuente con sus observaciones y los bloqueos generales.
+Las consultas usan el contexto de la empresa activa. El total de compras indica el costo registrado
+por el ERP y el IVA de esas compras se deja vacío mientras no exista el desglose fiscal. Un período
+sin documentos se indica con una advertencia y no se interpreta como ausencia de retenciones.

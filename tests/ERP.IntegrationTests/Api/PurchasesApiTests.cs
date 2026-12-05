@@ -7,6 +7,7 @@ using ERP.IntegrationTests.Infrastructure;
 using ERP.Modules.Accounting.Dtos;
 using ERP.Modules.Inventory.Dtos;
 using ERP.Modules.Purchases.Dtos;
+using ERP.Modules.Reporting.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Npgsql;
@@ -131,6 +132,21 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
         Assert.Equal(confirmed.StockMovementId, retried.StockMovementId);
         Assert.Equal(confirmed.JournalEntryId, retried.JournalEntryId);
         await AssertReceiptAsync(purchase, product, confirmed, inventoryCode, cashCode);
+        var atsUrl = $"/api/v1/reporting/ats/preview?year={confirmed.PurchaseDate.Year}&month={confirmed.PurchaseDate.Month}";
+        var preview = (await andina.GetFromJsonAsync<AtsPreviewResponse>(atsUrl, Ct))!;
+        Assert.False(preview.CanExport);
+        var source = Assert.Single(preview.Documents, row => row.DocumentId == confirmed.Id);
+        Assert.Equal(30m, source.Total);
+        Assert.Null(source.Tax);
+        Assert.Contains(source.Issues, issue => issue.Code == "ats_purchase_support_missing");
+        var foreignPreview = (await pacifico.GetFromJsonAsync<AtsPreviewResponse>(atsUrl, Ct))!;
+        Assert.DoesNotContain(foreignPreview.Documents, row => row.DocumentId == confirmed.Id);
+        var emptyPreview = (await andina.GetFromJsonAsync<AtsPreviewResponse>("/api/v1/reporting/ats/preview?year=2098&month=2", Ct))!;
+        Assert.Equal(new DateOnly(2098, 2, 28), emptyPreview.Through);
+        Assert.False(emptyPreview.CanExport);
+        Assert.Empty(emptyPreview.Documents);
+        Assert.Contains(emptyPreview.Issues, issue => issue.Code == "ats_period_empty");
+        Assert.Contains(emptyPreview.Issues, issue => issue.Code == "ats_withholding_source_unavailable");
     }
 
     [Theory]

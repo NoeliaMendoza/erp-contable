@@ -3,6 +3,7 @@
        nunca la implementación de otro módulo (lo verifican las pruebas de arquitectura). -->
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../ERP.Tributario/ERP.Tributario.csproj" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\ERP.BuildingBlocks\ERP.BuildingBlocks.csproj" />

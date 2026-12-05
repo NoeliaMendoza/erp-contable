@@ -13,6 +13,7 @@ using ERP.Modules.Inventory.Contracts;
 using ERP.Modules.Inventory.Data;
 using ERP.Modules.Inventory.Dtos;
 using ERP.Modules.Purchases.Dtos;
+using ERP.Modules.Reporting.Services;
 using ERP.Modules.Sales.Data;
 using ERP.Modules.Sales.Dtos;
 using Microsoft.EntityFrameworkCore;
@@ -140,6 +141,10 @@ public sealed class SalesApiTests(PostgresFixture db)
             $"/api/v1/sales/{sales[0].Id:D}/returns", correctionRequest, Ct);
         Assert.Equal(HttpStatusCode.OK, correctionResponse.StatusCode);
         var correction = (await correctionResponse.Content.ReadFromJsonAsync<SaleReturnResponse>(Ct))!;
+        var atsUrl = $"/api/v1/reporting/ats/preview?year={today.Year}&month={today.Month}";
+        var ats = (await andina.GetFromJsonAsync<AtsPreviewResponse>(atsUrl, Ct))!;
+        Assert.Contains(ats.Documents, row => row.DocumentId == sales[0].Id && row.Issues.Any(issue => issue.Code == "ats_sale_manual_support_missing"));
+        Assert.Contains(ats.Documents, row => row.DocumentId == correction.CorrectionId && row.Kind == "saleReturn");
 
         var statement = await andina.GetFromJsonAsync<CustomerStatement>(
             $"/api/v1/sales/customers/{customer.Id:D}/statement", Ct);

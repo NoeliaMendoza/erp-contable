@@ -1,0 +1,34 @@
+using ERP.BuildingBlocks.Domain;
+using ERP.Tributario.Sri;
+
+namespace ERP.Modules.Reporting.Services;
+
+public sealed record AtsPreviewResponse(DateOnly From, DateOnly Through, bool CanExport,
+    IReadOnlyList<AtsIssue> Issues, IReadOnlyList<AtsSourceDocument> Documents);
+
+public sealed class AtsPreviewService(IEnumerable<IAtsDocumentSource> sources)
+{
+    public async Task<AtsPreviewResponse> GetAsync(int year, int month, CancellationToken ct)
+    {
+        if (year is < 1 or > 9999 || month is < 1 or > 12)
+            throw new DomainException("ats_period_invalid", "Indique un año y un mes válidos.");
+
+        var from = new DateOnly(year, month, 1);
+        var through = new DateOnly(year, month, DateTime.DaysInMonth(year, month));
+        var documents = new List<AtsSourceDocument>();
+        foreach (var source in sources)
+            documents.AddRange(await source.ListAsync(from, through, ct));
+
+        var ordered = documents.OrderBy(row => row.Date).ThenBy(row => row.Kind, StringComparer.Ordinal)
+            .ThenBy(row => row.DocumentId).ToArray();
+        var issues = new List<AtsIssue>
+        {
+            new("ats_withholding_source_unavailable", "error", "No se dispone de una fuente de retenciones del período."),
+            new("ats_catalog_rules_unverified", "error", "Falta cotejar los códigos y vigencias del catálogo oficial."),
+        };
+        if (ordered.Length == 0)
+            issues.Add(new("ats_period_empty", "warning", "No se encontraron compras ni ventas en este período."));
+
+        return new AtsPreviewResponse(from, through, CanExport: false, issues, ordered);
+    }
+}
