@@ -52,7 +52,7 @@ encima de los documentos asociados a cada observación.
 | `detalleCompras` | Proveedor, identificación en su ficha, fecha de compra y costo de inventario | Datos del comprobante original, fecha de emisión y registro fiscal, establecimiento, punto de emisión, secuencial, autorización, sustento y tipos de identificación/comprobante del catálogo |
 | Bases de compras | Costo por línea de inventario | Bases no objeto, tarifa cero, gravadas y exentas, IVA e ICE según el comprobante. El costo contable no reemplaza las bases |
 | `detalleVentas` | Venta, datos del cliente, líneas, subtotal, IVA y referencias de emisión simulada cuando existen | Clasificación y agregación fiscal aplicables al período, evidencia del comprobante y de sus correcciones, y retenciones recibidas cuando correspondan |
-| `air` y retenciones | Compras registra comprobantes AIR con conceptos de tarifa fija de cobertura inicial | Retenciones de IVA, retenciones recibidas en Ventas y demás conceptos AIR con sus vigencias |
+| `air` y retenciones | Compras registra por API comprobantes de IVA y conceptos AIR de tarifa fija de cobertura inicial | Retenciones recibidas en Ventas y demás conceptos AIR con sus vigencias |
 
 El validador estructural devuelve la ruta del elemento XML. Al construir el anexo, los elementos
 pueden anotarse en memoria con el tipo e identificador del documento fuente. La anotación sirve
@@ -95,6 +95,12 @@ La API de Compras guarda opcionalmente un comprobante de retención de renta en
 código, base, porcentaje y valor. La primera cobertura se limita a los conceptos 311, 312, 312A y
 312C de tarifa fija según **TABLAS RETENCIONES**, tabla 3.10, vigencia desde el 2026-08-06.
 La vista previa muestra el total registrado de renta asociado a la compra. Una compra sin ese
-comprobante no acredita ausencia de retención. Siguen pendientes las retenciones de IVA, las
-retenciones recibidas en ventas. En Orvix, **Registrar retención de renta (AIR)** aparece al habilitar
+comprobante no acredita ausencia de retención. Siguen pendientes las retenciones recibidas en
+ventas. En Orvix, **Registrar retención de renta (AIR)** aparece al habilitar
 el comprobante fiscal de compra. Cada concepto se agrega antes de guardar el borrador.
+
+`fiscalDocument.vatWithholding` conserva el comprobante de retención de IVA con sus líneas.
+La validación usa los códigos, porcentajes y fechas de la tabla 11 de **TABLAS REFERENCIALES**,
+filas 221–228. Verifica el importe calculado y que la suma de IVA sujeto a retención no supere el
+IVA del comprobante. El porcentaje se toma del documento ingresado y se coteja con el catálogo.
+La vista previa muestra sus importes por separado de AIR. La captura de IVA está disponible por API.
