@@ -1,0 +1,84 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ERP.Frontend.Modules.Purchases.ViewModels"
+             xmlns:pur="using:ERP.Frontend.Modules.Purchases"
+             xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             x:Class="ERP.Frontend.Modules.Purchases.Views.PurchaseIncomeWithholdingView"
+             x:DataType="vm:PurchaseIncomeWithholdingForm">
+  <StackPanel Spacing="8">
+    <CheckBox Content="Registrar retención de renta (AIR)" IsChecked="{Binding Include}" />
+    <StackPanel Spacing="8" IsVisible="{Binding Include}">
+      <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+        <controls:FormField Grid.Column="0" Label="Fecha de emisión de la retención">
+          <controls:FormField.FieldContent>
+            <CalendarDatePicker SelectedDate="{Binding IssueDate}" AutomationProperties.Name="Fecha de emisión de la retención" />
+          </controls:FormField.FieldContent>
+        </controls:FormField>
+        <controls:FormField Grid.Column="1" Label="Establecimiento">
+          <controls:FormField.FieldContent>
+            <TextBox Text="{Binding Establishment}" MaxLength="3" AutomationProperties.Name="Establecimiento" />
+          </controls:FormField.FieldContent>
+        </controls:FormField>
+        <controls:FormField Grid.Column="2" Label="Punto de emisión">
+          <controls:FormField.FieldContent>
+            <TextBox Text="{Binding EmissionPoint}" MaxLength="3" AutomationProperties.Name="Punto de emisión" />
+          </controls:FormField.FieldContent>
+        </controls:FormField>
+      </Grid>
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+        <controls:FormField Grid.Column="0" Label="Secuencial de retención">
+          <controls:FormField.FieldContent>
+            <TextBox Text="{Binding Sequential}" MaxLength="9" AutomationProperties.Name="Secuencial de retención" />
+          </controls:FormField.FieldContent>
+        </controls:FormField>
+        <controls:FormField Grid.Column="1" Label="Autorización de retención">
+          <controls:FormField.FieldContent>
+            <TextBox Text="{Binding Authorization}" MaxLength="49" AutomationProperties.Name="Autorización de retención" />
+          </controls:FormField.FieldContent>
+        </controls:FormField>
+      </Grid>
+      <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+        <controls:FormField Grid.Column="0" Label="Código AIR">
+          <controls:FormField.FieldContent>
+            <TextBox Text="{Binding Code}" MaxLength="5" AutomationProperties.Name="Código AIR" />
+          </controls:FormField.FieldContent>
+        </controls:FormField>
+        <controls:FormField Grid.Column="1" Label="Base (USD)">
+          <controls:FormField.FieldContent>
+            <NumericUpDown Value="{Binding Basis}" Minimum="0" Maximum="999999999999.99"
+                           Increment="0.01" ShowButtonSpinner="False" AutomationProperties.Name="Base (USD)" />
+          </controls:FormField.FieldContent>
+        </controls:FormField>
+        <controls:FormField Grid.Column="2" Label="Porcentaje">
+          <controls:FormField.FieldContent>
+            <NumericUpDown Value="{Binding Rate}" Minimum="0" Maximum="100"
+                           Increment="0.01" ShowButtonSpinner="False" AutomationProperties.Name="Porcentaje" />
+          </controls:FormField.FieldContent>
+        </controls:FormField>
+        <controls:FormField Grid.Column="3" Label="Valor retenido (USD)">
+          <controls:FormField.FieldContent>
+            <NumericUpDown Value="{Binding Amount}" Minimum="0" Maximum="999999999999.99"
+                           Increment="0.01" ShowButtonSpinner="False" AutomationProperties.Name="Valor retenido (USD)" />
+          </controls:FormField.FieldContent>
+        </controls:FormField>
+      </Grid>
+      <Button Content="Agregar concepto AIR" Command="{Binding AddLineCommand}" />
+      <TextBlock Text="{Binding LineError}" TextWrapping="Wrap"
+                 IsVisible="{Binding LineError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      <ItemsControl ItemsSource="{Binding Lines}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="pur:PurchaseIncomeWithholdingLineInput">
+            <Grid ColumnDefinitions="*,*,*,*,Auto" ColumnSpacing="8" Margin="0,2">
+              <TextBlock Text="{Binding Code}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding Basis, StringFormat='Base USD {0:N2}'}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="2" Text="{Binding Rate, StringFormat='{}{0:0.##}%'}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="3" Text="{Binding Amount, StringFormat='Retenido USD {0:N2}'}" VerticalAlignment="Center" />
+              <Button Grid.Column="4" Content="Quitar" Command="{Binding $parent[ItemsControl].((vm:PurchaseIncomeWithholdingForm)DataContext).RemoveLineCommand}"
+                      CommandParameter="{Binding}" />
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

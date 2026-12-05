@@ -96,4 +96,5 @@ código, base, porcentaje y valor. La primera cobertura se limita a los concepto
 312C de tarifa fija según **TABLAS RETENCIONES**, tabla 3.10, vigencia desde el 2026-08-06.
 La vista previa muestra el total registrado de renta asociado a la compra. Una compra sin ese
 comprobante no acredita ausencia de retención. Siguen pendientes las retenciones de IVA, las
-retenciones recibidas en ventas y el formulario de captura en Orvix.
+retenciones recibidas en ventas. En Orvix, **Registrar retención de renta (AIR)** aparece al habilitar
+el comprobante fiscal de compra. Cada concepto se agrega antes de guardar el borrador.

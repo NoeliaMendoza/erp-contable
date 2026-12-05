@@ -16,10 +16,11 @@ public sealed class PurchasesFrontendTests
     private const string Created = """{"id":"0195a000-0000-7000-8000-000000000001","identificationType":"06","identificationNumber":"AB123","name":"Proveedor","email":null,"phone":null,"address":null,"isActive":true}""";
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public async Task Registrar_carga_catalogos_y_envia_las_lineas_del_borrador(bool credit, bool fiscal)
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, true, true)]
+    public async Task Registrar_carga_catalogos_y_envia_las_lineas_del_borrador(bool credit, bool fiscal, bool withhold)
     {
         var requests = new List<HttpRequestMessage>();
         var draft = DraftPurchase();
@@ -93,6 +94,34 @@ public sealed class PurchasesFrontendTests
             form.Vat = 4.5m;
             form.DocumentTotal = 34.5m;
             form.PaymentMethodCodes = "01, 20";
+            if (withhold)
+            {
+                var air = form.IncomeWithholding;
+                air.Include = true;
+                await vm.RegisterCommand.ExecuteAsync(null);
+                Assert.Contains("retención", vm.ErrorMessage, StringComparison.Ordinal);
+                Assert.DoesNotContain(requests, request => request.Method == HttpMethod.Post);
+                air.IssueDate = new DateTime(2032, 3, 6);
+                air.Establishment = "001";
+                air.EmissionPoint = "002";
+                air.Sequential = "000000004";
+                air.Authorization = "1234567890";
+                air.AddLineCommand.Execute(null);
+                Assert.NotNull(air.LineError);
+                air.Code = "312";
+                air.Basis = 20m;
+                air.Rate = 2m;
+                air.Amount = 0.4m;
+                air.AddLineCommand.Execute(null);
+                Assert.Null(air.LineError);
+                air.Code = "312C";
+                air.Basis = 10m;
+                air.Rate = 1.75m;
+                air.Amount = 0.18m;
+                await vm.RegisterCommand.ExecuteAsync(null);
+                Assert.DoesNotContain(requests, request => request.Method == HttpMethod.Post);
+                air.AddLineCommand.Execute(null);
+            }
         }
         await vm.RegisterCommand.ExecuteAsync(null);
 
@@ -117,6 +146,16 @@ public sealed class PurchasesFrontendTests
             Assert.Equal(4.5m, fiscalBody.GetProperty("vat").GetDecimal());
             Assert.Equal(34.5m, fiscalBody.GetProperty("documentTotal").GetDecimal());
             Assert.Equal(["01", "20"], fiscalBody.GetProperty("paymentMethodCodes").EnumerateArray().Select(item => item.GetString()));
+            var incomeWithholding = fiscalBody.GetProperty("incomeWithholding");
+            if (withhold)
+            {
+                Assert.Equal("000000004", incomeWithholding.GetProperty("sequential").GetString());
+                var concepts = incomeWithholding.GetProperty("lines").EnumerateArray().ToArray();
+                Assert.Equal(["312", "312C"], concepts.Select(item => item.GetProperty("code").GetString()));
+                Assert.Equal(0.58m, concepts.Sum(item => item.GetProperty("amount").GetDecimal()));
+            }
+            else
+                Assert.Equal(JsonValueKind.Null, incomeWithholding.ValueKind);
         }
         else
             Assert.Equal(JsonValueKind.Null, fiscalBody.ValueKind);
@@ -127,6 +166,7 @@ public sealed class PurchasesFrontendTests
         Assert.Null(vm.DueDate);
         Assert.False(vm.IncludeFiscalDocument);
         Assert.Null(vm.FiscalForm.DocumentTotal);
+        Assert.Empty(vm.FiscalForm.IncomeWithholding.Lines);
     }
 
     [Fact]

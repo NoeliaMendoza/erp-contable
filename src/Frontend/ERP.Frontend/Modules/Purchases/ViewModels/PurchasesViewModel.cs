@@ -132,7 +132,16 @@ public sealed partial class PurchasesViewModel : ViewModelBase
             return;
         }
 
-        var fiscalDocument = IncludeFiscalDocument ? FiscalForm.Read() : null;
+        var withholdingForm = FiscalForm.IncomeWithholding;
+        var includeWithholding = IncludeFiscalDocument && withholdingForm.Include;
+        var withholding = includeWithholding ? withholdingForm.Read() : null;
+        if (includeWithholding && withholding is null)
+        {
+            ErrorMessage = "Complete el comprobante de retención y agregue todos los conceptos antes de registrar la compra.";
+            return;
+        }
+
+        var fiscalDocument = IncludeFiscalDocument ? FiscalForm.Read(withholding) : null;
         var registrationDate = IncludeFiscalDocument && FiscalForm.RegistrationDate is { } registration
             ? DateOnly.FromDateTime(registration) : (DateOnly?)null;
         if (IncludeFiscalDocument && (fiscalDocument is null || registrationDate is null))

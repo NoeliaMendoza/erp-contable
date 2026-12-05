@@ -38,7 +38,12 @@ public sealed record RegisterPurchaseRequest(Guid SupplierId, DateOnly? Purchase
 public sealed record PurchaseFiscalRequest(string DocumentType, string SupportCode, DateOnly IssueDate,
     string Establishment, string EmissionPoint, string Sequential, string Authorization,
     decimal NotSubjectBase, decimal ZeroRateBase, decimal TaxedBase, decimal ExemptBase, decimal Ice, decimal Vat, decimal DocumentTotal,
-    IReadOnlyList<string>? PaymentMethodCodes = null);
+    IReadOnlyList<string>? PaymentMethodCodes = null, PurchaseIncomeWithholdingInput? IncomeWithholding = null);
+
+public sealed record PurchaseIncomeWithholdingInput(DateOnly IssueDate, string Establishment, string EmissionPoint,
+    string Sequential, string Authorization, IReadOnlyList<PurchaseIncomeWithholdingLineInput> Lines);
+
+public sealed record PurchaseIncomeWithholdingLineInput(string Code, decimal Basis, decimal Rate, decimal Amount);
 
 public sealed record PurchaseLineItem(Guid Id, Guid ProductId, string Code, string Name, string UnitCode,
     decimal Quantity, decimal UnitCost, decimal LineCost);
