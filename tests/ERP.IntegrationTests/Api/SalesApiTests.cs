@@ -104,8 +104,10 @@ public sealed class SalesApiTests(PostgresFixture db)
         Assert.Equal(HttpStatusCode.NotFound, foreignRead.StatusCode);
     }
 
-    [Fact]
-    public async Task Venta_a_credito_usa_cuentas_por_cobrar_y_consulta_antiguedad_por_cliente()
+    [Theory]
+    [InlineData(null, "05")]
+    [InlineData("1799999990001", "04")]
+    public async Task Venta_a_credito_usa_cuentas_por_cobrar_y_consulta_antiguedad_por_cliente(string? ruc, string expectedAtsCode)
     {
         var codes = CreatePostingAccountCodes();
         await using var api = new ErpApiFactory(db);
@@ -114,7 +116,7 @@ public sealed class SalesApiTests(PostgresFixture db)
         await EnsureOpenYearAsync(andina, 2026);
         await CreatePostingAccountsAsync(andina, codes);
         var (product, warehouse) = await CreateStockedProductAsync(api, andina);
-        var customer = await CreateCustomerAsync(andina);
+        var customer = await CreateCustomerAsync(andina, ruc);
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var dueDates = new[] { today, today.AddDays(-15), today.AddDays(-45), today.AddDays(-75), today.AddDays(-100) };
         var sales = new List<SaleResponse>();
@@ -143,7 +145,9 @@ public sealed class SalesApiTests(PostgresFixture db)
         var correction = (await correctionResponse.Content.ReadFromJsonAsync<SaleReturnResponse>(Ct))!;
         var atsUrl = $"/api/v1/reporting/ats/preview?year={today.Year}&month={today.Month}";
         var ats = (await andina.GetFromJsonAsync<AtsPreviewResponse>(atsUrl, Ct))!;
-        Assert.Contains(ats.Documents, row => row.DocumentId == sales[0].Id && row.Issues.Any(issue => issue.Code == "ats_sale_manual_support_missing"));
+        var atsSale = Assert.Single(ats.Documents, row => row.DocumentId == sales[0].Id);
+        Assert.Equal(expectedAtsCode, atsSale.CounterpartyAtsCode);
+        Assert.Contains(atsSale.Issues, issue => issue.Code == "ats_sale_manual_support_missing");
         Assert.Contains(ats.Documents, row => row.DocumentId == correction.CorrectionId && row.Kind == "saleReturn");
 
         var statement = await andina.GetFromJsonAsync<CustomerStatement>(
@@ -758,7 +762,7 @@ public sealed class SalesApiTests(PostgresFixture db)
             token => accounting.JournalEntries.CountAsync(entry => entry.IdempotencyKey == idempotencyKey, token), Ct));
     }
 
-    private static async Task<CustomerResponse> CreateCustomerAsync(HttpClient client)
+    private static async Task<CustomerResponse> CreateCustomerAsync(HttpClient client, string? ruc = null)
     {
         var digits = new int[10];
         digits[0] = 1;
@@ -775,7 +779,7 @@ public sealed class SalesApiTests(PostgresFixture db)
         digits[9] = (10 - sum % 10) % 10;
         var number = string.Concat(digits);
         using var response = await client.PostAsJsonAsync("/api/v1/customers",
-            new SaveCustomerRequest("05", number, "Cliente de venta", null, null, null), Ct);
+            new SaveCustomerRequest(ruc is null ? "05" : "04", ruc ?? number, "Cliente de venta", null, null, null), Ct);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<CustomerResponse>(Ct))!;
     }

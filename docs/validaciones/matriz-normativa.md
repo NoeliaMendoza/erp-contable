@@ -15,7 +15,7 @@ Estados: **Verificado (portal)** = consultado en el sitio oficial en la fecha in
 | 9 | Retenciones en la fuente IR e IVA (códigos y porcentajes) | Resoluciones SRI vigentes | — | — | **Pendiente** | Compras | — | Int. 4 |
 | 10 | Validación de cédula (módulo 10) y estructura de RUC | Registro Civil / SRI | — | — | **Pendiente** de fuente oficial (algoritmo de dominio público implementado) | Ecuador | `EcuadorIdValidatorTests` | Int. 3 |
 | 11 | Ficha técnica del ATS | [Ficha técnica oficial](https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/72d717c2-88ed-47b7-baba-50b87b7198b7/Ficha%20Tecnica%20Transaccional%20Simplificado%20ATS.pdf) | Actualización 2025-02-07 según el portal | 2026-12-05 | Verificado (portal y PDF). La aplicabilidad por tipo de comprobante está pendiente de revisión antes de habilitar la exportación | Reportes / ATS | Comparación con la ficha y el programa del período | Miasoled |
-| 11a | Catálogo ATS | [Catálogo oficial XLS](https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/e6a826af-b22c-40bb-8752-d711f293b8f9/Catalogo_ATS.xls) | Actualización 2026-08-06 según el portal | 2026-12-05 | Verificado (portal). Contenido y códigos pendientes de cotejo | Reportes / ATS | Validación de códigos y vigencias | Miasoled |
+| 11a | Catálogo ATS | [Catálogo oficial XLS](https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/e6a826af-b22c-40bb-8752-d711f293b8f9/Catalogo_ATS.xls) | Actualización 2026-08-06 según el portal. Copia aportada, SHA-256 `1BDD44CEDD0A2B27113C29D34A0D88DC886E05B7989560173A8670B25DBC9C7D` | 2026-12-05 | La hoja de retenciones contiene una vigencia que comienza el 2026-08-06. Tabla 2 verificada para los tipos del ERP. Queda pendiente incorporar las demás tablas y cotejar la huella contra una descarga directa | Reportes / ATS | `AtsIdentificationCatalogTests` | Miasoled |
 | 11b | XSD oficial del ATS | [Esquema oficial](https://descargas.sri.gob.ec/download/anexos/ats/ats.xsd) | Publicación 2020-12-02 según el portal. Copia `sri-ats.xsd`, SHA-256 `4756FE58C139AFF5073137CA3B2E66F7A6A55B096861C682B007D5F99B276A9A` | 2026-12-05 | Copia oficial fijada en el repositorio | Reportes / ATS | `AtsSchemaValidatorTests` | Miasoled |
 | 11c | Programa y ejemplo del ATS | [Anexos y guías del SRI](https://www.sri.gob.ec/web/intersri/formularios-e-instructivos1) | Programa ATS v1.19.0 del 2026-09-23 para septiembre de 2026 en adelante. Ejemplo XML publicado el 2016-09-07 | 2026-12-05 | Verificado (portal). Comparación con el programa del período pendiente | Reportes / ATS | Validar con el programa aplicable al período | Miasoled |
 | 12 | Plan de cuentas / NIIF / Superintendencia de Compañías | Supercias | — | — | **Pendiente** | Contabilidad | — | Int. 2 |
@@ -57,3 +57,28 @@ encima de los documentos asociados a cada observación.
 El validador estructural devuelve la ruta del elemento XML. Al construir el anexo, los elementos
 pueden anotarse en memoria con el tipo e identificador del documento fuente. La anotación sirve
 para diagnosticar el documento con error y no forma parte del archivo XML.
+
+El tipo de identificación de referencia en la vista previa se obtiene de la ficha actual del
+proveedor o cliente, usando la tabla 2 de **TABLAS REFERENCIALES**, filas 23–30. Para el XML se
+requiere verificar el tipo y número contra el comprobante fiscal. La tabla diferencia los códigos
+de compra y venta, aunque la identificación sea del mismo tipo.
+
+Para compras ordinarias se cotejaron las filas 47–53 de la tabla 4 y 95–112 de la tabla 5 de
+**TABLAS REFERENCIALES**. El validador aplica la compatibilidad entre tipo de comprobante y sustento
+y la vigencia del sustento a la fecha del comprobante. La cobertura inicial incluye factura, nota o
+boleta de venta, liquidación de compra, nota de crédito y nota de débito. Los demás comprobantes
+requieren sus reglas específicas. La vista previa señala por separado el tipo y el sustento cuando
+faltan en la compra. La validación del par no sustituye la verificación del comprobante completo.
+
+`POST /api/v1/purchases` admite el objeto opcional `fiscalDocument` con tipo, sustento, fecha de
+emisión, establecimiento, punto de emisión, secuencial, autorización, bases, IVA, ICE y total.
+`purchaseDate` se usa como fecha de registro. Se guarda una copia del tipo y número de identificación
+del proveedor en ese momento. Las bases más IVA e ICE deben sumar el total fiscal declarado.
+El costo de inventario y el total fiscal se mantienen en campos distintos. La vista previa usa el
+IVA capturado en las compras confirmadas y conserva los avisos de faltantes en compras anteriores.
+La autorización se valida por formato en esta etapa. La exportación sigue bloqueada por las reglas
+y datos pendientes del período.
+
+En Orvix, **Compras → Registrar comprobante fiscal para el ATS** habilita la captura del comprobante
+al registrar el borrador. Los importes ausentes se deben declarar expresamente como cero cuando no
+apliquen. El documento entra en la vista previa del ATS cuando se confirma la compra.

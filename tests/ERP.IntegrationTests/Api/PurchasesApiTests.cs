@@ -137,7 +137,9 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
         Assert.False(preview.CanExport);
         var source = Assert.Single(preview.Documents, row => row.DocumentId == confirmed.Id);
         Assert.Equal(30m, source.Total);
+        Assert.Equal("03", source.CounterpartyAtsCode);
         Assert.Null(source.Tax);
+        Assert.Contains(source.Issues, issue => issue.Code == "ats_purchase_document_type_missing");
         Assert.Contains(source.Issues, issue => issue.Code == "ats_purchase_support_missing");
         var foreignPreview = (await pacifico.GetFromJsonAsync<AtsPreviewResponse>(atsUrl, Ct))!;
         Assert.DoesNotContain(foreignPreview.Documents, row => row.DocumentId == confirmed.Id);
@@ -147,6 +149,31 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
         Assert.Empty(emptyPreview.Documents);
         Assert.Contains(emptyPreview.Issues, issue => issue.Code == "ats_period_empty");
         Assert.Contains(emptyPreview.Issues, issue => issue.Code == "ats_withholding_source_unavailable");
+
+        var fiscal = new PurchaseFiscalDocumentRequest("01", "06", confirmed.PurchaseDate, "001", "002", "000000001", "1234567890",
+            0m, 0m, 10m, 0m, 0m, 1.5m, 11.5m);
+        var request = new RegisterPurchaseRequest(confirmed.SupplierId, confirmed.PurchaseDate, [new(product.Id, 1m, 10m)],
+            FiscalDocument: fiscal);
+        using var inconsistent = await andina.PostAsJsonAsync("/api/v1/purchases",
+            request with { FiscalDocument = fiscal with { DocumentTotal = 11m } }, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, inconsistent.StatusCode);
+        Assert.Equal("purchase_fiscal_total_mismatch",
+            (await inconsistent.Content.ReadFromJsonAsync<JsonObject>(Ct))?["code"]?.GetValue<string>());
+
+        using var registered = await andina.PostAsJsonAsync("/api/v1/purchases", request, Ct);
+        registered.EnsureSuccessStatusCode();
+        var fiscalPurchase = (await registered.Content.ReadFromJsonAsync<PurchaseResponse>(Ct))!;
+        await ConfirmAsync(andina, $"/api/v1/purchases/{fiscalPurchase.Id:D}/confirm");
+        var saved = (await andina.GetFromJsonAsync<PurchaseResponse>($"/api/v1/purchases/{fiscalPurchase.Id:D}", Ct))!;
+        Assert.Equal(11.5m, saved.FiscalDocument!.DocumentTotal);
+        Assert.Equal(10m, saved.TotalCost);
+        var fiscalPreview = (await andina.GetFromJsonAsync<AtsPreviewResponse>(atsUrl, Ct))!;
+        var fiscalSource = Assert.Single(fiscalPreview.Documents, row => row.DocumentId == fiscalPurchase.Id);
+        Assert.Equal(1.5m, fiscalSource.Tax);
+        Assert.DoesNotContain(fiscalSource.Issues, issue => issue.Code == "ats_purchase_support_missing"
+            || issue.Code == "ats_purchase_document_type_missing" || issue.Code == "ats_purchase_tax_breakdown_missing");
+        using var foreignFiscal = await pacifico.GetAsync($"/api/v1/purchases/{fiscalPurchase.Id:D}", Ct);
+        Assert.Equal(HttpStatusCode.NotFound, foreignFiscal.StatusCode);
     }
 
     [Theory]

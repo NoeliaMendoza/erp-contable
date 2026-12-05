@@ -24,7 +24,7 @@ public sealed class AtsPreviewService(IEnumerable<IAtsDocumentSource> sources)
         var issues = new List<AtsIssue>
         {
             new("ats_withholding_source_unavailable", "error", "No se dispone de una fuente de retenciones del período."),
-            new("ats_catalog_rules_unverified", "error", "Falta cotejar los códigos y vigencias del catálogo oficial."),
+            new("ats_catalog_rules_pending", "error", "Falta completar las reglas del catálogo ATS para comprobantes, sustento, formas de pago y retenciones."),
         };
         if (ordered.Length == 0)
             issues.Add(new("ats_period_empty", "warning", "No se encontraron compras ni ventas en este período."));

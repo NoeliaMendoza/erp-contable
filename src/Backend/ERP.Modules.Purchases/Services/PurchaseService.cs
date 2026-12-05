@@ -62,11 +62,14 @@ public sealed class PurchaseService(
 
             var now = clock.GetUtcNow();
             var purchaseDate = request.PurchaseDate ?? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, EcuadorTimeZone).DateTime);
+            var fiscalDocument = request.FiscalDocument is { } fiscal
+                ? PurchaseFiscalDocumentRegistration.Create(fiscal, supplier, purchaseDate)
+                : null;
             var id = Guid.CreateVersion7();
             var purchase = Purchase.Create(id, tenant.RequireTenantId(), $"C-{id:N}"[..30], supplier.Id, supplier.Name,
                 purchaseDate, warehouse.WarehouseId,
                 request.Lines.Select(line => new PurchaseLineData(productById[line.ProductId], line.Quantity, line.UnitCost)).ToArray(),
-                now, tenant.UserId, request.DueDate);
+                now, tenant.UserId, request.DueDate, fiscalDocument);
 
             db.Purchases.Add(purchase);
             await db.SaveChangesAsync(token);
@@ -272,7 +275,8 @@ public sealed class PurchaseService(
         purchase.Id, purchase.Number, purchase.SupplierId, purchase.SupplierName, purchase.PurchaseDate,
         purchase.WarehouseId, purchase.Status.ToString(), purchase.TotalCost, purchase.StockMovementId,
         purchase.JournalEntryId, purchase.Lines.Select(line => new PurchaseLineResponse(line.Id,
-            line.ProductId, line.Code, line.Name, line.UnitCode, line.Quantity, line.UnitCost, line.LineCost)).ToArray(), purchase.DueDate);
+            line.ProductId, line.Code, line.Name, line.UnitCode, line.Quantity, line.UnitCost, line.LineCost)).ToArray(), purchase.DueDate,
+        purchase.FiscalDocument);
 
     private static string Contains(string term) =>
         "%" + term.Replace("\\", "\\\\", StringComparison.Ordinal)

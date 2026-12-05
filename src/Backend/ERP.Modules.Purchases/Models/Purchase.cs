@@ -28,6 +28,7 @@ public sealed class Purchase : ITenantOwned
     public Guid WarehouseId { get; private set; }
     public PurchaseStatus Status { get; private set; }
     public decimal TotalCost { get; private set; }
+    public PurchaseFiscalDocument? FiscalDocument { get; private set; }
     public Guid? StockMovementId { get; private set; }
     public Guid? JournalEntryId { get; private set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
@@ -38,7 +39,7 @@ public sealed class Purchase : ITenantOwned
 
     public static Purchase Create(Guid id, Guid tenantId, string number, Guid supplierId, string supplierName,
         DateOnly purchaseDate, Guid warehouseId, IReadOnlyCollection<PurchaseLineData> lines,
-        DateTimeOffset nowUtc, Guid? userId, DateOnly? dueDate = null)
+        DateTimeOffset nowUtc, Guid? userId, DateOnly? dueDate = null, PurchaseFiscalDocument? fiscalDocument = null)
     {
         if (id == Guid.Empty || tenantId == Guid.Empty || supplierId == Guid.Empty || warehouseId == Guid.Empty)
             throw new DomainException("purchase_identity_invalid", "La compra, empresa, proveedor y bodega deben ser válidos.");
@@ -62,6 +63,7 @@ public sealed class Purchase : ITenantOwned
             SupplierName = supplierName.Trim(),
             PurchaseDate = purchaseDate,
             DueDate = dueDate,
+            FiscalDocument = fiscalDocument,
             WarehouseId = warehouseId,
             Status = PurchaseStatus.Draft,
             CreatedAtUtc = nowUtc,

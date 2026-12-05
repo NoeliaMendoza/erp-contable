@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using ERP.Modules.Purchases.Models;
 
 namespace ERP.Modules.Purchases.Dtos;
 
@@ -11,7 +12,7 @@ public sealed record RegisterPurchaseRequest(
     [property: JsonRequired] Guid SupplierId,
     DateOnly? PurchaseDate,
     [property: JsonRequired] IReadOnlyList<RegisterPurchaseLineRequest> Lines,
-    DateOnly? DueDate = null);
+    DateOnly? DueDate = null, PurchaseFiscalDocumentRequest? FiscalDocument = null);
 
 public sealed record PurchaseLineResponse(
     Guid Id,
@@ -35,7 +36,7 @@ public sealed record PurchaseResponse(
     Guid? StockMovementId,
     Guid? JournalEntryId,
     IReadOnlyList<PurchaseLineResponse> Lines,
-    DateOnly? DueDate = null);
+    DateOnly? DueDate = null, PurchaseFiscalDocument? FiscalDocument = null);
 
 public sealed record CancelPurchaseRequest(
     [property: JsonRequired] Guid CorrectionId,

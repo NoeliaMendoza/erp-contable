@@ -1,4 +1,5 @@
 
+using System.Text.Json;
 using ERP.BuildingBlocks.Tenancy;
 using ERP.Infrastructure.Persistence;
 using ERP.Infrastructure.Tenancy;
@@ -90,6 +91,9 @@ public sealed class PurchasesDbContext(
             b.Property(x => x.PayableAccountCode).HasMaxLength(40);
             b.Property(x => x.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
             b.Property(x => x.TotalCost).HasPrecision(18, 2);
+            b.Property(x => x.FiscalDocument).HasColumnType("jsonb").HasConversion(
+                document => JsonSerializer.Serialize(document, (JsonSerializerOptions?)null),
+                json => JsonSerializer.Deserialize<PurchaseFiscalDocument>(json, (JsonSerializerOptions?)null));
             b.Ignore(x => x.ReceiptIdempotencyKey);
             b.HasOne<Supplier>().WithMany().HasForeignKey(x => new { x.TenantId, x.SupplierId })
                 .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);

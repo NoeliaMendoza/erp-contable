@@ -1,6 +1,7 @@
 using ERP.Infrastructure.Persistence;
 using ERP.Modules.Sales.Data;
 using ERP.Modules.Sales.Models;
+using ERP.Tributario.Identification;
 using ERP.Tributario.Sri;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,7 +14,18 @@ public sealed class SaleAtsDocumentSource(SalesDbContext db) : IAtsDocumentSourc
         {
             var sales = await db.Sales.AsNoTracking().Where(sale => sale.Status == SaleStatus.Confirmed
                 && sale.SaleDate >= from && sale.SaleDate <= through)
-                .Select(sale => new { sale.Id, sale.Number, sale.SaleDate, sale.Total, sale.Subtotal, sale.TaxTotal, sale.ElectronicStatus })
+                .Select(sale => new
+                {
+                    sale.Id,
+                    sale.Number,
+                    sale.SaleDate,
+                    sale.Total,
+                    sale.Subtotal,
+                    sale.TaxTotal,
+                    sale.ElectronicStatus,
+                    IdentificationType = db.Customers.Where(customer => customer.Id == sale.CustomerId)
+                        .Select(customer => customer.IdentificationType).FirstOrDefault(),
+                })
                 .ToListAsync(token);
             var returns = await db.SaleReturnLines.AsNoTracking()
                 .Join(db.SaleReturns.AsNoTracking().Where(row => row.ReturnDate >= from && row.ReturnDate <= through),
@@ -29,9 +41,12 @@ public sealed class SaleAtsDocumentSource(SalesDbContext db) : IAtsDocumentSourc
                     ? new AtsIssue("ats_sale_manual_support_missing", "error", "Faltan los datos fiscales para clasificar el comprobante manual.")
                     : new AtsIssue("ats_sale_authorization_unverified", "error", "La simulación electrónica no acredita autorización tributaria.");
                 var issues = new List<AtsIssue> { support };
+                var code = AtsIdentificationCatalog.FindCode(EcuadorIdentificationSubject.Customer, sale.IdentificationType, sale.SaleDate);
+                if (code is null)
+                    issues.Add(new AtsIssue("ats_sale_identification_type_missing", "error", "El cliente no tiene un tipo de identificación aplicable al ATS."));
                 if (sale.Subtotal + sale.TaxTotal != sale.Total)
                     issues.Add(new AtsIssue("ats_sale_totals_inconsistent", "error", "El subtotal más los impuestos no coincide con el total registrado."));
-                documents.Add(new AtsSourceDocument("sale", sale.Id, sale.Number, sale.SaleDate, sale.Total, sale.TaxTotal, issues));
+                documents.Add(new AtsSourceDocument("sale", sale.Id, sale.Number, sale.SaleDate, sale.Total, sale.TaxTotal, issues, code));
             }
 
             documents.AddRange(returns.Select(row => new AtsSourceDocument("saleReturn", row.Id, null, row.ReturnDate, row.Total,
