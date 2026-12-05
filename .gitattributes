@@ -4,5 +4,6 @@
 *.axaml text eol=crlf
 *.png binary
 *.ico binary
+docs/validaciones/sri-ats.xsd -text
 *.ps1 text eol=crlf
 .githooks/* text eol=lf

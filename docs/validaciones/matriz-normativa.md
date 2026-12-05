@@ -14,9 +14,24 @@ Estados: **Verificado (portal)** = consultado en el sitio oficial en la fecha in
 | 8 | Tarifa general de IVA vigente y tarifas diferenciadas | Normativa tributaria vigente / SRI | — | — | **Pendiente** (no codificada como constante) | Ecuador | — | Int. 3 |
 | 9 | Retenciones en la fuente IR e IVA (códigos y porcentajes) | Resoluciones SRI vigentes | — | — | **Pendiente** | Compras | — | Int. 4 |
 | 10 | Validación de cédula (módulo 10) y estructura de RUC | Registro Civil / SRI | — | — | **Pendiente** de fuente oficial (algoritmo de dominio público implementado) | Ecuador | `EcuadorIdValidatorTests` | Int. 3 |
-| 11 | ATS y anexos | [SRI formularios e instructivos](https://www.sri.gob.ec/web/intersri/formularios-e-instructivos1) | — | — | **Pendiente** (fase posterior) | Reportes | — | Int. 6 |
+| 11 | Ficha técnica del ATS | [Ficha técnica oficial](https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/72d717c2-88ed-47b7-baba-50b87b7198b7/Ficha%20Tecnica%20Transaccional%20Simplificado%20ATS.pdf) | Actualización 2025-02-07 según el portal | 2026-12-05 | Verificado (portal y PDF). La aplicabilidad por tipo de comprobante está pendiente de revisión antes de habilitar la exportación | Reportes / ATS | Comparación con la ficha y el programa del período | Miasoled |
+| 11a | Catálogo ATS | [Catálogo oficial XLS](https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/e6a826af-b22c-40bb-8752-d711f293b8f9/Catalogo_ATS.xls) | Actualización 2026-08-06 según el portal | 2026-12-05 | Verificado (portal). Contenido y códigos pendientes de cotejo | Reportes / ATS | Validación de códigos y vigencias | Miasoled |
+| 11b | XSD oficial del ATS | [Esquema oficial](https://descargas.sri.gob.ec/download/anexos/ats/ats.xsd) | Publicación 2020-12-02 según el portal. Copia `sri-ats.xsd`, SHA-256 `4756FE58C139AFF5073137CA3B2E66F7A6A55B096861C682B007D5F99B276A9A` | 2026-12-05 | Copia oficial fijada en el repositorio | Reportes / ATS | `AtsSchemaValidatorTests` | Miasoled |
+| 11c | Programa y ejemplo del ATS | [Anexos y guías del SRI](https://www.sri.gob.ec/web/intersri/formularios-e-instructivos1) | Programa ATS v1.19.0 del 2026-09-23 para septiembre de 2026 en adelante. Ejemplo XML publicado el 2016-09-07 | 2026-12-05 | Verificado (portal). Comparación con el programa del período pendiente | Reportes / ATS | Validar con el programa aplicable al período | Miasoled |
 | 12 | Plan de cuentas / NIIF / Superintendencia de Compañías | Supercias | — | — | **Pendiente** | Contabilidad | — | Int. 2 |
 | 13 | Conservación de XML autorizados y RIDE | Normativa SRI | — | — | **Pendiente** | SRI | — | Int. 3 |
 | 14 | Facturador Electrónico Gratuito disponible para descarga hasta 31-dic-2026 (referencia de mercado) | Portal SRI | — | 2026-11-13 | Verificado (portal) | — | — | — |
 
 Nada en esta tabla implica cumplimiento u homologación. Actualizar en cada PR tributario.
+
+Para el ATS, las compras del ERP conservan el proveedor y el costo de inventario, pero faltan datos
+fiscales del comprobante, sustento tributario y desglose de bases e impuestos. Ventas conserva importes
+e IVA y puede generar factura simulada; la simulación no prueba autorización del SRI. No se identificó
+un registro transaccional de retenciones en la rama revisada. La vista previa deberá señalar estos
+faltantes por documento y bloquear la exportación cuando afecten campos obligatorios. El total de
+inventario o un asiento contable, por sí solos, no clasifican un comprobante manual.
+
+El [ejemplo XML del SRI de 2016](https://descargas.sri.gob.ec/download/anexos/ats/Ejemplo%20de%20archivo%20en%20XML.xml)
+pasó la validación estructural con la copia del XSD, sin diagnósticos. Su SHA-256 es
+`4EAB10E89468F2D5848BBD788441887CE926F678667BA5D0DA981B0E01B5E597`. Esta comparación no verifica las
+reglas del programa ATS para septiembre de 2026 en adelante.
