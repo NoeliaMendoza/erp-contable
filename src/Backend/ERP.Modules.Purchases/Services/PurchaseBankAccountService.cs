@@ -10,10 +10,16 @@ using Microsoft.EntityFrameworkCore;
 namespace ERP.Modules.Purchases.Services;
 
 public sealed class PurchaseBankAccountService(PurchasesDbContext db, ITenantContext tenant, TimeProvider clock,
-    SharedTenantTransactionContext transaction, IAccountingPeriodService periods)
+    SharedTenantTransactionContext transaction, IAccountingPeriodService periods) : IBankAccountDirectory
 {
     public Task<List<PurchaseBankAccountResponse>> ListActiveAsync(CancellationToken ct) =>
         ListAsync(includeInactive: false, ct);
+
+    public Task<string> RequireActiveLedgerCodeAsync(Guid bankId, CancellationToken ct) =>
+        db.InTenantTransactionAsync(transaction, async token =>
+            await db.BankAccounts.AsNoTracking().Where(bank => bank.Id == bankId && bank.IsActive)
+                .Select(bank => bank.LedgerAccountCode).SingleOrDefaultAsync(token)
+            ?? throw new NotFoundException("Cuenta bancaria activa", bankId), ct);
 
     public Task<List<PurchaseBankAccountResponse>> ListForReconciliationAsync(CancellationToken ct) =>
         ListAsync(includeInactive: true, ct);

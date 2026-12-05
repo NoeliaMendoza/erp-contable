@@ -54,6 +54,7 @@ public sealed partial class SaleService
             throw new DomainException("sale_return_date_invalid", "Ingrese una fecha igual o posterior a la venta, dentro del mismo período mensual.");
         }
 
+        await RequireNoCollectionsForCorrectionAsync(id, ct);
         var originals = sale.Lines.ToDictionary(l => l.Id);
         var previous = await db.SaleReturnLines.AsNoTracking().Where(l => l.SaleId == id)
             .GroupBy(l => l.SaleLineId).Select(g => new { Id = g.Key, Quantity = g.Sum(l => l.Quantity) })

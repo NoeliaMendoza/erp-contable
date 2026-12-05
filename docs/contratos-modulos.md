@@ -718,6 +718,15 @@ una asociación uno a uno. El movimiento debe ser un egreso de la misma cuenta y
 del pago. Las fechas y referencias se muestran para revisión manual. Un reintento con la misma pareja
 devuelve el vínculo original. Reutilizar un movimiento o pago en otra asociación devuelve 409.
 La conciliación utiliza el asiento que ya generó el pago.
+
+Ventas registra cobros bancarios de ventas a crédito confirmadas con
+`POST /api/v1/sales/{saleId}/collections` y permiso `sales.receivables.collect`.
+Recibe `idempotencyKey`, `date`, `amount`, `bankAccountId` y `reference`. Valida el saldo,
+la cuenta bancaria activa de la empresa y el período contable. El asiento debita la cuenta del
+banco y acredita la cuenta por cobrar del asiento original de la venta. El cobro y el asiento
+se confirman en la misma transacción. El estado de cuenta resta cobros y devoluciones.
+La cancelación y la devolución de una venta con cobros requieren un flujo de reintegro.
+Contabilidad identifica el asiento con origen `sales/collection` y el UUID del cobro.
 Una asociación nueva exige períodos abiertos para la fecha del movimiento y la fecha del pago.
 El reintento de la pareja original sigue devolviendo el vínculo después del cierre.
 `POST /movements/{movementId}/discard` recibe `reason` de 1 a 250 caracteres y descarta una partida

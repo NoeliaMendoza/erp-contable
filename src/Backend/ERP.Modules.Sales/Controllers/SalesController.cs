@@ -55,4 +55,9 @@ public sealed class SalesController(SaleService service) : ApiControllerBase
     [HttpGet("{id:guid}")]
     [RequirePermission(SalesPermissions.InvoicesRead)]
     public Task<SaleResponse> Get(Guid id, CancellationToken ct) => service.GetAsync(id, ct);
+
+    [HttpPost("{id:guid}/collections")]
+    [RequirePermission(SalesPermissions.ReceivablesCollect)]
+    public Task<SaleCollectionResponse> Collect(Guid id, RegisterSaleCollectionRequest request, CancellationToken ct) =>
+        service.RegisterCollectionAsync(id, request, ct);
 }
