@@ -12,8 +12,38 @@ namespace ERP.Modules.Purchases.Services;
 
 public sealed class PurchaseBankReconciliationService(
     PurchasesDbContext db, ITenantContext tenant, TimeProvider clock, ITrialBalanceService ledger, IPostingAccountMap postingAccounts,
-    SharedTenantTransactionContext transaction, IAccountingPeriodService periods, IGeneralLedgerService generalLedger)
+    SharedTenantTransactionContext transaction, IAccountingPeriodService periods, IGeneralLedgerService generalLedger,
+    IBankCollectionDirectory collections)
 {
+    private const string SalesModuleCode = "sales";
+    private const string CollectionSource = "collection";
+    private const int CollectionBankLineNumber = 1;
+
+    public Task<PagedResult<BankCollectionInfo>> ListCollectionCandidatesAsync(Guid bankId, Guid movementId, PageRequest page,
+        CancellationToken ct) =>
+        db.InSharedTenantTransactionAsync(transaction, async token =>
+        {
+            var movement = await db.BankMovements.AsNoTracking().SingleOrDefaultAsync(
+                row => row.Id == movementId && row.BankAccountId == bankId, token)
+                ?? throw new NotFoundException("Movimiento bancario", movementId);
+            if (movement.Amount <= 0 || movement.ReconciledAtUtc.HasValue || movement.DiscardedAtUtc.HasValue)
+                return new PagedResult<BankCollectionInfo>([], 0, page.SafePage, page.SafePageSize);
+
+            const int tolerance = 7;
+            var from = DateOnly.FromDayNumber(Math.Max(0, movement.Date.DayNumber - tolerance));
+            var to = DateOnly.FromDayNumber(Math.Min(DateOnly.MaxValue.DayNumber, movement.Date.DayNumber + tolerance));
+            var candidates = await collections.FindCandidatesAsync(bankId, movement.Amount, from, to, token);
+            var journals = candidates.Select(row => (Guid?)row.JournalEntryId).ToArray();
+            var matches = await db.BankMovements.Where(row => journals.Contains(row.JournalEntryId))
+                .Select(row => row.JournalEntryId).ToListAsync(token);
+            var used = matches.ToHashSet();
+            var pending = candidates.Where(row => !used.Contains(row.JournalEntryId)).ToList();
+            var items = pending.OrderByDescending(row => string.Equals(row.Reference, movement.Reference, StringComparison.OrdinalIgnoreCase))
+                .ThenBy(row => Math.Abs(row.Date.DayNumber - movement.Date.DayNumber)).ThenBy(row => row.Id)
+                .Skip(page.Skip).Take(page.SafePageSize).ToArray();
+            return new PagedResult<BankCollectionInfo>(items, pending.Count, page.SafePage, page.SafePageSize);
+        }, ct);
+
     public Task<PagedResult<LedgerMatchLine>> ListJournalCandidatesAsync(Guid bankId, Guid movementId, PageRequest page, CancellationToken ct) =>
         db.InSharedTenantTransactionAsync(transaction, async token =>
         {
@@ -87,7 +117,7 @@ public sealed class PurchaseBankReconciliationService(
 
     public Task<PagedResult<BankMovementResponse>> ListMovementsAsync(Guid bankId, bool reconciled, PageRequest page, CancellationToken ct,
         DateOnly? from = null, DateOnly? to = null, bool discarded = false) =>
-        db.InTenantTransactionAsync(async token =>
+        db.InSharedTenantTransactionAsync(transaction, async token =>
         {
             await RequireBankAsync(bankId, token);
             if (from.HasValue != to.HasValue || from > to)
@@ -105,6 +135,16 @@ public sealed class PurchaseBankReconciliationService(
                 .Select(movement => new BankMovementResponse(movement.Id, movement.Date, movement.Reference, movement.Amount,
                     movement.Description, movement.PurchasePaymentId, movement.ReconciledAtUtc,
                     movement.DiscardReason, movement.DiscardedAtUtc, movement.JournalEntryId, movement.JournalLineNumber)).ToListAsync(token);
+            var journalIds = items.Where(row => row.JournalEntryId.HasValue).Select(row => row.JournalEntryId!.Value).Distinct().ToArray();
+            if (journalIds.Length > 0)
+            {
+                var linked = await collections.FindIdsByJournalAsync(journalIds, token);
+                for (var i = 0; i < items.Count; i++)
+                {
+                    if (items[i].JournalEntryId is { } journalId && linked.TryGetValue(journalId, out var collectionId))
+                        items[i] = items[i] with { CollectionId = collectionId };
+                }
+            }
             return new PagedResult<BankMovementResponse>(items, total, page.SafePage, page.SafePageSize);
         }, ct);
 
@@ -172,36 +212,70 @@ public sealed class PurchaseBankReconciliationService(
 
     public Task<BankMovementResponse> ReconcileJournalLineAsync(Guid bankId, Guid movementId,
         ReconcileBankJournalLineRequest request, CancellationToken ct) =>
+        db.InSharedTenantTransactionAsync(transaction,
+            token => ReconcileJournalLineCoreAsync(bankId, movementId, request, null, token), ct);
+
+    public Task<BankMovementResponse> ReconcileCollectionAsync(Guid bankId, Guid movementId, Guid collectionId, CancellationToken ct) =>
         db.InSharedTenantTransactionAsync(transaction, async token =>
         {
-            if (request.JournalEntryId == Guid.Empty || request.LineNumber <= 0)
-                throw new DomainException("bank_reconciliation_journal_line_required", "Seleccione una línea del asiento.");
-
-            var movement = await LockMovementAsync(bankId, movementId, token);
-            if (movement.JournalEntryId == request.JournalEntryId && movement.JournalLineNumber == request.LineNumber)
-                return ToResponse(movement);
-            RequirePendingMovement(movement);
-
-            // Una cuenta contable puede estar vinculada a más de una cuenta bancaria.
-            var lockKey = $"{tenant.RequireTenantId():D}|purchases:journal-line:{request.JournalEntryId:D}:{request.LineNumber}";
-            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", token);
-            if (await db.BankMovements.AnyAsync(row => row.JournalEntryId == request.JournalEntryId
-                && row.JournalLineNumber == request.LineNumber, token))
-                throw new ConflictException("bank_journal_line_already_reconciled", "La línea del asiento ya está conciliada.");
-
-            var accountCode = await db.BankAccounts.Where(bank => bank.Id == bankId)
-                .Select(bank => bank.LedgerAccountCode).SingleAsync(token);
-            var line = await generalLedger.FindPostedLineAsync(request.JournalEntryId, request.LineNumber, accountCode, token)
-                ?? throw new NotFoundException("Línea de asiento bancario", request.JournalEntryId);
-            if (line.Amount != movement.Amount || (line.SourceModule == PurchasesModule.Module && line.SourceDocumentType == "payment"))
-                throw new DomainException("bank_reconciliation_journal_line_mismatch",
-                    "La línea debe coincidir con el importe y el sentido del movimiento. Los pagos de compra se concilian como transferencias.");
-
-            await RequireOpenDatesAsync(movement.Date, line.AccountingDate, token);
-            movement.ReconcileJournalLine(line.JournalEntryId, line.LineNumber, clock.GetUtcNow(), tenant.UserId);
-            await db.SaveChangesAsync(token);
-            return ToResponse(movement);
+            var collection = await collections.FindAsync(collectionId, token)
+                ?? throw new NotFoundException("Cobro de cliente", collectionId);
+            if (collection.BankAccountId != bankId)
+                throw new NotFoundException("Cobro de cliente", collectionId);
+            return await ReconcileJournalLineCoreAsync(bankId, movementId,
+                new ReconcileBankJournalLineRequest(collection.JournalEntryId, CollectionBankLineNumber), collection, token);
         }, ct);
+
+    private async Task<BankMovementResponse> ReconcileJournalLineCoreAsync(Guid bankId, Guid movementId,
+        ReconcileBankJournalLineRequest request, BankCollectionInfo? collection, CancellationToken token)
+    {
+        if (request.JournalEntryId == Guid.Empty || request.LineNumber <= 0)
+            throw new DomainException("bank_reconciliation_journal_line_required", "Seleccione una línea del asiento.");
+
+        var movement = await LockMovementAsync(bankId, movementId, token);
+        if (movement.JournalEntryId == request.JournalEntryId && movement.JournalLineNumber == request.LineNumber)
+        {
+            var replayedCollection = collection?.Id;
+            if (replayedCollection is null)
+            {
+                var linked = await collections.FindIdsByJournalAsync([request.JournalEntryId], token);
+                if (linked.TryGetValue(request.JournalEntryId, out var id)) replayedCollection = id;
+            }
+            return ToResponse(movement) with { CollectionId = replayedCollection };
+        }
+        RequirePendingMovement(movement);
+
+        // Una cuenta contable puede estar vinculada a más de una cuenta bancaria.
+        var lockKey = $"{tenant.RequireTenantId():D}|purchases:journal-line:{request.JournalEntryId:D}:{request.LineNumber}";
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", token);
+        if (await db.BankMovements.AnyAsync(row => row.JournalEntryId == request.JournalEntryId
+            && row.JournalLineNumber == request.LineNumber, token))
+            throw new ConflictException("bank_journal_line_already_reconciled", "La línea del asiento ya está conciliada.");
+
+        var accountCode = await db.BankAccounts.Where(bank => bank.Id == bankId)
+            .Select(bank => bank.LedgerAccountCode).SingleAsync(token);
+        var line = await generalLedger.FindPostedLineAsync(request.JournalEntryId, request.LineNumber, accountCode, token)
+            ?? throw new NotFoundException("Línea de asiento bancario", request.JournalEntryId);
+        if (line.Amount != movement.Amount || (line.SourceModule == PurchasesModule.Module && line.SourceDocumentType == "payment"))
+            throw new DomainException("bank_reconciliation_journal_line_mismatch",
+                "La línea debe coincidir con el importe y el sentido del movimiento. Los pagos de compra se concilian como transferencias.");
+
+        if (line.SourceModule == SalesModuleCode && line.SourceDocumentType == CollectionSource)
+        {
+            collection ??= await collections.FindAsync(line.SourceDocumentId, token);
+            if (collection is null || collection.Id != line.SourceDocumentId || collection.BankAccountId != bankId
+                || collection.JournalEntryId != line.JournalEntryId || line.LineNumber != CollectionBankLineNumber
+                || collection.Amount != movement.Amount)
+                throw new DomainException("bank_reconciliation_collection_mismatch", "El cobro debe corresponder a la cuenta y al ingreso del extracto.");
+        }
+        else if (collection is not null)
+            throw new DomainException("bank_reconciliation_collection_mismatch", "La línea no corresponde al asiento del cobro.");
+
+        await RequireOpenDatesAsync(movement.Date, line.AccountingDate, token);
+        movement.ReconcileJournalLine(line.JournalEntryId, line.LineNumber, clock.GetUtcNow(), tenant.UserId);
+        await db.SaveChangesAsync(token);
+        return ToResponse(movement) with { CollectionId = collection?.Id };
+    }
 
     public Task<BankMovementResponse> DiscardAsync(Guid bankId, Guid movementId, string? reason, CancellationToken ct) =>
         db.InSharedTenantTransactionAsync(transaction, async token =>

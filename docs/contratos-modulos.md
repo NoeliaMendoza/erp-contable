@@ -727,6 +727,12 @@ banco y acredita la cuenta por cobrar del asiento original de la venta. El cobro
 se confirman en la misma transacción. El estado de cuenta resta cobros y devoluciones.
 La cancelación y la devolución de una venta con cobros requieren un flujo de reintegro.
 Contabilidad identifica el asiento con origen `sales/collection` y el UUID del cobro.
+
+`GET /movements/{movementId}/collection-candidates` sugiere cobros de la misma cuenta bancaria por
+importe exacto y hasta siete días de diferencia. Prioriza referencia y fecha.
+`POST /movements/{movementId}/match-collection` recibe `collectionId` y concilia el ingreso con la línea
+bancaria del asiento del cobro. Ambas operaciones se limitan a la empresa activa y requieren `treasury.banks.manage`.
+El vínculo al asiento permite identificar el cobro en `collectionId` sin almacenar una segunda asociación.
 Una asociación nueva exige períodos abiertos para la fecha del movimiento y la fecha del pago.
 El reintento de la pareja original sigue devolviendo el vínculo después del cierre.
 `POST /movements/{movementId}/discard` recibe `reason` de 1 a 250 caracteres y descarta una partida

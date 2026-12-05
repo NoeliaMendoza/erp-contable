@@ -1,5 +1,6 @@
 using ERP.BuildingBlocks.Security;
 using ERP.Infrastructure.Persistence;
+using ERP.Modules.Accounting.Contracts;
 using ERP.Modules.Sales.Data;
 using ERP.Modules.Sales.Services;
 using ERP.Modules.Sales.Validators;
@@ -31,6 +32,7 @@ public static class SalesModule
         services.AddSingleton<IAccessKeyGenerator, SriAccessKeyGenerator>();
         services.AddSingleton<IElectronicDocumentXmlBuilder, SriInvoiceXmlBuilder>();
         services.AddScoped<SaleService>();
+        services.AddScoped<IBankCollectionDirectory, BankCollectionDirectory>();
         services.AddScoped<SalesReportService>();
         services.AddScoped<CustomerService>();
         services.AddValidatorsFromAssemblyContaining<SaveCustomerRequestValidator>();

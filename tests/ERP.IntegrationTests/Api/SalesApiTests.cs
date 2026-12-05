@@ -6,6 +6,7 @@ using ERP.DbMigrator;
 using ERP.Infrastructure.Persistence;
 using ERP.Infrastructure.Tenancy;
 using ERP.IntegrationTests.Infrastructure;
+using ERP.Modules.Accounting.Contracts;
 using ERP.Modules.Accounting.Data;
 using ERP.Modules.Accounting.Dtos;
 using ERP.Modules.Inventory.Contracts;
@@ -200,6 +201,7 @@ public sealed class SalesApiTests(PostgresFixture db)
         Assert.Equal("collection", journal.SourceDocumentType);
         Assert.Contains(journal.Lines, line => line.AccountCode == codes.Cash && line.Debit == 4m && line.Credit == 0m);
         Assert.Contains(journal.Lines, line => line.AccountCode == codes.Receivable && line.Credit == 4m && line.Debit == 0m);
+        await AssertBankCollectionReconciliationAsync(andina, pacifico, bank.Id, collection);
 
         var statementUrl = $"/api/v1/sales/customers/{customer.Id:D}/statement";
         Assert.Equal(6m, (await andina.GetFromJsonAsync<CustomerStatement>(statementUrl, Ct))!.Outstanding);
@@ -207,6 +209,45 @@ public sealed class SalesApiTests(PostgresFixture db)
             request with { IdempotencyKey = Guid.NewGuid(), Amount = 6m, Reference = "DEP-002" }, Ct);
         settled.EnsureSuccessStatusCode();
         Assert.Empty((await andina.GetFromJsonAsync<CustomerStatement>(statementUrl, Ct))!.Items);
+    }
+
+    private static async Task AssertBankCollectionReconciliationAsync(HttpClient andina, HttpClient pacifico, Guid bankId,
+        SaleCollectionResponse collection)
+    {
+        var root = $"/api/v1/purchase-bank-accounts/{bankId:D}";
+        using var import = await andina.PostAsJsonAsync($"{root}/statements/import", new BankStatementCsvRequest("""
+            date,reference,amount,description
+            2064-03-05,dep-001,4.00,Cobro
+            2064-03-06,DEP-OTRO,4.00,Otro cobro
+            """), Ct);
+        import.EnsureSuccessStatusCode();
+        var route = $"{root}/reconciliation/movements";
+        var movements = (await andina.GetFromJsonAsync<PagedResult<BankMovementResponse>>(route, Ct))!.Items;
+        var target = Assert.Single(movements, row => row.Reference == "dep-001");
+        var other = Assert.Single(movements, row => row.Id != target.Id);
+        var candidatesUrl = $"{route}/{target.Id:D}/collection-candidates";
+        var candidates = (await andina.GetFromJsonAsync<PagedResult<BankCollectionInfo>>(candidatesUrl, Ct))!;
+        Assert.Equal(collection.Id, Assert.Single(candidates.Items).Id);
+
+        var request = new ReconcileBankCollectionRequest(collection.Id);
+        var matchUrl = $"{route}/{target.Id:D}/match-collection";
+        using var foreign = await pacifico.PostAsJsonAsync(matchUrl, request, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+        using var linked = await andina.PostAsJsonAsync(matchUrl, request, Ct);
+        linked.EnsureSuccessStatusCode();
+        var reconciled = (await linked.Content.ReadFromJsonAsync<BankMovementResponse>(Ct))!;
+        Assert.Equal(collection.Id, reconciled.CollectionId);
+        Assert.Equal(collection.JournalEntryId, reconciled.JournalEntryId);
+        using var retry = await andina.PostAsJsonAsync(matchUrl, request, Ct);
+        retry.EnsureSuccessStatusCode();
+        Assert.Equal(reconciled, await retry.Content.ReadFromJsonAsync<BankMovementResponse>(Ct));
+        using var duplicate = await andina.PostAsJsonAsync($"{route}/{other.Id:D}/match-collection", request, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        var reconciledPage = (await andina.GetFromJsonAsync<PagedResult<BankMovementResponse>>($"{route}?reconciled=true", Ct))!;
+        Assert.Equal(reconciled, Assert.Single(reconciledPage.Items));
+        var otherCandidates = (await andina.GetFromJsonAsync<PagedResult<BankCollectionInfo>>(
+            $"{route}/{other.Id:D}/collection-candidates", Ct))!;
+        Assert.Empty(otherCandidates.Items);
     }
 
     [Fact]
