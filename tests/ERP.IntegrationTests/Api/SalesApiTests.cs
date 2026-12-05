@@ -323,29 +323,29 @@ public sealed class SalesApiTests(PostgresFixture db)
         var postingCodes = CreatePostingAccountCodes();
         await using var api = new ErpApiFactory(db);
         using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
-        await EnsureOpenYearAsync(andina, 2026);
+        await CreatePeriodAsync(andina, 2063, 11);
         await CreatePostingAccountsAsync(andina, postingCodes);
         var (product, warehouse) = await CreateStockedProductAsync(api, andina);
         var customer = await CreateCustomerAsync(andina);
 
-        var firstRequest = new ConfirmSaleRequest(customer.Id, new DateOnly(2026, 11, 20),
+        var firstRequest = new ConfirmSaleRequest(customer.Id, new DateOnly(2063, 11, 20),
             $"sales-report-first:{Guid.NewGuid():D}", warehouse.Id, [new SaleLineRequest(product.Id, 1m)]);
-        var secondRequest = new ConfirmSaleRequest(customer.Id, new DateOnly(2026, 11, 21),
+        var secondRequest = new ConfirmSaleRequest(customer.Id, new DateOnly(2063, 11, 21),
             $"sales-report-second:{Guid.NewGuid():D}", warehouse.Id, [new SaleLineRequest(product.Id, 2m)]);
 
         Assert.Equal(HttpStatusCode.OK, (await andina.PostAsJsonAsync("/api/v1/sales/confirm", firstRequest, Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await andina.PostAsJsonAsync("/api/v1/sales/confirm", secondRequest, Ct)).StatusCode);
 
         var oneDay = await andina.GetFromJsonAsync<SalesReportResponse>(
-            "/api/v1/sales/report?from=2026-11-20&to=2026-11-20&page=1&pageSize=20", Ct);
-        Assert.Equal(new DateOnly(2026, 11, 20), oneDay!.From);
+            "/api/v1/sales/report?from=2063-11-20&to=2063-11-20&page=1&pageSize=20", Ct);
+        Assert.Equal(new DateOnly(2063, 11, 20), oneDay!.From);
         Assert.Equal(1, oneDay.Summary.Count);
         Assert.Equal(5m, oneDay.Summary.Total);
         Assert.Equal(1, oneDay.Items.TotalCount);
-        Assert.Equal(new DateOnly(2026, 11, 20), Assert.Single(oneDay.Items.Items).SaleDate);
+        Assert.Equal(new DateOnly(2063, 11, 20), Assert.Single(oneDay.Items.Items).SaleDate);
 
         var paged = await andina.GetFromJsonAsync<SalesReportResponse>(
-            "/api/v1/sales/report?from=2026-11-20&to=2026-11-21&page=1&pageSize=1", Ct);
+            "/api/v1/sales/report?from=2063-11-20&to=2063-11-21&page=1&pageSize=1", Ct);
         Assert.Equal(2, paged!.Summary.Count);
         Assert.Equal(15m, paged.Summary.Total);
         Assert.Equal(2, paged.Items.TotalCount);
@@ -353,7 +353,7 @@ public sealed class SalesApiTests(PostgresFixture db)
         Assert.Equal(1, paged.Items.PageSize);
 
         using var invalid = await andina.GetAsync(
-            "/api/v1/sales/report?from=2026-11-22&to=2026-11-20&page=1&pageSize=20", Ct);
+            "/api/v1/sales/report?from=2063-11-22&to=2063-11-20&page=1&pageSize=20", Ct);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
         var problem = await invalid.Content.ReadFromJsonAsync<Dictionary<string, System.Text.Json.JsonElement>>(Ct);
         Assert.Equal("sales_report_range_invalid", problem!["code"].GetString());
