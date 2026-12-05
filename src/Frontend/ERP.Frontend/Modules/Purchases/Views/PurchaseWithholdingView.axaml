@@ -3,10 +3,10 @@
              xmlns:vm="using:ERP.Frontend.Modules.Purchases.ViewModels"
              xmlns:pur="using:ERP.Frontend.Modules.Purchases"
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
-             x:Class="ERP.Frontend.Modules.Purchases.Views.PurchaseIncomeWithholdingView"
-             x:DataType="vm:PurchaseIncomeWithholdingForm">
+             x:Class="ERP.Frontend.Modules.Purchases.Views.PurchaseWithholdingView"
+             x:DataType="vm:PurchaseWithholdingForm">
   <StackPanel Spacing="8">
-    <CheckBox Content="Registrar retención de renta (AIR)" IsChecked="{Binding Include}" />
+    <CheckBox Content="{Binding RegisterLabel}" IsChecked="{Binding Include}" />
     <StackPanel Spacing="8" IsVisible="{Binding Include}">
       <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
         <controls:FormField Grid.Column="0" Label="Fecha de emisión de la retención">
@@ -38,15 +38,15 @@
         </controls:FormField>
       </Grid>
       <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
-        <controls:FormField Grid.Column="0" Label="Código AIR">
+        <controls:FormField Grid.Column="0" Label="{Binding CodeLabel}">
           <controls:FormField.FieldContent>
-            <TextBox Text="{Binding Code}" MaxLength="5" AutomationProperties.Name="Código AIR" />
+            <TextBox Text="{Binding Code}" MaxLength="5" AutomationProperties.Name="{Binding CodeLabel}" />
           </controls:FormField.FieldContent>
         </controls:FormField>
-        <controls:FormField Grid.Column="1" Label="Base (USD)">
+        <controls:FormField Grid.Column="1" Label="{Binding BasisLabel}">
           <controls:FormField.FieldContent>
             <NumericUpDown Value="{Binding Basis}" Minimum="0" Maximum="999999999999.99"
-                           Increment="0.01" ShowButtonSpinner="False" AutomationProperties.Name="Base (USD)" />
+                           Increment="0.01" ShowButtonSpinner="False" AutomationProperties.Name="{Binding BasisLabel}" />
           </controls:FormField.FieldContent>
         </controls:FormField>
         <controls:FormField Grid.Column="2" Label="Porcentaje">
@@ -62,18 +62,18 @@
           </controls:FormField.FieldContent>
         </controls:FormField>
       </Grid>
-      <Button Content="Agregar concepto AIR" Command="{Binding AddLineCommand}" />
+      <Button Content="Agregar concepto" Command="{Binding AddLineCommand}" />
       <TextBlock Text="{Binding LineError}" TextWrapping="Wrap"
                  IsVisible="{Binding LineError, Converter={x:Static ObjectConverters.IsNotNull}}" />
       <ItemsControl ItemsSource="{Binding Lines}">
         <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="pur:PurchaseIncomeWithholdingLineInput">
+          <DataTemplate x:DataType="pur:PurchaseWithholdingLineInput">
             <Grid ColumnDefinitions="*,*,*,*,Auto" ColumnSpacing="8" Margin="0,2">
               <TextBlock Text="{Binding Code}" VerticalAlignment="Center" />
               <TextBlock Grid.Column="1" Text="{Binding Basis, StringFormat='Base USD {0:N2}'}" VerticalAlignment="Center" />
               <TextBlock Grid.Column="2" Text="{Binding Rate, StringFormat='{}{0:0.##}%'}" VerticalAlignment="Center" />
               <TextBlock Grid.Column="3" Text="{Binding Amount, StringFormat='Retenido USD {0:N2}'}" VerticalAlignment="Center" />
-              <Button Grid.Column="4" Content="Quitar" Command="{Binding $parent[ItemsControl].((vm:PurchaseIncomeWithholdingForm)DataContext).RemoveLineCommand}"
+              <Button Grid.Column="4" Content="Quitar" Command="{Binding $parent[ItemsControl].((vm:PurchaseWithholdingForm)DataContext).RemoveLineCommand}"
                       CommandParameter="{Binding}" />
             </Grid>
           </DataTemplate>

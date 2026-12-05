@@ -4,7 +4,8 @@ namespace ERP.Frontend.Modules.Purchases.ViewModels;
 
 public sealed partial class PurchaseFiscalForm : ObservableObject
 {
-    public PurchaseIncomeWithholdingForm IncomeWithholding { get; } = new();
+    public PurchaseWithholdingForm IncomeWithholding { get; } = new("renta (AIR)", "Base (USD)");
+    public PurchaseWithholdingForm VatWithholding { get; } = new("IVA", "IVA sujeto a retención (USD)");
     [ObservableProperty] public partial DateTime? RegistrationDate { get; set; }
     [ObservableProperty] public partial DateTime? IssueDate { get; set; }
     [ObservableProperty] public partial string? DocumentType { get; set; }
@@ -22,7 +23,7 @@ public sealed partial class PurchaseFiscalForm : ObservableObject
     [ObservableProperty] public partial decimal? DocumentTotal { get; set; }
     [ObservableProperty] public partial string? PaymentMethodCodes { get; set; }
 
-    internal PurchaseFiscalRequest? Read(PurchaseIncomeWithholdingInput? withholding)
+    internal PurchaseFiscalRequest? Read(PurchaseWithholdingInput? incomeWithholding, PurchaseWithholdingInput? vatWithholding)
     {
         if (IssueDate is not { } date || string.IsNullOrWhiteSpace(DocumentType) || string.IsNullOrWhiteSpace(SupportCode)
             || string.IsNullOrWhiteSpace(Establishment) || string.IsNullOrWhiteSpace(EmissionPoint)
@@ -35,6 +36,6 @@ public sealed partial class PurchaseFiscalForm : ObservableObject
             Establishment.Trim(), EmissionPoint.Trim(), Sequential.Trim(), Authorization.Trim(),
             notSubject, zeroRate, taxed, exempt, ice, vat, total,
             string.IsNullOrWhiteSpace(PaymentMethodCodes) ? [] : PaymentMethodCodes.Split(',', StringSplitOptions.TrimEntries),
-            withholding);
+            incomeWithholding, vatWithholding);
     }
 }

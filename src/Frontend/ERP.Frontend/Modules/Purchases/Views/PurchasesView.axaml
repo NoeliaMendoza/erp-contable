@@ -173,7 +173,8 @@
                     </controls:FormField.FieldContent>
                   </controls:FormField>
                 </Grid>
-                <views:PurchaseIncomeWithholdingView DataContext="{Binding FiscalForm.IncomeWithholding}" />
+                <views:PurchaseWithholdingView DataContext="{Binding FiscalForm.IncomeWithholding}" />
+                <views:PurchaseWithholdingView DataContext="{Binding FiscalForm.VatWithholding}" />
               </StackPanel>
             </StackPanel>
 

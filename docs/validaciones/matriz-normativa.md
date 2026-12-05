@@ -103,4 +103,5 @@ el comprobante fiscal de compra. Cada concepto se agrega antes de guardar el bor
 La validación usa los códigos, porcentajes y fechas de la tabla 11 de **TABLAS REFERENCIALES**,
 filas 221–228. Verifica el importe calculado y que la suma de IVA sujeto a retención no supere el
 IVA del comprobante. El porcentaje se toma del documento ingresado y se coteja con el catálogo.
-La vista previa muestra sus importes por separado de AIR. La captura de IVA está disponible por API.
+La vista previa muestra sus importes por separado de AIR. En Orvix, la opción **Registrar retención
+de IVA** permite ingresar el comprobante y agregar uno o más conceptos en la misma compra.

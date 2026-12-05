@@ -4,9 +4,12 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace ERP.Frontend.Modules.Purchases.ViewModels;
 
-public sealed partial class PurchaseIncomeWithholdingForm : ObservableObject
+public sealed partial class PurchaseWithholdingForm(string taxLabel, string basisLabel) : ObservableObject
 {
-    public ObservableCollection<PurchaseIncomeWithholdingLineInput> Lines { get; } = [];
+    public string RegisterLabel => $"Registrar retención de {taxLabel}";
+    public string CodeLabel => $"Código de {taxLabel}";
+    public string BasisLabel => basisLabel;
+    public ObservableCollection<PurchaseWithholdingLineInput> Lines { get; } = [];
 
     [ObservableProperty] public partial bool Include { get; set; }
     [ObservableProperty] public partial DateTime? IssueDate { get; set; }
@@ -29,26 +32,26 @@ public sealed partial class PurchaseIncomeWithholdingForm : ObservableObject
             return;
         }
 
-        Lines.Add(new PurchaseIncomeWithholdingLineInput(Code.Trim(), Basis.Value, Rate.Value, Amount.Value));
+        Lines.Add(new PurchaseWithholdingLineInput(Code.Trim(), Basis.Value, Rate.Value, Amount.Value));
         Code = null;
         Basis = Rate = Amount = null;
         LineError = null;
     }
 
     [RelayCommand]
-    private void RemoveLine(PurchaseIncomeWithholdingLineInput? line)
+    private void RemoveLine(PurchaseWithholdingLineInput? line)
     {
         if (line is not null) Lines.Remove(line);
     }
 
-    internal PurchaseIncomeWithholdingInput? Read()
+    internal PurchaseWithholdingInput? Read()
     {
         if (IssueDate is not { } date || string.IsNullOrWhiteSpace(Establishment) || string.IsNullOrWhiteSpace(EmissionPoint)
             || string.IsNullOrWhiteSpace(Sequential) || string.IsNullOrWhiteSpace(Authorization) || Lines.Count == 0
             || !string.IsNullOrWhiteSpace(Code) || Basis.HasValue || Rate.HasValue || Amount.HasValue)
             return null;
 
-        return new PurchaseIncomeWithholdingInput(DateOnly.FromDateTime(date), Establishment.Trim(), EmissionPoint.Trim(),
+        return new PurchaseWithholdingInput(DateOnly.FromDateTime(date), Establishment.Trim(), EmissionPoint.Trim(),
             Sequential.Trim(), Authorization.Trim(), Lines.ToArray());
     }
 }

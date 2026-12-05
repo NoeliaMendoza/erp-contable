@@ -16,11 +16,13 @@ public sealed class PurchasesFrontendTests
     private const string Created = """{"id":"0195a000-0000-7000-8000-000000000001","identificationType":"06","identificationNumber":"AB123","name":"Proveedor","email":null,"phone":null,"address":null,"isActive":true}""";
 
     [Theory]
-    [InlineData(false, false, false)]
-    [InlineData(true, false, false)]
-    [InlineData(false, true, false)]
-    [InlineData(false, true, true)]
-    public async Task Registrar_carga_catalogos_y_envia_las_lineas_del_borrador(bool credit, bool fiscal, bool withhold)
+    [InlineData(false, false, false, false)]
+    [InlineData(true, false, false, false)]
+    [InlineData(false, true, false, false)]
+    [InlineData(false, true, true, false)]
+    [InlineData(false, true, false, true)]
+    [InlineData(false, true, true, true)]
+    public async Task Registrar_carga_catalogos_y_envia_las_lineas_del_borrador(bool credit, bool fiscal, bool withhold, bool withholdVat)
     {
         var requests = new List<HttpRequestMessage>();
         var draft = DraftPurchase();
@@ -122,6 +124,24 @@ public sealed class PurchasesFrontendTests
                 Assert.DoesNotContain(requests, request => request.Method == HttpMethod.Post);
                 air.AddLineCommand.Execute(null);
             }
+            if (withholdVat)
+            {
+                var vat = form.VatWithholding;
+                vat.Include = true;
+                await vm.RegisterCommand.ExecuteAsync(null);
+                Assert.Contains("retención", vm.ErrorMessage, StringComparison.Ordinal);
+                Assert.DoesNotContain(requests, request => request.Method == HttpMethod.Post);
+                vat.IssueDate = new DateTime(2032, 3, 6);
+                vat.Establishment = "001";
+                vat.EmissionPoint = "002";
+                vat.Sequential = "000000005";
+                vat.Authorization = "1234567891";
+                vat.Code = "1";
+                vat.Basis = 4.5m;
+                vat.Rate = 30m;
+                vat.Amount = 1.35m;
+                vat.AddLineCommand.Execute(null);
+            }
         }
         await vm.RegisterCommand.ExecuteAsync(null);
 
@@ -156,6 +176,17 @@ public sealed class PurchasesFrontendTests
             }
             else
                 Assert.Equal(JsonValueKind.Null, incomeWithholding.ValueKind);
+            var vatWithholding = fiscalBody.GetProperty("vatWithholding");
+            if (withholdVat)
+            {
+                Assert.Equal("000000005", vatWithholding.GetProperty("sequential").GetString());
+                var vatLine = Assert.Single(vatWithholding.GetProperty("lines").EnumerateArray());
+                Assert.Equal("1", vatLine.GetProperty("code").GetString());
+                Assert.Equal(4.5m, vatLine.GetProperty("basis").GetDecimal());
+                Assert.Equal(1.35m, vatLine.GetProperty("amount").GetDecimal());
+            }
+            else
+                Assert.Equal(JsonValueKind.Null, vatWithholding.ValueKind);
         }
         else
             Assert.Equal(JsonValueKind.Null, fiscalBody.ValueKind);
@@ -167,6 +198,7 @@ public sealed class PurchasesFrontendTests
         Assert.False(vm.IncludeFiscalDocument);
         Assert.Null(vm.FiscalForm.DocumentTotal);
         Assert.Empty(vm.FiscalForm.IncomeWithholding.Lines);
+        Assert.Empty(vm.FiscalForm.VatWithholding.Lines);
     }
 
     [Fact]
