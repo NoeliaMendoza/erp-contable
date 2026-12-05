@@ -25,8 +25,8 @@ public sealed class PurchaseBankReconciliationController(PurchaseBankReconciliat
     [HttpGet("movements")]
     public Task<PagedResult<BankMovementResponse>> Movements(Guid bankId, [FromQuery] bool reconciled = false,
         [FromQuery] int page = 1, [FromQuery] int pageSize = PageRequest.DefaultPageSize,
-        [FromQuery] DateOnly? from = null, [FromQuery] DateOnly? to = null, CancellationToken ct = default) =>
-        service.ListMovementsAsync(bankId, reconciled, new PageRequest(page, pageSize), ct, from, to);
+        [FromQuery] DateOnly? from = null, [FromQuery] DateOnly? to = null, [FromQuery] bool discarded = false, CancellationToken ct = default) =>
+        service.ListMovementsAsync(bankId, reconciled, new PageRequest(page, pageSize), ct, from, to, discarded);
 
     [HttpGet("payments")]
     public Task<PagedResult<PendingBankPaymentResponse>> Payments(Guid bankId, [FromQuery] int page = 1,
@@ -36,4 +36,8 @@ public sealed class PurchaseBankReconciliationController(PurchaseBankReconciliat
     [HttpPost("movements/{movementId:guid}/match")]
     public Task<BankMovementResponse> Match(Guid bankId, Guid movementId, ReconcileBankMovementRequest request, CancellationToken ct) =>
         service.ReconcileAsync(bankId, movementId, request.PaymentId, ct);
+
+    [HttpPost("movements/{movementId:guid}/discard")]
+    public Task<BankMovementResponse> Discard(Guid bankId, Guid movementId, DiscardBankMovementRequest request, CancellationToken ct) =>
+        service.DiscardAsync(bankId, movementId, request.Reason, ct);
 }

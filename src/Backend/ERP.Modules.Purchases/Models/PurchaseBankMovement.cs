@@ -6,6 +6,7 @@ namespace ERP.Modules.Purchases.Models;
 public sealed class PurchaseBankMovement : ITenantOwned
 {
     internal const int DescriptionMaxLength = 200;
+    internal const int DiscardReasonMaxLength = 250;
 
     private PurchaseBankMovement() { }
 
@@ -22,6 +23,16 @@ public sealed class PurchaseBankMovement : ITenantOwned
     public Guid? PurchasePaymentId { get; private set; }
     public DateTimeOffset? ReconciledAtUtc { get; private set; }
     public Guid? ReconciledBy { get; private set; }
+    public string? DiscardReason { get; private set; }
+    public DateTimeOffset? DiscardedAtUtc { get; private set; }
+    public Guid? DiscardedBy { get; private set; }
+
+    internal void Discard(string reason, DateTimeOffset now, Guid? userId)
+    {
+        DiscardReason = reason;
+        DiscardedAtUtc = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond));
+        DiscardedBy = userId;
+    }
 
     internal void Reconcile(PurchasePayment payment, DateTimeOffset now, Guid? userId)
     {

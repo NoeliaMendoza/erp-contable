@@ -110,6 +110,8 @@ public sealed class PurchasesDbContext(
             b.ToTable("bank_movements", table =>
             {
                 table.HasCheckConstraint("ck_bank_movements_nonzero_amount", "amount <> 0");
+                table.HasCheckConstraint("ck_bank_movements_discard",
+                    "(discarded_at_utc IS NULL AND discard_reason IS NULL AND discarded_by IS NULL) OR (discarded_at_utc IS NOT NULL AND discard_reason IS NOT NULL AND length(btrim(discard_reason)) > 0 AND purchase_payment_id IS NULL)");
                 table.HasCheckConstraint("ck_bank_movements_reconciliation",
                     "(purchase_payment_id IS NULL AND reconciled_at_utc IS NULL AND reconciled_by IS NULL) OR (purchase_payment_id IS NOT NULL AND reconciled_at_utc IS NOT NULL AND amount < 0)");
             });
@@ -119,6 +121,7 @@ public sealed class PurchasesDbContext(
             b.Property(x => x.Reference).HasMaxLength(PurchasePaymentDetails.ReferenceMaxLength).IsRequired();
             b.Property(x => x.ReferenceKey).HasMaxLength(PurchasePaymentDetails.ReferenceMaxLength).IsRequired();
             b.Property(x => x.Description).HasMaxLength(PurchaseBankMovement.DescriptionMaxLength).IsRequired();
+            b.Property(x => x.DiscardReason).HasMaxLength(PurchaseBankMovement.DiscardReasonMaxLength);
             b.Property(x => x.Amount).HasPrecision(18, 2);
             b.HasOne<PurchaseBankAccount>().WithMany().HasForeignKey(x => new { x.TenantId, x.BankAccountId })
                 .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);

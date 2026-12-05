@@ -183,6 +183,19 @@ namespace ERP.Modules.Purchases.Data.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("description");
 
+                    b.Property<string>("DiscardReason")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("discard_reason");
+
+                    b.Property<DateTimeOffset?>("DiscardedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("discarded_at_utc");
+
+                    b.Property<Guid?>("DiscardedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("discarded_by");
+
                     b.Property<DateTimeOffset>("ImportedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("imported_at_utc");
@@ -232,6 +245,8 @@ namespace ERP.Modules.Purchases.Data.Migrations
 
                     b.ToTable("bank_movements", "purchases", t =>
                         {
+                            t.HasCheckConstraint("ck_bank_movements_discard", "(discarded_at_utc IS NULL AND discard_reason IS NULL AND discarded_by IS NULL) OR (discarded_at_utc IS NOT NULL AND discard_reason IS NOT NULL AND length(btrim(discard_reason)) > 0 AND purchase_payment_id IS NULL)");
+
                             t.HasCheckConstraint("ck_bank_movements_nonzero_amount", "amount <> 0");
 
                             t.HasCheckConstraint("ck_bank_movements_reconciliation", "(purchase_payment_id IS NULL AND reconciled_at_utc IS NULL AND reconciled_by IS NULL) OR (purchase_payment_id IS NOT NULL AND reconciled_at_utc IS NOT NULL AND amount < 0)");

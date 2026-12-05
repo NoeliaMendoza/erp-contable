@@ -172,5 +172,28 @@ public sealed partial class PurchasesApiTests
         Assert.Contains(balances, account => account.BankId is null);
         var foreignBalances = (await pacifico.GetFromJsonAsync<TreasuryAccountBalanceResponse[]>(balancesUrl, Ct))!;
         Assert.DoesNotContain(foreignBalances, account => account.BankId == bankId);
+
+        var discardUrl = $"{route}/movements/{other.Id:D}/discard";
+        var discard = new DiscardBankMovementRequest("Movimiento ajeno al pago");
+        using var foreignDiscard = await pacifico.PostAsJsonAsync(discardUrl, discard, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, foreignDiscard.StatusCode);
+        using var emptyReason = await andina.PostAsJsonAsync(discardUrl, new DiscardBankMovementRequest(" "), Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, emptyReason.StatusCode);
+        using var discardReconciled = await andina.PostAsJsonAsync($"{route}/movements/{movement.Id:D}/discard", discard, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, discardReconciled.StatusCode);
+        using var discardResponse = await andina.PostAsJsonAsync(discardUrl, discard, Ct);
+        discardResponse.EnsureSuccessStatusCode();
+        var discarded = (await discardResponse.Content.ReadFromJsonAsync<BankMovementResponse>(Ct))!;
+        Assert.Equal(discard.Reason, discarded.DiscardReason);
+        Assert.NotNull(discarded.DiscardedAtUtc);
+        using var discardRetry = await andina.PostAsJsonAsync(discardUrl, discard, Ct);
+        discardRetry.EnsureSuccessStatusCode();
+        Assert.Equal(discarded, await discardRetry.Content.ReadFromJsonAsync<BankMovementResponse>(Ct));
+        using var matchDiscarded = await andina.PostAsJsonAsync($"{route}/movements/{other.Id:D}/match", request, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, matchDiscarded.StatusCode);
+        var discardedPage = (await andina.GetFromJsonAsync<PagedResult<BankMovementResponse>>($"{route}/movements?discarded=true", Ct))!;
+        Assert.Equal(discarded, Assert.Single(discardedPage.Items));
+        var updatedSummary = (await andina.GetFromJsonAsync<BankReconciliationSummaryResponse>(summaryUrl, Ct))!;
+        Assert.Equal(summary with { PendingCount = 2, DiscardedCount = 1 }, updatedSummary);
     }
 }

@@ -52,37 +52,43 @@ public sealed class PurchaseBankReconciliationService(
                 {
                     Net = rows.Sum(row => row.Amount),
                     Reconciled = rows.Count(row => row.PurchasePaymentId.HasValue),
-                    Pending = rows.Count(row => !row.PurchasePaymentId.HasValue),
+                    Pending = rows.Count(row => !row.PurchasePaymentId.HasValue && !row.DiscardedAtUtc.HasValue),
+                    Discarded = rows.Count(row => row.DiscardedAtUtc.HasValue),
                 }).SingleOrDefaultAsync(token);
             return (Code: bank.LedgerAccountCode, Net: totals?.Net ?? 0m,
-                Reconciled: totals?.Reconciled ?? 0, Pending: totals?.Pending ?? 0);
+                Reconciled: totals?.Reconciled ?? 0, Pending: totals?.Pending ?? 0, Discarded: totals?.Discarded ?? 0);
         }, ct);
         var report = await ledger.GetAsync(new TrialBalanceQuery(from, to, statement.Code, IncludeZeroAccounts: true), ct);
         var line = report.Lines.SingleOrDefault(row => row.Code == statement.Code)
             ?? throw new DomainException("bank_ledger_account_unavailable", "La cuenta contable del banco no existe en el plan de cuentas.");
         var ledgerNet = line.PeriodDebit - line.PeriodCredit;
         return new BankReconciliationSummaryResponse(from, to, line.Code, line.OpeningDebit - line.OpeningCredit,
-            ClosingBalance(line), ledgerNet, statement.Net, statement.Net - ledgerNet, statement.Reconciled, statement.Pending);
+            ClosingBalance(line), ledgerNet, statement.Net, statement.Net - ledgerNet, statement.Reconciled, statement.Pending,
+            statement.Discarded);
     }
 
     private static decimal ClosingBalance(TrialBalanceLine line) => line.ClosingDebit - line.ClosingCredit;
 
     public Task<PagedResult<BankMovementResponse>> ListMovementsAsync(Guid bankId, bool reconciled, PageRequest page, CancellationToken ct,
-        DateOnly? from = null, DateOnly? to = null) =>
+        DateOnly? from = null, DateOnly? to = null, bool discarded = false) =>
         db.InTenantTransactionAsync(async token =>
         {
             await RequireBankAsync(bankId, token);
             if (from.HasValue != to.HasValue || from > to)
                 throw new DomainException("bank_reconciliation_date_range_invalid", "Indique un intervalo de fechas válido.");
+            if (reconciled && discarded)
+                throw new DomainException("bank_reconciliation_status_invalid", "Seleccione un solo estado de conciliación.");
             var query = db.BankMovements.AsNoTracking().Where(movement =>
-                movement.BankAccountId == bankId && movement.PurchasePaymentId.HasValue == reconciled);
+                movement.BankAccountId == bankId && movement.PurchasePaymentId.HasValue == reconciled
+                && movement.DiscardedAtUtc.HasValue == discarded);
             if (from is { } start && to is { } end)
                 query = query.Where(movement => movement.Date >= start && movement.Date <= end);
             var total = await query.CountAsync(token);
             var items = await query.OrderByDescending(movement => movement.Date).ThenBy(movement => movement.Id)
                 .Skip(page.Skip).Take(page.SafePageSize)
                 .Select(movement => new BankMovementResponse(movement.Id, movement.Date, movement.Reference, movement.Amount,
-                    movement.Description, movement.PurchasePaymentId, movement.ReconciledAtUtc)).ToListAsync(token);
+                    movement.Description, movement.PurchasePaymentId, movement.ReconciledAtUtc,
+                    movement.DiscardReason, movement.DiscardedAtUtc)).ToListAsync(token);
             return new PagedResult<BankMovementResponse>(items, total, page.SafePage, page.SafePageSize);
         }, ct);
 
@@ -102,7 +108,7 @@ public sealed class PurchaseBankReconciliationService(
                 var movement = await db.BankMovements.AsNoTracking().SingleOrDefaultAsync(
                     row => row.Id == id && row.BankAccountId == bankId, token)
                     ?? throw new NotFoundException("Movimiento bancario", id);
-                if (movement.Amount >= 0 || movement.PurchasePaymentId.HasValue)
+                if (movement.Amount >= 0 || movement.PurchasePaymentId.HasValue || movement.DiscardedAtUtc.HasValue)
                     return new PagedResult<PendingBankPaymentResponse>([], 0, page.SafePage, page.SafePageSize);
 
                 const int dateTolerance = 7;
@@ -132,11 +138,9 @@ public sealed class PurchaseBankReconciliationService(
             if (paymentId == Guid.Empty)
                 throw new DomainException("bank_reconciliation_payment_required", "Seleccione el pago que desea conciliar.");
 
-            // Serializa asociaciones de la misma cuenta antes de comprobar si el pago está libre.
-            var lockKey = $"{tenant.RequireTenantId():D}|purchases:bank-reconciliation:{bankId:D}";
-            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", token);
-            var movement = await db.BankMovements.SingleOrDefaultAsync(row => row.Id == movementId && row.BankAccountId == bankId, token)
-                ?? throw new NotFoundException("Movimiento bancario", movementId);
+            var movement = await LockMovementAsync(bankId, movementId, token);
+            if (movement.DiscardedAtUtc.HasValue)
+                throw new ConflictException("bank_movement_discarded", "El movimiento ya fue descartado.");
             if (movement.PurchasePaymentId == paymentId) return ToResponse(movement);
             if (movement.PurchasePaymentId is not null)
                 throw new ConflictException("bank_movement_already_reconciled", "El movimiento ya está conciliado con otro pago.");
@@ -157,6 +161,35 @@ public sealed class PurchaseBankReconciliationService(
             return ToResponse(movement);
         }, ct);
 
+    public Task<BankMovementResponse> DiscardAsync(Guid bankId, Guid movementId, string? reason, CancellationToken ct) =>
+        db.InSharedTenantTransactionAsync(transaction, async token =>
+        {
+            var movement = await LockMovementAsync(bankId, movementId, token);
+            reason = reason?.Trim();
+            if (string.IsNullOrEmpty(reason) || reason.Length > PurchaseBankMovement.DiscardReasonMaxLength)
+                throw new DomainException("bank_discard_reason_invalid", "Indique un motivo de hasta 250 caracteres.");
+            if (movement.DiscardedAtUtc.HasValue)
+            {
+                if (movement.DiscardReason == reason) return ToResponse(movement);
+                throw new ConflictException("bank_movement_discarded", "El movimiento ya fue descartado con otro motivo.");
+            }
+            if (movement.PurchasePaymentId.HasValue)
+                throw new ConflictException("bank_movement_already_reconciled", "El movimiento ya está conciliado.");
+
+            await periods.RequireOpenForPostingAsync(movement.Date, token);
+            movement.Discard(reason, clock.GetUtcNow(), tenant.UserId);
+            await db.SaveChangesAsync(token);
+            return ToResponse(movement);
+        }, ct);
+
+    private async Task<PurchaseBankMovement> LockMovementAsync(Guid bankId, Guid movementId, CancellationToken ct)
+    {
+        var lockKey = $"{tenant.RequireTenantId():D}|purchases:bank-reconciliation:{bankId:D}";
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", ct);
+        return await db.BankMovements.SingleOrDefaultAsync(row => row.Id == movementId && row.BankAccountId == bankId, ct)
+            ?? throw new NotFoundException("Movimiento bancario", movementId);
+    }
+
     private async Task RequireBankAsync(Guid bankId, CancellationToken ct)
     {
         if (!await db.BankAccounts.AnyAsync(bank => bank.Id == bankId, ct))
@@ -165,5 +198,5 @@ public sealed class PurchaseBankReconciliationService(
 
     private static BankMovementResponse ToResponse(PurchaseBankMovement movement) =>
         new(movement.Id, movement.Date, movement.Reference, movement.Amount, movement.Description,
-            movement.PurchasePaymentId, movement.ReconciledAtUtc);
+            movement.PurchasePaymentId, movement.ReconciledAtUtc, movement.DiscardReason, movement.DiscardedAtUtc);
 }

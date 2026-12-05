@@ -720,6 +720,11 @@ devuelve el vínculo original. Reutilizar un movimiento o pago en otra asociaci�
 La conciliación utiliza el asiento que ya generó el pago.
 Una asociación nueva exige períodos abiertos para la fecha del movimiento y la fecha del pago.
 El reintento de la pareja original sigue devolviendo el vínculo después del cierre.
+`POST /movements/{movementId}/discard` recibe `reason` de 1 a 250 caracteres y descarta una partida
+pendiente de un período abierto. Guarda el motivo, usuario y fecha del descarte. Repetir el mismo
+motivo devuelve el descarte original. Descartar una partida conciliada o conciliar una descartada
+devuelve 409. `GET /movements?discarded=true` lista las partidas descartadas. Sus importes siguen
+formando parte del movimiento neto del extracto y el resumen las cuenta por separado.
 
 `GET /api/v1/treasury/account-balances?asOf=AAAA-MM-DD` lista las cuentas bancarias habilitadas
 con cuenta contable activa e imputable y la cuenta vigente de Caja, si está configurada y no figura ya
