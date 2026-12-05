@@ -23,6 +23,7 @@ public sealed class SaleAtsDocumentSource(SalesDbContext db) : IAtsDocumentSourc
                     sale.Subtotal,
                     sale.TaxTotal,
                     sale.ElectronicStatus,
+                    sale.FiscalDocument,
                     IdentificationType = db.Customers.Where(customer => customer.Id == sale.CustomerId)
                         .Select(customer => customer.IdentificationType).FirstOrDefault(),
                 })
@@ -37,11 +38,16 @@ public sealed class SaleAtsDocumentSource(SalesDbContext db) : IAtsDocumentSourc
             var documents = new List<AtsSourceDocument>(sales.Count + returns.Count);
             foreach (var sale in sales)
             {
-                var support = sale.ElectronicStatus == "NotRequested"
-                    ? new AtsIssue("ats_sale_manual_support_missing", "error", "Faltan los datos fiscales para clasificar el comprobante manual.")
-                    : new AtsIssue("ats_sale_authorization_unverified", "error", "La simulación electrónica no acredita autorización tributaria.");
-                var issues = new List<AtsIssue> { support };
-                var code = AtsIdentificationCatalog.FindCode(EcuadorIdentificationSubject.Customer, sale.IdentificationType, sale.SaleDate);
+                var fiscal = sale.FiscalDocument;
+                var issues = new List<AtsIssue>();
+                if (fiscal is null)
+                    issues.Add(sale.ElectronicStatus == "NotRequested"
+                        ? new AtsIssue("ats_sale_manual_support_missing", "error", "Faltan los datos fiscales para clasificar el comprobante manual.")
+                        : new AtsIssue("ats_sale_authorization_unverified", "error", "La simulación electrónica no acredita autorización tributaria."));
+                else if (fiscal.EmissionType == "E")
+                    issues.Add(new AtsIssue("ats_sale_authorization_unverified", "error", "La autorización electrónica ingresada aún requiere cotejo con el comprobante."));
+                var code = AtsIdentificationCatalog.FindCode(EcuadorIdentificationSubject.Customer,
+                    fiscal?.CustomerIdentificationType ?? sale.IdentificationType, sale.SaleDate);
                 if (code is null)
                     issues.Add(new AtsIssue("ats_sale_identification_type_missing", "error", "El cliente no tiene un tipo de identificación aplicable al ATS."));
                 if (sale.Subtotal + sale.TaxTotal != sale.Total)

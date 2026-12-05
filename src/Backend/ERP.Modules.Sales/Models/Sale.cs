@@ -22,6 +22,9 @@ public sealed class Sale : ITenantOwned
     public decimal Subtotal { get; private set; }
     public decimal TaxTotal { get; private set; }
     public decimal Total { get; private set; }
+    public SaleFiscalDocument? FiscalDocument { get; private set; }
+
+    internal void RecordFiscalDocument(SaleFiscalDocument document) => FiscalDocument = document;
     public string IdempotencyKey { get; private set; } = string.Empty;
     public Guid? JournalEntryId { get; private set; }
     public Guid? StockMovementId { get; private set; }

@@ -149,6 +149,10 @@ namespace ERP.Modules.Sales.Data.Migrations
                         .HasColumnType("character varying(3)")
                         .HasColumnName("establishment_code");
 
+                    b.Property<string>("FiscalDocument")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("fiscal_document");
+
                     b.Property<string>("IdempotencyKey")
                         .IsRequired()
                         .HasColumnType("text")

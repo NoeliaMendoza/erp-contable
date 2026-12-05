@@ -105,3 +105,10 @@ filas 221–228. Verifica el importe calculado y que la suma de IVA sujeto a ret
 IVA del comprobante. El porcentaje se toma del documento ingresado y se coteja con el catálogo.
 La vista previa muestra sus importes por separado de AIR. En Orvix, la opción **Registrar retención
 de IVA** permite ingresar el comprobante y agregar uno o más conceptos en la misma compra.
+
+Ventas recibe opcionalmente `fiscalDocument` en `POST /api/v1/sales/confirm`. La captura inicial
+admite facturas de tipo `01` con emisión `F` o `E` (tablas 4 y 20), numeración, autorización,
+parte relacionada, bases, IVA y formas de cobro. Las bases e IVA se cotejan con la venta y la
+identificación del cliente se conserva tal como constaba al confirmarla. La captura es independiente
+del simulador de facturación. La autorización electrónica ingresada sigue pendiente de cotejo y
+las retenciones recibidas en Ventas se incorporarán como documentos fuente adicionales.

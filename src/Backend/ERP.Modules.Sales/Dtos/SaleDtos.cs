@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using ERP.BuildingBlocks.Paging;
+using ERP.Modules.Sales.Models;
 
 namespace ERP.Modules.Sales.Dtos;
 
@@ -18,7 +19,7 @@ public sealed record ConfirmSaleRequest(
     Guid? EmissionPointId = null,
     bool SimulateElectronicInvoice = false,
     bool IsCredit = false,
-    DateOnly? DueDate = null);
+    DateOnly? DueDate = null, SaleFiscalDocumentRequest? FiscalDocument = null);
 
 public sealed record SaleLineResponse(Guid Id, Guid ProductId, string Sku, string Name, decimal Quantity,
     decimal UnitPrice, decimal Discount, decimal TaxRate, decimal TaxAmount, decimal LineTotal);
@@ -27,7 +28,7 @@ public sealed record SaleResponse(Guid Id, string Number, string CustomerName, G
     DateOnly SaleDate, string Status, decimal Subtotal, decimal TaxTotal, decimal Total,
     string ElectronicStatus, Guid? StockMovementId, Guid? JournalEntryId,
     long? InvoiceSequential, string? AccessKey, string? EstablishmentCode, string? EmissionPointCode,
-    IReadOnlyList<SaleLineResponse> Lines, bool IsCredit = false, DateOnly? DueDate = null);
+    IReadOnlyList<SaleLineResponse> Lines, bool IsCredit = false, DateOnly? DueDate = null, SaleFiscalDocument? FiscalDocument = null);
 
 public sealed record ReceivableItem(Guid SaleId, string Number, DateOnly SaleDate, DateOnly DueDate,
     decimal Amount, int DaysOverdue, string Status);

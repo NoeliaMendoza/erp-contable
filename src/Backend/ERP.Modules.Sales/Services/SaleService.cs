@@ -90,6 +90,12 @@ public sealed partial class SaleService(
             }
 
             sale.SetTotals(subtotal, taxTotal);
+            if (request.FiscalDocument is { } fiscalDocument)
+            {
+                if (request.SimulateElectronicInvoice)
+                    throw new DomainException("sale_fiscal_simulation_conflict", "El comprobante fiscal capturado no puede combinarse con una emisión simulada.");
+                sale.RecordFiscalDocument(SaleFiscalDocumentRegistration.Create(fiscalDocument, sale, customer));
+            }
 
             var requiredAccountFunctions = new List<PostingAccountFunction>
             {
@@ -217,12 +223,13 @@ public sealed partial class SaleService(
         }, ct);
     }
 
-    public async Task<SaleResponse> GetAsync(Guid id, CancellationToken ct)
-    {
-        var sale = await db.Sales.Include(s => s.Lines).AsNoTracking()
-            .SingleOrDefaultAsync(s => s.Id == id, ct) ?? throw new NotFoundException("Venta", id);
-        return ToResponse(sale);
-    }
+    public Task<SaleResponse> GetAsync(Guid id, CancellationToken ct) =>
+        db.InTenantTransactionAsync(async token =>
+        {
+            var sale = await db.Sales.Include(s => s.Lines).AsNoTracking()
+                .SingleOrDefaultAsync(s => s.Id == id, token) ?? throw new NotFoundException("Venta", id);
+            return ToResponse(sale);
+        }, ct);
 
     public Task<PagedResult<SaleResponse>> ListAsync(PageRequest page, CancellationToken ct,
         Guid? customerId = null, string? status = null) =>
@@ -352,5 +359,5 @@ public sealed partial class SaleService(
         sale.Subtotal, sale.TaxTotal, sale.Total, sale.ElectronicStatus, sale.StockMovementId, sale.JournalEntryId,
         sale.InvoiceSequential, sale.AccessKey, sale.EstablishmentCode, sale.EmissionPointCode,
         sale.Lines.Select(l => new SaleLineResponse(l.Id, l.ProductId, l.Sku, l.Name, l.Quantity,
-            l.UnitPrice, l.Discount, l.TaxRate, l.TaxAmount, l.LineTotal)).ToList(), sale.IsCredit, sale.DueDate);
+            l.UnitPrice, l.Discount, l.TaxRate, l.TaxAmount, l.LineTotal)).ToList(), sale.IsCredit, sale.DueDate, sale.FiscalDocument);
 }

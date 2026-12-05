@@ -169,6 +169,48 @@ public sealed class SalesApiTests(PostgresFixture db)
     }
 
     [Fact]
+    public async Task Venta_con_factura_fisica_conserva_su_comprobante_y_coteja_totales_para_el_ats()
+    {
+        var codes = CreatePostingAccountCodes();
+        await using var api = new ErpApiFactory(db);
+        using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        using var pacifico = api.ClientFor(DevelopmentSeeder.BrunoEmail, DevelopmentSeeder.TenantPacificoId);
+        var date = new DateOnly(2067, 3, 5);
+        await CreatePeriodAsync(andina, date.Year, date.Month);
+        await CreatePostingAccountsAsync(andina, codes);
+        var (product, warehouse) = await CreateStockedProductAsync(api, andina);
+        var customer = await CreateCustomerAsync(andina);
+        var fiscal = new SaleFiscalDocumentRequest("01", "F", "001", "002", "000000007", "1234567890", false,
+            0m, 5m, 0m, 0m, ["01"]);
+        const string confirmUrl = "/api/v1/sales/confirm";
+        var request = new ConfirmSaleRequest(customer.Id, date, Guid.NewGuid().ToString("D"), warehouse.Id,
+            [new SaleLineRequest(product.Id, 1m)], FiscalDocument: fiscal);
+
+        using var invalid = await andina.PostAsJsonAsync(confirmUrl, request with { FiscalDocument = fiscal with { ZeroRateBase = 4m } }, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
+        Assert.Equal("ats_sale_fiscal_totals_mismatch", (await invalid.Content.ReadFromJsonAsync<JsonObject>(Ct))?["code"]?.GetValue<string>());
+        using var simulated = await andina.PostAsJsonAsync(confirmUrl, request with { SimulateElectronicInvoice = true }, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, simulated.StatusCode);
+        Assert.Equal("sale_fiscal_simulation_conflict", (await simulated.Content.ReadFromJsonAsync<JsonObject>(Ct))?["code"]?.GetValue<string>());
+        using var response = await andina.PostAsJsonAsync(confirmUrl, request, Ct);
+        response.EnsureSuccessStatusCode();
+        var sale = (await response.Content.ReadFromJsonAsync<SaleResponse>(Ct))!;
+        var saved = (await andina.GetFromJsonAsync<SaleResponse>($"/api/v1/sales/{sale.Id:D}", Ct))!;
+        Assert.Equal("000000007", saved.FiscalDocument!.Sequential);
+        Assert.Equal(customer.IdentificationNumber, saved.FiscalDocument.CustomerIdentificationNumber);
+        Assert.Equal(5m, saved.Total);
+        using var foreignSale = await pacifico.GetAsync($"/api/v1/sales/{sale.Id:D}", Ct);
+        Assert.Equal(HttpStatusCode.NotFound, foreignSale.StatusCode);
+        const string previewUrl = "/api/v1/reporting/ats/preview?year=2067&month=3";
+        var period = (await andina.GetFromJsonAsync<AtsPreviewResponse>(previewUrl, Ct))!;
+        var source = Assert.Single(period.Documents, row => row.DocumentId == sale.Id);
+        Assert.Empty(source.Issues);
+        Assert.False(period.CanExport);
+        var foreign = (await pacifico.GetFromJsonAsync<AtsPreviewResponse>(previewUrl, Ct))!;
+        Assert.DoesNotContain(foreign.Documents, row => row.DocumentId == sale.Id);
+    }
+
+    [Fact]
     public async Task Cobro_bancario_aplica_al_saldo_con_asiento_y_reintento_idempotente()
     {
         var codes = CreatePostingAccountCodes();
