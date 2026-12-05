@@ -17,6 +17,7 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options, ITe
     public DbSet<SaleReturnLine> SaleReturnLines => Set<SaleReturnLine>();
     public DbSet<SalesInvoiceSequence> InvoiceSequences => Set<SalesInvoiceSequence>();
     public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<SaleCollection> SaleCollections => Set<SaleCollection>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -39,6 +40,22 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options, ITe
             b.Property(x => x.Subtotal).HasPrecision(18, 2);
             b.Property(x => x.TaxTotal).HasPrecision(18, 2);
             b.Property(x => x.Total).HasPrecision(18, 2);
+        });
+        modelBuilder.Entity<SaleCollection>(b =>
+        {
+            b.ToTable("sale_collections", table =>
+            {
+                table.HasCheckConstraint("ck_sale_collections_amount", "amount > 0 AND balance_after >= 0");
+                table.HasCheckConstraint("ck_sale_collections_reference", "length(btrim(reference)) > 0");
+            });
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
+            b.HasIndex(x => new { x.TenantId, x.JournalEntryId }).IsUnique();
+            b.Property(x => x.Amount).HasPrecision(18, 2);
+            b.Property(x => x.BalanceAfter).HasPrecision(18, 2);
+            b.Property(x => x.Reference).HasMaxLength(SaleCollection.ReferenceMaxLength).IsRequired();
+            b.HasOne<Sale>().WithMany().HasForeignKey(x => new { x.TenantId, x.SaleId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<SalesInvoiceSequence>(b =>
         {

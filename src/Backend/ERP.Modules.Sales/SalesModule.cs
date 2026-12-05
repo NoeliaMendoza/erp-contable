@@ -1,5 +1,6 @@
 using ERP.BuildingBlocks.Security;
 using ERP.Infrastructure.Persistence;
+using ERP.Modules.Accounting.Contracts;
 using ERP.Modules.Sales.Data;
 using ERP.Modules.Sales.Services;
 using ERP.Modules.Sales.Validators;
@@ -31,6 +32,7 @@ public static class SalesModule
         services.AddSingleton<IAccessKeyGenerator, SriAccessKeyGenerator>();
         services.AddSingleton<IElectronicDocumentXmlBuilder, SriInvoiceXmlBuilder>();
         services.AddScoped<SaleService>();
+        services.AddScoped<IBankCollectionDirectory, BankCollectionDirectory>();
         services.AddScoped<SalesReportService>();
         services.AddScoped<CustomerService>();
         services.AddValidatorsFromAssemblyContaining<SaveCustomerRequestValidator>();
@@ -47,6 +49,7 @@ public static class SalesPermissions
     public const string InvoicesRead = "sales.invoices.read";
     public const string InvoicesIssue = "sales.invoices.issue";
     public const string ReceivablesRead = "sales.receivables.read";
+    public const string ReceivablesCollect = "sales.receivables.collect";
 }
 
 public sealed class SalesPermissionProvider : IPermissionProvider
@@ -59,5 +62,6 @@ public sealed class SalesPermissionProvider : IPermissionProvider
         new(SalesPermissions.InvoicesRead, SalesModule.Module, "Consultar documentos de venta"),
         new(SalesPermissions.InvoicesIssue, SalesModule.Module, "Emitir documentos de venta"),
         new(SalesPermissions.ReceivablesRead, SalesModule.Module, "Consultar cuentas por cobrar"),
+        new(SalesPermissions.ReceivablesCollect, SalesModule.Module, "Registrar cobros de clientes"),
     ];
 }

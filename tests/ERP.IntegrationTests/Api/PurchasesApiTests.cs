@@ -228,6 +228,8 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
         var bank = (await configuredBank.Content.ReadFromJsonAsync<PurchaseBankAccountResponse>(Ct))!;
         Assert.Contains((await andina.GetFromJsonAsync<PurchaseBankAccountResponse[]>(bankUrl, Ct))!, item => item.Id == bank.Id);
         Assert.DoesNotContain((await pacifico.GetFromJsonAsync<PurchaseBankAccountResponse[]>(bankUrl, Ct))!, item => item.Id == bank.Id);
+        var marchPeriod = await CreatePeriodAsync(andina, 2032, 3);
+        await CreatePeriodAsync(andina, 2032, 4);
         await AssertBankStatementImportAsync(andina, pacifico, bank.Id);
 
         const string mapUrl = "/api/v1/accounting/posting-accounts";
@@ -242,7 +244,6 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
             cashAssignment.EnsureSuccessStatusCode();
             var purchaseDate = new DateOnly(2032, 3, 5);
             var dueDate = purchaseDate.AddDays(30);
-            await EnsureOpenYearAsync(andina, purchaseDate.Year);
             var (purchase, product) = await CreateDraftAsync(andina, purchaseDate, dueDate, unitCost: 10m);
             Assert.Equal(dueDate, purchase.DueDate);
             var confirmed = await ConfirmAsync(andina, $"/api/v1/purchases/{purchase.Id}/confirm");
@@ -321,7 +322,7 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
             Assert.Equal("BankTransfer", second.Method);
             Assert.Equal(bank.Id, second.BankAccountId);
             Assert.Equal("TR-001", second.Reference);
-            await AssertBankReconciliationAsync(andina, pacifico, bank.Id, first.Id, second.Id);
+            await AssertBankReconciliationAsync(andina, pacifico, bank.Id, first.Id, second.Id, marchPeriod.Id);
             using var disabledBank = await andina.PatchAsJsonAsync($"{bankUrl}/{bank.Id:D}/status",
                 new SetPurchaseBankAccountStatusRequest(false), Ct);
             disabledBank.EnsureSuccessStatusCode();

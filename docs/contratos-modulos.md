@@ -702,15 +702,69 @@ cuántas filas se importaron y cuántas se omitieron. Las importaciones simultá
 y el índice único protege el extracto ante reintentos. Importar registra movimientos del extracto para
 su conciliación posterior.
 
+Cada fila nueva requiere un período contable abierto para su fecha. Si alguna no lo tiene,
+la importación completa se rechaza con 422. Los duplicados se omiten antes de esa validación,
+de modo que un reintento de un extracto ya importado funciona después del cierre.
+
 La conciliación bancaria usa `/api/v1/purchase-bank-accounts/{bankId}/reconciliation` y requiere
 `treasury.banks.manage`. `GET /api/v1/purchase-bank-accounts/reconciliation` permite seleccionar también
 cuentas inactivas que conservan movimientos históricos. `GET /movements` lista movimientos pendientes y `?reconciled=true` muestra
 los asociados. `GET /payments` lista transferencias registradas para esa cuenta que siguen pendientes.
+Con `?movementId={id}`, devuelve sugerencias para un egreso pendiente de esa cuenta. Filtra por importe
+exacto y fechas a un máximo de siete días de distancia. Prioriza la referencia coincidente sin distinguir
+mayúsculas y después la fecha más cercana. Consultar sugerencias no crea asociaciones.
 Los dos listados son paginados. `POST /movements/{movementId}/match` recibe `paymentId` y registra
 una asociación uno a uno. El movimiento debe ser un egreso de la misma cuenta y por el importe exacto
 del pago. Las fechas y referencias se muestran para revisión manual. Un reintento con la misma pareja
 devuelve el vínculo original. Reutilizar un movimiento o pago en otra asociación devuelve 409.
 La conciliación utiliza el asiento que ya generó el pago.
+
+Ventas registra cobros bancarios de ventas a crédito confirmadas con
+`POST /api/v1/sales/{saleId}/collections` y permiso `sales.receivables.collect`.
+Recibe `idempotencyKey`, `date`, `amount`, `bankAccountId` y `reference`. Valida el saldo,
+la cuenta bancaria activa de la empresa y el período contable. El asiento debita la cuenta del
+banco y acredita la cuenta por cobrar del asiento original de la venta. El cobro y el asiento
+se confirman en la misma transacción. El estado de cuenta resta cobros y devoluciones.
+La cancelación y la devolución de una venta con cobros requieren un flujo de reintegro.
+Contabilidad identifica el asiento con origen `sales/collection` y el UUID del cobro.
+
+`GET /movements/{movementId}/collection-candidates` sugiere cobros de la misma cuenta bancaria por
+importe exacto y hasta siete días de diferencia. Prioriza referencia y fecha.
+`POST /movements/{movementId}/match-collection` recibe `collectionId` y concilia el ingreso con la línea
+bancaria del asiento del cobro. Ambas operaciones se limitan a la empresa activa y requieren `treasury.banks.manage`.
+El vínculo al asiento permite identificar el cobro en `collectionId` sin almacenar una segunda asociación.
+Una asociación nueva exige períodos abiertos para la fecha del movimiento y la fecha del pago.
+El reintento de la pareja original sigue devolviendo el vínculo después del cierre.
+`POST /movements/{movementId}/discard` recibe `reason` de 1 a 250 caracteres y descarta una partida
+pendiente de un período abierto. Guarda el motivo, usuario y fecha del descarte. Repetir el mismo
+motivo devuelve el descarte original. Descartar una partida conciliada o conciliar una descartada
+devuelve 409. `GET /movements?discarded=true` lista las partidas descartadas. Sus importes siguen
+formando parte del movimiento neto del extracto y el resumen las cuenta por separado.
+
+`GET /movements/{movementId}/journal-candidates` consulta líneas contabilizadas de la cuenta del banco
+con importe exacto (Debe menos Haber) y fecha a un máximo de siete días. Prioriza la referencia en
+la descripción o el concepto de la línea y después la fecha más cercana. Excluye los asientos de
+pagos de Compras, que se consultan como transferencias. Devuelve el identificador de asiento y el
+número de línea de cada candidato, además de los datos del documento origen. La consulta no crea vínculos.
+
+`POST /movements/{movementId}/match-journal-line` recibe `journalEntryId` y `lineNumber`. Verifica
+la cuenta contable, el importe con signo y los períodos de ambas fechas. La selección manual puede
+usar fechas fuera del margen de sugerencias. Solo puede asociarse una línea por partida y cada línea
+puede usarse una vez por empresa. Repetir la misma asociación devuelve el vínculo original. Un
+conflicto con otra conciliación o un descarte devuelve 409. La asociación no genera asientos.
+La migración `PurchaseBankJournalReconciliation` agrega las columnas del vínculo y su índice único.
+Para revertirla conservando la integridad de la base, primero deben resolverse los vínculos con
+líneas de asiento que se hayan registrado. La restricción anterior impide revertir si aún existen.
+
+`GET /api/v1/treasury/account-balances?asOf=AAAA-MM-DD` lista las cuentas bancarias habilitadas
+con cuenta contable activa e imputable y la cuenta vigente de Caja, si está configurada y no figura ya
+como banco. Los saldos acumulados se expresan como Debe menos Haber. El endpoint requiere `treasury.banks.manage`.
+`GET /summary?from=AAAA-MM-DD&to=AAAA-MM-DD` bajo la ruta de conciliación devuelve el saldo contable
+inicial y final, el movimiento neto contable, el movimiento neto del extracto y los conteos de
+partidas conciliadas y pendientes del intervalo inclusivo. La diferencia es el movimiento neto
+del extracto menos el movimiento neto contable. El CSV no contiene un saldo bancario de apertura.
+`GET /movements` admite el mismo par de fechas opcional para filtrar tanto pendientes como conciliados.
+Una sola fecha o un intervalo invertido devuelve 422.
 
 Al confirmar la recepción, Compras abre la transacción y los contextos de
 Inventario y Contabilidad se incorporan a ella. Si falla la recepción o el asiento, el documento queda como borrador.

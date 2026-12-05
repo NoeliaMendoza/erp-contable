@@ -124,19 +124,15 @@ namespace ERP.Modules.Sales.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("customer_id");
 
-                    b.Property<DateOnly?>("DueDate")
-                        .HasColumnType("date")
-                        .HasColumnName("due_date");
-
-                    b.Property<bool>("IsCredit")
-                        .HasColumnType("boolean")
-                        .HasColumnName("is_credit");
-
                     b.Property<string>("CustomerName")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("customer_name");
+
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("due_date");
 
                     b.Property<string>("ElectronicStatus")
                         .IsRequired()
@@ -170,6 +166,10 @@ namespace ERP.Modules.Sales.Data.Migrations
                     b.Property<string>("InvoiceXml")
                         .HasColumnType("text")
                         .HasColumnName("invoice_xml");
+
+                    b.Property<bool>("IsCredit")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_credit");
 
                     b.Property<Guid?>("JournalEntryId")
                         .HasColumnType("uuid")
@@ -224,15 +224,90 @@ namespace ERP.Modules.Sales.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_sales_tenant_id_access_key");
 
-                    b.HasIndex("TenantId", "CustomerId", "DueDate")
-                        .HasDatabaseName("ix_sales_tenant_id_customer_id_due_date");
-
                     b.HasIndex("TenantId", "IdempotencyKey")
                         .IsUnique()
                         .HasDatabaseName("ix_sales_tenant_id_idempotency_key");
 
-                    b.ToTable("sales", "sales", t => t.HasCheckConstraint("ck_sales_credit_due_date",
-                        "(is_credit = TRUE AND due_date IS NOT NULL) OR (is_credit = FALSE AND due_date IS NULL)"));
+                    b.HasIndex("TenantId", "CustomerId", "DueDate")
+                        .HasDatabaseName("ix_sales_tenant_id_customer_id_due_date");
+
+                    b.ToTable("sales", "sales", t =>
+                        {
+                            t.HasCheckConstraint("ck_sales_credit_due_date", "(is_credit = TRUE AND due_date IS NOT NULL) OR (is_credit = FALSE AND due_date IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SaleCollection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<decimal>("BalanceAfter")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("balance_after");
+
+                    b.Property<Guid>("BankAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bank_account_id");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<Guid>("IdempotencyKey")
+                        .HasColumnType("uuid")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<Guid>("JournalEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("journal_entry_id");
+
+                    b.Property<Guid?>("RecordedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recorded_by");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("reference");
+
+                    b.Property<Guid>("SaleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sale_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sale_collections");
+
+                    b.HasIndex("TenantId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_sale_collections_tenant_id_idempotency_key");
+
+                    b.HasIndex("TenantId", "JournalEntryId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_sale_collections_tenant_id_journal_entry_id");
+
+                    b.HasIndex("TenantId", "SaleId")
+                        .HasDatabaseName("ix_sale_collections_tenant_id_sale_id");
+
+                    b.ToTable("sale_collections", "sales", t =>
+                        {
+                            t.HasCheckConstraint("ck_sale_collections_amount", "amount > 0 AND balance_after >= 0");
+
+                            t.HasCheckConstraint("ck_sale_collections_reference", "length(btrim(reference)) > 0");
+                        });
                 });
 
             modelBuilder.Entity("ERP.Modules.Sales.Models.SaleLine", b =>
@@ -447,6 +522,17 @@ namespace ERP.Modules.Sales.Data.Migrations
                         {
                             t.HasCheckConstraint("ck_invoice_sequences_number", "last_number >= 0 AND last_number <= 999999999");
                         });
+                });
+
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SaleCollection", b =>
+                {
+                    b.HasOne("ERP.Modules.Sales.Models.Sale", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SaleId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_sale_collections_sales_tenant_id_sale_id");
                 });
 
             modelBuilder.Entity("ERP.Modules.Sales.Models.SaleLine", b =>

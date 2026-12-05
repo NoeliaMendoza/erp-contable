@@ -27,7 +27,9 @@ public sealed partial class SaleService(
     IPostingAccountMap postingAccountMap,
     IElectronicInvoiceIssuerProvider invoiceIssuerProvider,
     IAccessKeyGenerator accessKeyGenerator,
-    IElectronicDocumentXmlBuilder invoiceXmlBuilder)
+    IElectronicDocumentXmlBuilder invoiceXmlBuilder,
+    IBankAccountDirectory bankAccounts,
+    IGeneralLedgerService generalLedger)
 {
     private const string InvoiceDocumentTypeCode = "01";
 
@@ -199,6 +201,7 @@ public sealed partial class SaleService(
                 throw new DomainException("sale_cancellation_date_invalid",
                     "La fecha debe ser igual o posterior a la venta, dentro de su mismo período mensual.");
             }
+            await RequireNoCollectionsForCorrectionAsync(id, token);
 
             // Guid.Empty indica una venta confirmada sin artículos que controlaran inventario.
             var movement = sale.StockMovementId.Value == Guid.Empty
@@ -264,11 +267,14 @@ public sealed partial class SaleService(
                 .GroupBy(line => line.SaleId)
                 .Select(group => new { SaleId = group.Key, Amount = group.Sum(line => line.Subtotal + line.Tax) })
                 .ToDictionaryAsync(item => item.SaleId, item => item.Amount, token);
+            var collectedAmounts = await db.SaleCollections.AsNoTracking().Where(collection => saleIds.Contains(collection.SaleId))
+                .GroupBy(collection => collection.SaleId).Select(group => new { SaleId = group.Key, Amount = group.Sum(row => row.Amount) })
+                .ToDictionaryAsync(row => row.SaleId, row => row.Amount, ct);
             var items = sales.Select(sale =>
             {
                 var dueDate = sale.DueDate
                     ?? throw new DomainException("sale_due_date_missing", "Una venta a crédito debe tener vencimiento.");
-                var amount = sale.Total - returnedAmounts.GetValueOrDefault(sale.Id);
+                var amount = sale.Total - returnedAmounts.GetValueOrDefault(sale.Id) - collectedAmounts.GetValueOrDefault(sale.Id);
                 var overdue = Math.Max(0, today.DayNumber - dueDate.DayNumber);
                 return new ReceivableItem(sale.Id, sale.Number, sale.SaleDate, dueDate,
                     amount, overdue, overdue == 0 ? "Pendiente" : "Vencida");
