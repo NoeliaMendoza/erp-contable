@@ -1,5 +1,6 @@
 using ERP.BuildingBlocks.Paging;
 using ERP.Infrastructure.Web;
+using ERP.Modules.Accounting.Contracts;
 using ERP.Modules.Purchases.Dtos;
 using ERP.Modules.Purchases.Services;
 using Microsoft.AspNetCore.Http;
@@ -36,6 +37,11 @@ public sealed class PurchaseBankReconciliationController(PurchaseBankReconciliat
     [HttpPost("movements/{movementId:guid}/match")]
     public Task<BankMovementResponse> Match(Guid bankId, Guid movementId, ReconcileBankMovementRequest request, CancellationToken ct) =>
         service.ReconcileAsync(bankId, movementId, request.PaymentId, ct);
+
+    [HttpGet("movements/{movementId:guid}/journal-candidates")]
+    public Task<PagedResult<LedgerMatchLine>> JournalCandidates(Guid bankId, Guid movementId, [FromQuery] int page = 1,
+        [FromQuery] int pageSize = PageRequest.DefaultPageSize, CancellationToken ct = default) =>
+        service.ListJournalCandidatesAsync(bankId, movementId, new PageRequest(page, pageSize), ct);
 
     [HttpPost("movements/{movementId:guid}/discard")]
     public Task<BankMovementResponse> Discard(Guid bankId, Guid movementId, DiscardBankMovementRequest request, CancellationToken ct) =>

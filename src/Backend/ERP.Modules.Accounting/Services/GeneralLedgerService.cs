@@ -36,6 +36,35 @@ public sealed class GeneralLedgerService(
         return db.InRepeatableSnapshotAsync(sharedTransaction, ct => ComputeAsync(query, ct), cancellationToken);
     }
 
+    public Task<PagedResult<LedgerMatchLine>> FindMatchingLinesAsync(LedgerMatchQuery query, PageRequest page, CancellationToken ct) =>
+        db.InRepeatableSnapshotAsync(sharedTransaction, async token =>
+        {
+            const int tolerance = 7;
+            var start = DateOnly.FromDayNumber(Math.Max(0, query.Date.DayNumber - tolerance));
+            var end = DateOnly.FromDayNumber(Math.Min(DateOnly.MaxValue.DayNumber, query.Date.DayNumber + tolerance));
+            var reference = "%" + query.Reference.Replace("!", "!!", StringComparison.Ordinal)
+                .Replace("%", "!%", StringComparison.Ordinal).Replace("_", "!_", StringComparison.Ordinal) + "%";
+            var lines = from line in db.JournalLines.AsNoTracking()
+                        join entry in db.JournalEntries.AsNoTracking() on line.JournalEntryId equals entry.Id
+                        join account in db.Accounts.AsNoTracking() on line.AccountId equals account.Id
+                        where account.Code == query.AccountCode && entry.Status == JournalEntryStatus.Posted
+                            && entry.AccountingDate >= start && entry.AccountingDate <= end
+                            && line.Debit - line.Credit == query.Amount
+                            && (entry.SourceModule != query.ExcludedSourceModule || entry.SourceDocumentType != query.ExcludedSourceType)
+                        select new { Entry = entry, Line = line };
+            var total = await lines.CountAsync(token);
+            var items = await lines
+                .OrderByDescending(row => EF.Functions.ILike(row.Entry.Description, reference, "!")
+                    || (row.Line.Memo != null && EF.Functions.ILike(row.Line.Memo, reference, "!")))
+                .ThenBy(row => Math.Abs(row.Entry.AccountingDate.DayNumber - query.Date.DayNumber))
+                .ThenBy(row => row.Entry.Id).ThenBy(row => row.Line.LineNumber)
+                .Skip(page.Skip).Take(page.SafePageSize)
+                .Select(row => new LedgerMatchLine(row.Entry.Id, row.Line.LineNumber, row.Entry.AccountingDate,
+                    row.Line.Debit - row.Line.Credit, row.Entry.Description, row.Line.Memo, row.Entry.SourceModule,
+                    row.Entry.SourceDocumentType, row.Entry.SourceDocumentId)).ToListAsync(token);
+            return new PagedResult<LedgerMatchLine>(items, total, page.SafePage, page.SafePageSize);
+        }, ct);
+
     private async Task<GeneralLedgerReport> ComputeAsync(GeneralLedgerQuery query, CancellationToken ct)
     {
         var page = new PageRequest(query.Page, query.PageSize);

@@ -12,8 +12,24 @@ namespace ERP.Modules.Purchases.Services;
 
 public sealed class PurchaseBankReconciliationService(
     PurchasesDbContext db, ITenantContext tenant, TimeProvider clock, ITrialBalanceService ledger, IPostingAccountMap postingAccounts,
-    SharedTenantTransactionContext transaction, IAccountingPeriodService periods)
+    SharedTenantTransactionContext transaction, IAccountingPeriodService periods, IGeneralLedgerService generalLedger)
 {
+    public Task<PagedResult<LedgerMatchLine>> ListJournalCandidatesAsync(Guid bankId, Guid movementId, PageRequest page, CancellationToken ct) =>
+        db.InSharedTenantTransactionAsync(transaction, async token =>
+        {
+            var bank = await db.BankAccounts.AsNoTracking().SingleOrDefaultAsync(row => row.Id == bankId, token)
+                ?? throw new NotFoundException("Cuenta bancaria", bankId);
+            var movement = await db.BankMovements.AsNoTracking().SingleOrDefaultAsync(
+                row => row.Id == movementId && row.BankAccountId == bankId, token)
+                ?? throw new NotFoundException("Movimiento bancario", movementId);
+            if (movement.PurchasePaymentId.HasValue || movement.DiscardedAtUtc.HasValue)
+                return new PagedResult<LedgerMatchLine>([], 0, page.SafePage, page.SafePageSize);
+
+            var query = new LedgerMatchQuery(bank.LedgerAccountCode, movement.Date, movement.Amount, movement.Reference,
+                PurchasesModule.Module, "payment");
+            return await generalLedger.FindMatchingLinesAsync(query, page, token);
+        }, ct);
+
     public async Task<IReadOnlyList<TreasuryAccountBalanceResponse>> ListBalancesAsync(DateOnly asOf, CancellationToken ct)
     {
         var banks = await db.InTenantTransactionAsync(token => db.BankAccounts.AsNoTracking()

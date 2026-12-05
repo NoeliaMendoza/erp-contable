@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using ERP.BuildingBlocks.Paging;
+using ERP.Modules.Accounting.Contracts;
 using ERP.Modules.Accounting.Dtos;
 using ERP.Modules.Purchases.Dtos;
 
@@ -173,6 +174,23 @@ public sealed partial class PurchasesApiTests
         var foreignBalances = (await pacifico.GetFromJsonAsync<TreasuryAccountBalanceResponse[]>(balancesUrl, Ct))!;
         Assert.DoesNotContain(foreignBalances, account => account.BankId == bankId);
 
+        var candidatesUrl = $"{route}/movements/{other.Id:D}/journal-candidates";
+        Assert.Empty((await andina.GetFromJsonAsync<PagedResult<LedgerMatchLine>>(candidatesUrl, Ct))!.Items);
+        var offsetCode = $"OFFSET-{Guid.NewGuid():N}"[..24];
+        await CreateAccountAsync(andina, offsetCode);
+        var journalRequest = new CreateManualJournalEntryRequest(Guid.NewGuid(), other.Date, "Transferencia TR-OTHER",
+            [new(offsetCode, 60m, 0m, null), new(summary.AccountCode, 0m, 60m, null)]);
+        using var journalResponse = await andina.PostAsJsonAsync("/api/v1/accounting/manual-entries", journalRequest, Ct);
+        Assert.Equal(HttpStatusCode.Created, journalResponse.StatusCode);
+        var journal = (await journalResponse.Content.ReadFromJsonAsync<ManualJournalEntryResponse>(Ct))!.Entry;
+        var candidates = (await andina.GetFromJsonAsync<PagedResult<LedgerMatchLine>>(candidatesUrl, Ct))!;
+        var candidate = Assert.Single(candidates.Items);
+        Assert.Equal(journal.Id, candidate.JournalEntryId);
+        Assert.Equal(-60m, candidate.Amount);
+        Assert.Equal(2, candidate.LineNumber);
+        using var foreignCandidates = await pacifico.GetAsync(candidatesUrl, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, foreignCandidates.StatusCode);
+
         var discardUrl = $"{route}/movements/{other.Id:D}/discard";
         var discard = new DiscardBankMovementRequest("Movimiento ajeno al pago");
         using var foreignDiscard = await pacifico.PostAsJsonAsync(discardUrl, discard, Ct);
@@ -194,6 +212,9 @@ public sealed partial class PurchasesApiTests
         var discardedPage = (await andina.GetFromJsonAsync<PagedResult<BankMovementResponse>>($"{route}/movements?discarded=true", Ct))!;
         Assert.Equal(discarded, Assert.Single(discardedPage.Items));
         var updatedSummary = (await andina.GetFromJsonAsync<BankReconciliationSummaryResponse>(summaryUrl, Ct))!;
-        Assert.Equal(summary with { PendingCount = 2, DiscardedCount = 1 }, updatedSummary);
+        Assert.Equal(summary.StatementNetMovement, updatedSummary.StatementNetMovement);
+        Assert.Equal(2, updatedSummary.PendingCount);
+        Assert.Equal(1, updatedSummary.DiscardedCount);
+        Assert.Empty((await andina.GetFromJsonAsync<PagedResult<LedgerMatchLine>>(candidatesUrl, Ct))!.Items);
     }
 }

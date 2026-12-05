@@ -726,6 +726,12 @@ motivo devuelve el descarte original. Descartar una partida conciliada o concili
 devuelve 409. `GET /movements?discarded=true` lista las partidas descartadas. Sus importes siguen
 formando parte del movimiento neto del extracto y el resumen las cuenta por separado.
 
+`GET /movements/{movementId}/journal-candidates` consulta líneas contabilizadas de la cuenta del banco
+con importe exacto (Debe menos Haber) y fecha a un máximo de siete días. Prioriza la referencia en
+la descripción o el concepto de la línea y después la fecha más cercana. Excluye los asientos de
+pagos de Compras, que se consultan como transferencias. Devuelve el identificador de asiento y el
+número de línea de cada candidato, además de los datos del documento origen. La consulta no crea vínculos.
+
 `GET /api/v1/treasury/account-balances?asOf=AAAA-MM-DD` lista las cuentas bancarias habilitadas
 con cuenta contable activa e imputable y la cuenta vigente de Caja, si está configurada y no figura ya
 como banco. Los saldos acumulados se expresan como Debe menos Haber. El endpoint requiere `treasury.banks.manage`.
