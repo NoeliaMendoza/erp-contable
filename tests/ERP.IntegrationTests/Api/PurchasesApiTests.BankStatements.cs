@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using ERP.BuildingBlocks.Paging;
+using ERP.Modules.Accounting.Dtos;
 using ERP.Modules.Purchases.Dtos;
 
 namespace ERP.IntegrationTests.Api;
@@ -10,6 +11,10 @@ public sealed partial class PurchasesApiTests
     private static async Task AssertBankStatementImportAsync(HttpClient andina, HttpClient pacifico, Guid bankId)
     {
         var route = $"/api/v1/purchase-bank-accounts/{bankId:D}/statements";
+        var summaryUrl = $"/api/v1/purchase-bank-accounts/{bankId:D}/reconciliation/summary?from=2032-03-01&to=2032-03-31";
+        var before = (await andina.GetFromJsonAsync<BankReconciliationSummaryResponse>(summaryUrl, Ct))!;
+        const string ledgerUrl = "/api/v1/accounting/trial-balance?from=2032-03-01&to=2032-03-31";
+        var entriesBefore = (await andina.GetFromJsonAsync<TrialBalanceResponse>(ledgerUrl, Ct))!.Reconciliation;
         var valid = new BankStatementCsvRequest("""
             date,reference,amount,description
             2032-03-06,TR-001,-60.00,Transferencia
@@ -35,6 +40,11 @@ public sealed partial class PurchasesApiTests
         var imports = await Task.WhenAll(ImportAsync(andina, $"{route}/import", valid), ImportAsync(andina, $"{route}/import", valid));
         Assert.Contains(new BankStatementImportResponse(1, 1), imports);
         Assert.Contains(new BankStatementImportResponse(0, 2), imports);
+        var after = (await andina.GetFromJsonAsync<BankReconciliationSummaryResponse>(summaryUrl, Ct))!;
+        Assert.Equal(before.LedgerClosingBalance, after.LedgerClosingBalance);
+        Assert.Equal(before.LedgerNetMovement, after.LedgerNetMovement);
+        Assert.Equal(-60m, after.StatementNetMovement);
+        Assert.Equal(entriesBefore, (await andina.GetFromJsonAsync<TrialBalanceResponse>(ledgerUrl, Ct))!.Reconciliation);
         using var repeatedPreview = await andina.PostAsJsonAsync($"{route}/preview", valid, Ct);
         repeatedPreview.EnsureSuccessStatusCode();
         var repeated = (await repeatedPreview.Content.ReadFromJsonAsync<BankStatementPreview>(Ct))!;
@@ -104,5 +114,24 @@ public sealed partial class PurchasesApiTests
         Assert.Empty((await andina.GetFromJsonAsync<PagedResult<PendingBankPaymentResponse>>($"{route}/payments", Ct))!.Items);
         Assert.Equal(reconciled, Assert.Single((await andina.GetFromJsonAsync<PagedResult<BankMovementResponse>>(
             $"{route}/movements?reconciled=true", Ct))!.Items));
+
+        var summaryUrl = $"{route}/summary?from=2032-03-01&to=2032-03-31";
+        var summary = (await andina.GetFromJsonAsync<BankReconciliationSummaryResponse>(summaryUrl, Ct))!;
+        Assert.Equal(-60m, summary.LedgerClosingBalance);
+        Assert.Equal(-60m, summary.LedgerNetMovement);
+        Assert.Equal(-119m, summary.StatementNetMovement);
+        Assert.Equal(-59m, summary.Difference);
+        Assert.Equal(1, summary.ReconciledCount);
+        Assert.Equal(3, summary.PendingCount);
+        using var foreignSummary = await pacifico.GetAsync(summaryUrl, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, foreignSummary.StatusCode);
+        using var invalidRange = await andina.GetAsync($"{route}/summary?from=2032-04-01&to=2032-03-31", Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, invalidRange.StatusCode);
+        const string balancesUrl = "/api/v1/treasury/account-balances?asOf=2032-03-31";
+        var balances = (await andina.GetFromJsonAsync<TreasuryAccountBalanceResponse[]>(balancesUrl, Ct))!;
+        Assert.Equal(-60m, Assert.Single(balances, account => account.BankId == bankId).ClosingBalance);
+        Assert.Contains(balances, account => account.BankId is null);
+        var foreignBalances = (await pacifico.GetFromJsonAsync<TreasuryAccountBalanceResponse[]>(balancesUrl, Ct))!;
+        Assert.DoesNotContain(foreignBalances, account => account.BankId == bankId);
     }
 }

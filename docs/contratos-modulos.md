@@ -715,6 +715,14 @@ del pago. Las fechas y referencias se muestran para revisión manual. Un reinten
 devuelve el vínculo original. Reutilizar un movimiento o pago en otra asociación devuelve 409.
 La conciliación utiliza el asiento que ya generó el pago.
 
+`GET /api/v1/treasury/account-balances?asOf=AAAA-MM-DD` lista las cuentas bancarias habilitadas
+con cuenta contable activa e imputable y la cuenta vigente de Caja, si está configurada y no figura ya
+como banco. Los saldos acumulados se expresan como Debe menos Haber. El endpoint requiere `treasury.banks.manage`.
+`GET /summary?from=AAAA-MM-DD&to=AAAA-MM-DD` bajo la ruta de conciliación devuelve el saldo contable
+inicial y final, el movimiento neto contable, el movimiento neto del extracto y los conteos de
+partidas conciliadas y pendientes del intervalo inclusivo. La diferencia es el movimiento neto
+del extracto menos el movimiento neto contable. El CSV no contiene un saldo bancario de apertura.
+
 Al confirmar la recepción, Compras abre la transacción y los contextos de
 Inventario y Contabilidad se incorporan a ella. Si falla la recepción o el asiento, el documento queda como borrador.
 El reintento de una compra confirmada devuelve los identificadores originales. Ventas también abre una transacción

@@ -2,6 +2,7 @@ using ERP.BuildingBlocks.Domain;
 using ERP.BuildingBlocks.Paging;
 using ERP.BuildingBlocks.Tenancy;
 using ERP.Infrastructure.Persistence;
+using ERP.Modules.Accounting.Contracts;
 using ERP.Modules.Purchases.Data;
 using ERP.Modules.Purchases.Dtos;
 using ERP.Modules.Purchases.Models;
@@ -9,8 +10,62 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ERP.Modules.Purchases.Services;
 
-public sealed class PurchaseBankReconciliationService(PurchasesDbContext db, ITenantContext tenant, TimeProvider clock)
+public sealed class PurchaseBankReconciliationService(
+    PurchasesDbContext db, ITenantContext tenant, TimeProvider clock, ITrialBalanceService ledger, IPostingAccountMap postingAccounts)
 {
+    public async Task<IReadOnlyList<TreasuryAccountBalanceResponse>> ListBalancesAsync(DateOnly asOf, CancellationToken ct)
+    {
+        var banks = await db.InTenantTransactionAsync(token => db.BankAccounts.AsNoTracking()
+            .Where(bank => bank.IsActive).OrderBy(bank => bank.Name).ThenBy(bank => bank.Id).ToListAsync(token), ct);
+        var assignments = await postingAccounts.GetAllAsync(ct);
+        var cash = assignments.SingleOrDefault(assignment => assignment.Function == PostingAccountFunction.Cash);
+        var report = await ledger.GetAsync(new TrialBalanceQuery(asOf, asOf, IncludeZeroAccounts: true), ct);
+        var accounts = report.Lines.Where(line => line.IsActive && line.AllowsPosting)
+            .ToDictionary(line => line.Code, StringComparer.Ordinal);
+        var balances = new List<TreasuryAccountBalanceResponse>();
+        if (cash is { IsUsable: true, AccountCode: { } code } && accounts.TryGetValue(code, out var cashLine)
+            && !banks.Any(bank => bank.LedgerAccountCode == code))
+            balances.Add(new TreasuryAccountBalanceResponse(null, cashLine.Name, code, ClosingBalance(cashLine)));
+
+        foreach (var bank in banks)
+        {
+            if (accounts.TryGetValue(bank.LedgerAccountCode, out var line))
+                balances.Add(new TreasuryAccountBalanceResponse(bank.Id, bank.Name, line.Code, ClosingBalance(line)));
+        }
+        return balances;
+    }
+
+    public async Task<BankReconciliationSummaryResponse> GetSummaryAsync(Guid bankId, DateOnly from, DateOnly to, CancellationToken ct)
+    {
+        if (from > to)
+            throw new DomainException("bank_reconciliation_date_range_invalid", "La fecha inicial no puede ser posterior a la final.");
+
+        var statement = await db.InTenantTransactionAsync(async token =>
+        {
+            var bank = await db.BankAccounts.AsNoTracking().SingleOrDefaultAsync(row => row.Id == bankId, token)
+                ?? throw new NotFoundException("Cuenta bancaria", bankId);
+            var totals = await db.BankMovements.AsNoTracking()
+                .Where(row => row.BankAccountId == bankId && row.Date >= from && row.Date <= to)
+                .GroupBy(row => row.BankAccountId)
+                .Select(rows => new
+                {
+                    Net = rows.Sum(row => row.Amount),
+                    Reconciled = rows.Count(row => row.PurchasePaymentId.HasValue),
+                    Pending = rows.Count(row => !row.PurchasePaymentId.HasValue),
+                }).SingleOrDefaultAsync(token);
+            return (Code: bank.LedgerAccountCode, Net: totals?.Net ?? 0m,
+                Reconciled: totals?.Reconciled ?? 0, Pending: totals?.Pending ?? 0);
+        }, ct);
+        var report = await ledger.GetAsync(new TrialBalanceQuery(from, to, statement.Code, IncludeZeroAccounts: true), ct);
+        var line = report.Lines.SingleOrDefault(row => row.Code == statement.Code)
+            ?? throw new DomainException("bank_ledger_account_unavailable", "La cuenta contable del banco no existe en el plan de cuentas.");
+        var ledgerNet = line.PeriodDebit - line.PeriodCredit;
+        return new BankReconciliationSummaryResponse(from, to, line.Code, line.OpeningDebit - line.OpeningCredit,
+            ClosingBalance(line), ledgerNet, statement.Net, statement.Net - ledgerNet, statement.Reconciled, statement.Pending);
+    }
+
+    private static decimal ClosingBalance(TrialBalanceLine line) => line.ClosingDebit - line.ClosingCredit;
+
     public Task<PagedResult<BankMovementResponse>> ListMovementsAsync(Guid bankId, bool reconciled, PageRequest page, CancellationToken ct) =>
         db.InTenantTransactionAsync(async token =>
         {

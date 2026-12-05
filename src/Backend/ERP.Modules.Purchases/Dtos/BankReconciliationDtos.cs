@@ -11,3 +11,9 @@ public sealed record PendingBankPaymentResponse(
     DateOnly PaymentDate, decimal Amount, string? Reference);
 
 public sealed record ReconcileBankMovementRequest([property: JsonRequired] Guid PaymentId);
+
+public sealed record TreasuryAccountBalanceResponse(Guid? BankId, string Name, string AccountCode, decimal ClosingBalance);
+
+public sealed record BankReconciliationSummaryResponse(
+    DateOnly From, DateOnly To, string AccountCode, decimal LedgerOpeningBalance, decimal LedgerClosingBalance,
+    decimal LedgerNetMovement, decimal StatementNetMovement, decimal Difference, int ReconciledCount, int PendingCount);

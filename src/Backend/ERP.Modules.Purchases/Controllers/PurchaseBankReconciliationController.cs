@@ -4,6 +4,7 @@ using ERP.Modules.Purchases.Dtos;
 using ERP.Modules.Purchases.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace ERP.Modules.Purchases.Controllers;
 
@@ -12,6 +13,15 @@ namespace ERP.Modules.Purchases.Controllers;
 [RequirePermission(PurchasesPermissions.BanksManage)]
 public sealed class PurchaseBankReconciliationController(PurchaseBankReconciliationService service) : ApiControllerBase
 {
+    [HttpGet("/" + ApiRoutes.V1 + "/treasury/account-balances")]
+    public Task<IReadOnlyList<TreasuryAccountBalanceResponse>> Balances([FromQuery, BindRequired] DateOnly asOf, CancellationToken ct) =>
+        service.ListBalancesAsync(asOf, ct);
+
+    [HttpGet("summary")]
+    public Task<BankReconciliationSummaryResponse> Summary(Guid bankId, [FromQuery, BindRequired] DateOnly from,
+        [FromQuery, BindRequired] DateOnly to, CancellationToken ct) =>
+        service.GetSummaryAsync(bankId, from, to, ct);
+
     [HttpGet("movements")]
     public Task<PagedResult<BankMovementResponse>> Movements(Guid bankId, [FromQuery] bool reconciled = false,
         [FromQuery] int page = 1, [FromQuery] int pageSize = PageRequest.DefaultPageSize, CancellationToken ct = default) =>
