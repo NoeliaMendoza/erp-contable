@@ -34,10 +34,36 @@ internal static class PurchaseFiscalDocumentRegistration
         var paymentCodes = request.PaymentMethodCodes?.Select(code => code?.Trim() ?? string.Empty).ToArray() ?? [];
         if (AtsPaymentMethods.ValidatePurchase(paymentCodes, issueDate, request.DocumentTotal) is { } paymentIssue)
             throw new DomainException(paymentIssue.Code, paymentIssue.Message);
+        var withholding = request.IncomeWithholding is { } air ? CreateWithholding(air, registrationDate) : null;
 
         return new PurchaseFiscalDocument(documentType, supportCode, issueDate, establishment, emissionPoint, sequential, authorization,
             request.NotSubjectBase, request.ZeroRateBase, request.TaxedBase, request.ExemptBase, request.Ice, request.Vat, request.DocumentTotal,
-            supplier.IdentificationType, supplier.IdentificationNumber, paymentCodes);
+            supplier.IdentificationType, supplier.IdentificationNumber, paymentCodes, withholding);
+    }
+
+    private static PurchaseIncomeWithholding CreateWithholding(PurchaseIncomeWithholdingRequest request, DateOnly registrationDate)
+    {
+        if (request.IssueDate < registrationDate)
+            throw new DomainException("purchase_withholding_date_invalid", "La emisión de la retención no puede ser anterior al registro de la compra.");
+        if (request.Lines is not { Count: > 0 } || request.Lines.Any(line => line is null))
+            throw new DomainException("purchase_withholding_lines_required", "Ingrese al menos un concepto de retención de renta.");
+
+        var establishment = RequireDigits(request.Establishment, 3, 3, "establecimiento de retención");
+        var emissionPoint = RequireDigits(request.EmissionPoint, 3, 3, "punto de emisión de retención");
+        var sequential = RequireDigits(request.Sequential, 1, 9, "secuencial de retención");
+        if (sequential.All(character => character == '0'))
+            throw new DomainException("purchase_fiscal_number_invalid", "El secuencial de retención debe ser mayor que cero.");
+        var authorization = RequireDigits(request.Authorization, 10, 49, "autorización de retención");
+
+        var lines = new List<PurchaseIncomeWithholdingLine>(request.Lines.Count);
+        foreach (var line in request.Lines)
+        {
+            var code = line.Code?.Trim() ?? string.Empty;
+            if (AtsIncomeWithholdingCatalog.Validate(code, request.IssueDate, line.Basis, line.Rate, line.Amount) is { } issue)
+                throw new DomainException(issue.Code, issue.Message);
+            lines.Add(new PurchaseIncomeWithholdingLine(code, line.Basis, line.Rate, line.Amount));
+        }
+        return new PurchaseIncomeWithholding(request.IssueDate, establishment, emissionPoint, sequential, authorization, lines);
     }
 
     private static string RequireDigits(string? value, int min, int max, string field)

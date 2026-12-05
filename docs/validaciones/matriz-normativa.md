@@ -52,7 +52,7 @@ encima de los documentos asociados a cada observación.
 | `detalleCompras` | Proveedor, identificación en su ficha, fecha de compra y costo de inventario | Datos del comprobante original, fecha de emisión y registro fiscal, establecimiento, punto de emisión, secuencial, autorización, sustento y tipos de identificación/comprobante del catálogo |
 | Bases de compras | Costo por línea de inventario | Bases no objeto, tarifa cero, gravadas y exentas, IVA e ICE según el comprobante. El costo contable no reemplaza las bases |
 | `detalleVentas` | Venta, datos del cliente, líneas, subtotal, IVA y referencias de emisión simulada cuando existen | Clasificación y agregación fiscal aplicables al período, evidencia del comprobante y de sus correcciones, y retenciones recibidas cuando correspondan |
-| `air` y retenciones | No se encontró un registro de comprobantes de retención del período en el ERP | Documento y autorización, vinculación al comprobante, código, base, porcentaje y valor retenido con la vigencia del catálogo |
+| `air` y retenciones | Compras registra comprobantes AIR con conceptos de tarifa fija de cobertura inicial | Retenciones de IVA, retenciones recibidas en Ventas y demás conceptos AIR con sus vigencias |
 
 El validador estructural devuelve la ruta del elemento XML. Al construir el anexo, los elementos
 pueden anotarse en memoria con el tipo e identificador del documento fuente. La anotación sirve
@@ -89,3 +89,11 @@ de **TABLAS REFERENCIALES**. Se validan las vigencias a la fecha del comprobante
 exige informar las formas de pago cuando las bases más los impuestos superan USD 500 desde el
 20 de diciembre de 2023, o USD 1000 para fechas anteriores. El sistema no deduce un código
 a partir de la condición contado o crédito.
+
+La API de Compras guarda opcionalmente un comprobante de retención de renta en
+`fiscalDocument.incomeWithholding`, con fecha de emisión, numeración, autorización y líneas con
+código, base, porcentaje y valor. La primera cobertura se limita a los conceptos 311, 312, 312A y
+312C de tarifa fija según **TABLAS RETENCIONES**, tabla 3.10, vigencia desde el 2026-08-06.
+La vista previa muestra el total registrado de renta asociado a la compra. Una compra sin ese
+comprobante no acredita ausencia de retención. Siguen pendientes las retenciones de IVA, las
+retenciones recibidas en ventas y el formulario de captura en Orvix.

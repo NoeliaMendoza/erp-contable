@@ -111,11 +111,12 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
         await using var configured = WithAccounts(api, inventoryCode, cashCode);
         using var andina = configured.CreateClient();
         SetAndinaHeaders(andina);
-        await EnsureOpenYearAsync(andina, DateTime.UtcNow.Year);
+        var purchaseDate = new DateOnly(2066, 9, 10);
+        await CreatePeriodAsync(andina, purchaseDate.Year, purchaseDate.Month);
         using var pacifico = api.ClientFor(DevelopmentSeeder.BrunoEmail, DevelopmentSeeder.TenantPacificoId);
         await CreateAccountAsync(andina, inventoryCode);
         await CreateAccountAsync(andina, cashCode);
-        var (purchase, product) = await CreateDraftAsync(andina);
+        var (purchase, product) = await CreateDraftAsync(andina, purchaseDate);
         var path = $"/api/v1/purchases/{purchase.Id}/confirm";
 
         using var foreign = await pacifico.PostAsync(path, null, Ct);
@@ -166,18 +167,30 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
         Assert.Equal("ats_purchase_payment_method_missing",
             (await withoutMethod.Content.ReadFromJsonAsync<JsonObject>(Ct))?["code"]?.GetValue<string>());
 
-        using var registered = await andina.PostAsJsonAsync("/api/v1/purchases",
-            request with { FiscalDocument = fiscal with { PaymentMethodCodes = ["01", "20"] } }, Ct);
+        var withholding = new PurchaseIncomeWithholdingRequest(purchaseDate, "001", "002", "000000004", "1234567890",
+            [new("312", 10m, 2m, 0.20m)]);
+        using var incorrectWithholding = await andina.PostAsJsonAsync("/api/v1/purchases",
+            request with { FiscalDocument = fiscal with { IncomeWithholding = withholding with { Lines = [new("312", 10m, 2m, 0.30m)] } } }, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, incorrectWithholding.StatusCode);
+        Assert.Equal("ats_income_withholding_total_mismatch",
+            (await incorrectWithholding.Content.ReadFromJsonAsync<JsonObject>(Ct))?["code"]?.GetValue<string>());
+
+        using var registered = await andina.PostAsJsonAsync("/api/v1/purchases", request with
+        {
+            FiscalDocument = fiscal with { PaymentMethodCodes = ["01", "20"], IncomeWithholding = withholding },
+        }, Ct);
         registered.EnsureSuccessStatusCode();
         var fiscalPurchase = (await registered.Content.ReadFromJsonAsync<PurchaseResponse>(Ct))!;
         await ConfirmAsync(andina, $"/api/v1/purchases/{fiscalPurchase.Id:D}/confirm");
         var saved = (await andina.GetFromJsonAsync<PurchaseResponse>($"/api/v1/purchases/{fiscalPurchase.Id:D}", Ct))!;
         Assert.Equal(11.5m, saved.FiscalDocument!.DocumentTotal);
         Assert.Equal(["01", "20"], saved.FiscalDocument.PaymentMethodCodes);
+        Assert.Equal(0.20m, Assert.Single(saved.FiscalDocument.IncomeWithholding!.Lines).Amount);
         Assert.Equal(10m, saved.TotalCost);
         var fiscalPreview = (await andina.GetFromJsonAsync<AtsPreviewResponse>(atsUrl, Ct))!;
         var fiscalSource = Assert.Single(fiscalPreview.Documents, row => row.DocumentId == fiscalPurchase.Id);
         Assert.Equal(1.5m, fiscalSource.Tax);
+        Assert.Equal(0.20m, fiscalSource.IncomeTaxWithheld);
         Assert.DoesNotContain(fiscalSource.Issues, issue => issue.Code == "ats_purchase_support_missing"
             || issue.Code == "ats_purchase_document_type_missing" || issue.Code == "ats_purchase_tax_breakdown_missing");
         using var foreignFiscal = await pacifico.GetAsync($"/api/v1/purchases/{fiscalPurchase.Id:D}", Ct);

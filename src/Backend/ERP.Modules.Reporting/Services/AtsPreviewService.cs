@@ -23,7 +23,7 @@ public sealed class AtsPreviewService(IEnumerable<IAtsDocumentSource> sources)
             .ThenBy(row => row.DocumentId).ToArray();
         var issues = new List<AtsIssue>
         {
-            new("ats_withholding_source_unavailable", "error", "No se dispone de una fuente de retenciones del período."),
+            new("ats_withholding_source_unavailable", "error", "Falta completar las fuentes de retenciones del período. Solo se muestran las retenciones AIR registradas en compras."),
             new("ats_catalog_rules_pending", "error", "Falta completar las reglas del catálogo ATS para comprobantes, sustento, formas de pago y retenciones."),
         };
         if (ordered.Length == 0)

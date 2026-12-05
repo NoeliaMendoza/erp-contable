@@ -37,7 +37,8 @@ public sealed class PurchaseAtsDocumentSource(PurchasesDbContext db) : IAtsDocum
                     issues.Add(paymentIssue);
                 if (code is null)
                     issues.Add(new AtsIssue("ats_purchase_identification_type_missing", "error", "El proveedor no tiene un tipo de identificación aplicable al ATS."));
-                return new AtsSourceDocument("purchase", purchase.Id, purchase.Number, purchase.PurchaseDate, purchase.TotalCost, fiscal?.Vat, issues, code);
+                return new AtsSourceDocument("purchase", purchase.Id, purchase.Number, purchase.PurchaseDate, purchase.TotalCost,
+                    fiscal?.Vat, issues, code, fiscal?.IncomeWithholding?.Lines.Sum(line => line.Amount));
             }).ToArray();
         }, ct);
 }
