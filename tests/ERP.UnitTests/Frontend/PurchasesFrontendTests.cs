@@ -94,6 +94,66 @@ public sealed class PurchasesFrontendTests
     }
 
     [Fact]
+    public async Task Borrador_acumula_lotes_y_valida_series_por_unidad()
+    {
+        var requests = new List<HttpRequestMessage>();
+        var lotProduct = new ProductItem(Guid.NewGuid(), "MED", "Medicina", "Product",
+            Guid.NewGuid(), "UND", "Unidad", 5m, true, "ZeroRated", null, null, null, null, null, true, null, TrackingMode: "Lot");
+        var serialProduct = lotProduct with { Id = Guid.NewGuid(), Sku = "TEL", Name = "Teléfono", TrackingMode = "Serial" };
+        var mainWarehouse = new WarehouseItem(Guid.NewGuid(), "MAIN", "Principal", true, true);
+        var api = CreateApi(["purchases.documents.register", "inventory.kardex.read"], requests, request =>
+            request.RequestUri!.AbsolutePath switch
+            {
+                "/api/v1/products" => Json(HttpStatusCode.OK, JsonSerializer.Serialize(new { items = new[] { lotProduct, serialProduct } })),
+                "/api/v1/warehouses" => Json(HttpStatusCode.OK, JsonSerializer.Serialize(new[]
+                {
+                    mainWarehouse,
+                    new WarehouseItem(Guid.NewGuid(), "OLD", "Inactiva", false, false),
+                })),
+                _ => Json(HttpStatusCode.OK, Page),
+            }, out var session);
+        var vm = new PurchasesViewModel(new PurchasesApi(api), new InventoryApi(api), session);
+        await WaitForIdleAsync(vm);
+
+        Assert.Equal(mainWarehouse.Id, Assert.Single(vm.Warehouses).Id);
+        Assert.Equal(mainWarehouse.Id, vm.SelectedWarehouse!.Id);
+
+        vm.SelectedProduct = vm.Products.Single(p => p.TracksLots);
+        vm.QuantityText = "2";
+        vm.UnitCostText = "3";
+        vm.AddLineCommand.Execute(null);
+        Assert.Equal("Indique el código y el vencimiento del lote.", vm.ErrorMessage);
+
+        vm.LotCode = " L-01 ";
+        vm.LotExpiration = new DateTime(2027, 1, 31);
+        vm.AddLineCommand.Execute(null);
+        Assert.Null(vm.ErrorMessage);
+        Assert.Null(vm.LotCode);
+
+        vm.LotCode = "l-01";
+        vm.LotExpiration = new DateTime(2027, 2, 28);
+        vm.QuantityText = "1";
+        vm.AddLineCommand.Execute(null);
+        Assert.StartsWith("Use un código distinto por lote", vm.ErrorMessage, StringComparison.Ordinal);
+
+        vm.LotCode = "L-02";
+        vm.AddLineCommand.Execute(null);
+        var lotLine = Assert.Single(vm.Lines);
+        Assert.Equal(3m, lotLine.Quantity);
+        Assert.Equal("L-01 × 2 · L-02 × 1", lotLine.LotSummary);
+
+        vm.SelectedProduct = vm.Products.Single(p => p.TracksSerials);
+        vm.QuantityText = "2";
+        vm.SerialNumbersText = "SN-1";
+        vm.AddLineCommand.Execute(null);
+        Assert.Equal("Ingrese un número de serie por unidad, con una serie por línea.", vm.ErrorMessage);
+        vm.SerialNumbersText = "SN-1
+SN - 2";
+        vm.AddLineCommand.Execute(null);
+        Assert.Equal(["SN-1", "SN-2"], vm.Lines[1].SerialNumbers!);
+    }
+
+    [Fact]
     public async Task Buscar_y_paginar_consulta_la_API_con_la_pagina_y_el_texto_correctos()
     {
         var requests = new List<HttpRequestMessage>();

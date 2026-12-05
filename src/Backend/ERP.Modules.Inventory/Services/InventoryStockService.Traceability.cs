@@ -635,7 +635,7 @@ public sealed partial class InventoryStockService
     {
         var result = new List<(string Code, decimal Quantity, DateOnly? ExpirationDate)>(lots.Count);
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        decimal total = 0m;
+        var total = 0m;
         foreach (var lot in lots)
         {
             if (lot is null)

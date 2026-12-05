@@ -81,6 +81,7 @@ public sealed partial class InventoryStockService
         var original = await db.InventoryMovements.AsNoTracking()
             .Include(m => m.Lines).ThenInclude(l => l.Lots)
             .Include(m => m.Lines).ThenInclude(l => l.Serials)
+            .AsSplitQuery()
             .SingleOrDefaultAsync(m => m.Id == request.OriginalMovementId && m.SourceModule == request.SourceModule
                 && m.SourceDocumentType == source.DocumentType && m.Kind == source.Kind, ct)
             ?? throw new NotFoundException("Movimiento original", request.OriginalMovementId);
@@ -126,6 +127,7 @@ public sealed partial class InventoryStockService
         var existing = await db.InventoryMovements.AsNoTracking()
             .Include(m => m.Lines).ThenInclude(l => l.Lots)
             .Include(m => m.Lines).ThenInclude(l => l.Serials)
+            .AsSplitQuery()
             .SingleOrDefaultAsync(m => m.IdempotencyKey == key, ct);
         if (existing is not null)
         {
@@ -142,6 +144,7 @@ public sealed partial class InventoryStockService
         var priorReturnMovements = await db.InventoryMovements.AsNoTracking()
             .Include(m => m.Lines).ThenInclude(l => l.Lots)
             .Include(m => m.Lines).ThenInclude(l => l.Serials)
+            .AsSplitQuery()
             .Where(m => m.SourceModule == request.SourceModule
                 && m.SourceDocumentType == ReturnDocumentType
                 && m.SourceDocumentId == original.Id)

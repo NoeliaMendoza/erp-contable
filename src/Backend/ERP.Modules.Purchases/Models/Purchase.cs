@@ -174,7 +174,7 @@ public sealed class PurchaseLine : ITenantOwned
                     throw new DomainException("inventory_lot_required", $"Indique al menos un lote y vencimiento para '{Name}'.");
 
                 var seenLots = new HashSet<string>(StringComparer.Ordinal);
-                decimal lotTotal = 0m;
+                var lotTotal = 0m;
                 foreach (var lot in lots)
                 {
                     var normalizedCode = NormalizeCode(lot?.LotCode, 40, "inventory_lot_code_invalid", "código de lote");

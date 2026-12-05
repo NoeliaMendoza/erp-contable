@@ -89,6 +89,7 @@ public sealed class PurchaseService(
             var query = db.Purchases.AsNoTracking()
                 .Include(x => x.Lines).ThenInclude(l => l.Lots)
                 .Include(x => x.Lines).ThenInclude(l => l.Serials)
+                .AsSplitQuery()
                 .AsQueryable();
             if (!string.IsNullOrWhiteSpace(status)
                 && Enum.TryParse<PurchaseStatus>(status, true, out var parsedStatus))
@@ -116,6 +117,7 @@ public sealed class PurchaseService(
             var purchase = await db.Purchases.AsNoTracking()
                 .Include(x => x.Lines).ThenInclude(l => l.Lots)
                 .Include(x => x.Lines).ThenInclude(l => l.Serials)
+                .AsSplitQuery()
                 .SingleOrDefaultAsync(x => x.Id == id, token)
                 ?? throw new NotFoundException("Compra", id);
             return ToResponse(purchase);
@@ -131,6 +133,7 @@ public sealed class PurchaseService(
             var purchase = await db.Purchases
                 .Include(x => x.Lines).ThenInclude(l => l.Lots)
                 .Include(x => x.Lines).ThenInclude(l => l.Serials)
+                .AsSplitQuery()
                 .SingleOrDefaultAsync(x => x.Id == id, token)
                 ?? throw new NotFoundException("Compra", id);
             if (purchase.Status == PurchaseStatus.Confirmed)
@@ -229,6 +232,7 @@ public sealed class PurchaseService(
             var purchase = await db.Purchases.AsNoTracking()
                 .Include(p => p.Lines).ThenInclude(l => l.Lots)
                 .Include(p => p.Lines).ThenInclude(l => l.Serials)
+                .AsSplitQuery()
                 .SingleOrDefaultAsync(p => p.Id == id, token) ?? throw new NotFoundException("Compra", id);
             if (purchase.DueDate.HasValue)
             {

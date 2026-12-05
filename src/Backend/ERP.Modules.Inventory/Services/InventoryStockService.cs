@@ -81,6 +81,7 @@ public sealed partial class InventoryStockService(InventoryDbContext db, ITenant
             var existing = await db.InventoryMovements.AsNoTracking()
                 .Include(m => m.Lines).ThenInclude(l => l.Lots)
                 .Include(m => m.Lines).ThenInclude(l => l.Serials)
+                .AsSplitQuery()
                 .SingleOrDefaultAsync(m => m.IdempotencyKey == request.IdempotencyKey, ct);
             if (existing is not null)
             {
