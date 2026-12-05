@@ -50,6 +50,8 @@ public sealed partial class SalesViewModel : ViewModelBase
 
     [ObservableProperty] public partial string DiscountText { get; set; } = "0";
     [ObservableProperty] public partial bool IsCredit { get; set; }
+    [ObservableProperty] public partial bool IncludeFiscalDocument { get; set; }
+    [ObservableProperty] public partial SaleFiscalForm FiscalForm { get; private set; } = new();
     [ObservableProperty] public partial string DueDateText { get; set; } = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     [ObservableProperty] public partial CustomerStatement? Statement { get; set; }
     [ObservableProperty] public partial string SearchText { get; set; } = string.Empty;
@@ -179,11 +181,19 @@ public sealed partial class SalesViewModel : ViewModelBase
                 : "Ingrese cantidad y descuento válidos para la línea.";
             return;
         }
+        var fiscalDocument = IncludeFiscalDocument ? FiscalForm.Read() : null;
+        var fiscalDate = IncludeFiscalDocument && FiscalForm.Date is { } date ? DateOnly.FromDateTime(date) : (DateOnly?)null;
+        if (IncludeFiscalDocument && (fiscalDocument is null || fiscalDate is null))
+        {
+            ErrorMessage = "Complete los datos de la factura y su fecha. Ingrese cero en los importes que no apliquen.";
+            return;
+        }
+
         DateOnly? dueDate = null;
         if (IsCredit)
         {
             if (!DateOnly.TryParse(DueDateText, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDueDate)
-                || parsedDueDate < DateOnly.FromDateTime(DateTime.Today))
+                || parsedDueDate < (fiscalDate ?? DateOnly.FromDateTime(DateTime.Today)))
             {
                 ErrorMessage = "Ingrese un vencimiento válido para la venta a crédito.";
                 return;
@@ -199,9 +209,12 @@ public sealed partial class SalesViewModel : ViewModelBase
         CanSubmit = false;
         try
         {
-            var request = new ConfirmSaleRequest(SelectedCustomer.Id, null, _idempotencyKey,
+            var request = new ConfirmSaleRequest(SelectedCustomer.Id, fiscalDate, _idempotencyKey,
                 SelectedWarehouse.Id, lines.Select(line => new SaleLineRequest(line.Product.Id,
-                    line.Quantity, line.Discount)).ToList(), isCredit: IsCredit, dueDate: dueDate);
+                    line.Quantity, line.Discount)).ToList(), simulateElectronicInvoice: !IncludeFiscalDocument, isCredit: IsCredit, dueDate: dueDate)
+            {
+                FiscalDocument = fiscalDocument,
+            };
             var sale = await _api.ConfirmAsync(request);
             LastSale = sale;
             SuccessMessage = sale.Status == "Confirmed"
@@ -210,6 +223,8 @@ public sealed partial class SalesViewModel : ViewModelBase
             _idempotencyKey = Guid.CreateVersion7().ToString();
             DraftLines.Clear();
             IsCredit = false;
+            IncludeFiscalDocument = false;
+            FiscalForm = new SaleFiscalForm();
             Statement = null;
             SalesPage = 1;
             if (CanRead)
@@ -232,6 +247,8 @@ public sealed partial class SalesViewModel : ViewModelBase
         QuantityText = "1";
         DiscountText = "0";
         IsCredit = false;
+        IncludeFiscalDocument = false;
+        FiscalForm = new SaleFiscalForm();
         DueDateText = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         DraftLines.Clear();
         Statement = null;

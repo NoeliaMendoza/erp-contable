@@ -37,7 +37,12 @@ public sealed class ConfirmSaleRequest(Guid customerId, DateOnly? saleDate,
     public bool SimulateElectronicInvoice { get; init; } = simulateElectronicInvoice;
     public bool IsCredit { get; init; } = isCredit;
     public DateOnly? DueDate { get; init; } = dueDate;
+    public SaleFiscalInput? FiscalDocument { get; init; }
 }
+
+public sealed record SaleFiscalInput(string DocumentType, string EmissionType, string Establishment, string EmissionPoint,
+    string Sequential, string Authorization, bool RelatedParty, decimal NotSubjectBase, decimal ZeroRateBase, decimal TaxedBase,
+    decimal Vat, IReadOnlyList<string> PaymentMethodCodes);
 
 public sealed record SaleLineResponse(Guid Id, Guid ProductId, string Sku, string Name, decimal Quantity,
     decimal UnitPrice, decimal Discount, decimal TaxRate, decimal TaxAmount, decimal LineTotal)

@@ -112,3 +112,4 @@ parte relacionada, bases, IVA y formas de cobro. Las bases e IVA se cotejan con 
 identificación del cliente se conserva tal como constaba al confirmarla. La captura es independiente
 del simulador de facturación. La autorización electrónica ingresada sigue pendiente de cotejo y
 las retenciones recibidas en Ventas se incorporarán como documentos fuente adicionales.
+En Orvix, **Registrar factura existente para el ATS** habilita estos campos al confirmar una venta.
