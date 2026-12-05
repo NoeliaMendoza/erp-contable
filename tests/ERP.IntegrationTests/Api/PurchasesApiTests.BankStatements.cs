@@ -123,6 +123,12 @@ public sealed partial class PurchasesApiTests
         Assert.Equal(-59m, summary.Difference);
         Assert.Equal(1, summary.ReconciledCount);
         Assert.Equal(3, summary.PendingCount);
+        var filtered = (await andina.GetFromJsonAsync<PagedResult<BankMovementResponse>>(
+            $"{route}/movements?from=2032-03-06&to=2032-03-07", Ct))!;
+        Assert.Equal(3, filtered.TotalCount);
+        Assert.All(filtered.Items, item => Assert.InRange(item.Date, new DateOnly(2032, 3, 6), new DateOnly(2032, 3, 7)));
+        using var incompleteRange = await andina.GetAsync($"{route}/movements?from=2032-03-06", Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, incompleteRange.StatusCode);
         using var foreignSummary = await pacifico.GetAsync(summaryUrl, Ct);
         Assert.Equal(HttpStatusCode.NotFound, foreignSummary.StatusCode);
         using var invalidRange = await andina.GetAsync($"{route}/summary?from=2032-04-01&to=2032-03-31", Ct);

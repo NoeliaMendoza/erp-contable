@@ -49,6 +49,48 @@
         <Button Grid.Column="2" Content="Elegir CSV" Click="OpenCsv" IsEnabled="{Binding SelectedBank.IsActive, FallbackValue=False}"
                 VerticalAlignment="Bottom" />
       </Grid>
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Saldos y período de conciliación" />
+          <WrapPanel>
+            <StackPanel Margin="0,0,12,6">
+              <TextBlock Text="Desde" />
+              <CalendarDatePicker SelectedDate="{Binding PeriodFrom}" AutomationProperties.Name="Desde" />
+            </StackPanel>
+            <StackPanel Margin="0,0,12,6">
+              <TextBlock Text="Hasta" />
+              <CalendarDatePicker SelectedDate="{Binding PeriodTo}" AutomationProperties.Name="Hasta" />
+            </StackPanel>
+            <Button Content="Aplicar período" Command="{Binding ApplyPeriodCommand}" VerticalAlignment="Bottom" Margin="0,0,0,6" />
+          </WrapPanel>
+          <Expander Header="Saldos contables de caja y bancos al cierre" IsVisible="{Binding AccountBalances, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <ItemsControl ItemsSource="{Binding AccountBalances}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="pur:TreasuryAccountBalance">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,4">
+                    <StackPanel>
+                      <TextBlock Text="{Binding Name}" />
+                      <TextBlock Text="{Binding AccountCode}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding ClosingBalance, StringFormat='USD {0:N2}'}" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Expander>
+          <StackPanel Spacing="4" IsVisible="{Binding Summary, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <TextBlock Text="{Binding Summary.LedgerOpeningBalance, StringFormat='Saldo contable inicial: USD {0:N2}'}" />
+            <TextBlock Text="{Binding Summary.LedgerClosingBalance, StringFormat='Saldo contable final: USD {0:N2}'}" />
+            <TextBlock Text="{Binding Summary.LedgerNetMovement, StringFormat='Movimiento neto contable: USD {0:N2}'}" />
+            <TextBlock Text="{Binding Summary.StatementNetMovement, StringFormat='Movimiento neto del extracto: USD {0:N2}'}" />
+            <TextBlock FontWeight="SemiBold" Text="{Binding Summary.Difference, StringFormat='Diferencia del período: USD {0:N2}'}" />
+            <WrapPanel>
+              <TextBlock Margin="0,0,12,0" Text="{Binding Summary.ReconciledCount, StringFormat='Conciliadas: {0}'}" />
+              <TextBlock Text="{Binding Summary.PendingCount, StringFormat='Pendientes: {0}'}" />
+            </WrapPanel>
+          </StackPanel>
+        </StackPanel>
+      </Border>
       <TextBlock Text="CSV: date,reference,amount,description. Fecha AAAA-MM-DD y monto con punto decimal."
                  TextWrapping="Wrap" />
       <Border Classes="card" IsVisible="{Binding Preview, Converter={x:Static ObjectConverters.IsNotNull}}">

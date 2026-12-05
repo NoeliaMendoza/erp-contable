@@ -11,6 +11,10 @@ public sealed record BankMovement(Guid Id, DateOnly Date, string Reference, deci
     Guid? PurchasePaymentId, DateTimeOffset? ReconciledAtUtc);
 public sealed record PendingBankPayment(Guid Id, Guid PurchaseId, string PurchaseNumber, string SupplierName,
     DateOnly PaymentDate, decimal Amount, string? Reference);
+public sealed record TreasuryAccountBalance(Guid? BankId, string Name, string AccountCode, decimal ClosingBalance);
+public sealed record BankReconciliationSummary(DateOnly From, DateOnly To, string AccountCode, decimal LedgerOpeningBalance,
+    decimal LedgerClosingBalance, decimal LedgerNetMovement, decimal StatementNetMovement, decimal Difference,
+    int ReconciledCount, int PendingCount);
 
 public sealed class BankTreasuryApi(ErpApiClient api)
 {
@@ -28,8 +32,21 @@ public sealed class BankTreasuryApi(ErpApiClient api)
     public Task<StatementImport> ImportAsync(Guid bankId, string csv) =>
         api.SendJsonAsync<StatementImport>(HttpMethod.Post, $"{Route}/{bankId:D}/statements/import", new { csv });
 
-    public Task<PagedResult<BankMovement>> ListMovementsAsync(Guid bankId, int page, bool reconciled) =>
-        api.GetAsync<PagedResult<BankMovement>>($"{Route}/{bankId:D}/reconciliation/movements?page={page}&reconciled={reconciled.ToString().ToLowerInvariant()}");
+    public Task<PagedResult<BankMovement>> ListMovementsAsync(Guid bankId, int page, bool reconciled,
+        (DateOnly From, DateOnly To)? period = null)
+    {
+        var path = $"{Route}/{bankId:D}/reconciliation/movements?page={page}&reconciled={reconciled.ToString().ToLowerInvariant()}";
+        if (period is { } dates) path += FormattableString.Invariant($"&from={dates.From:yyyy-MM-dd}&to={dates.To:yyyy-MM-dd}");
+        return api.GetAsync<PagedResult<BankMovement>>(path);
+    }
+
+    public Task<IReadOnlyList<TreasuryAccountBalance>> ListBalancesAsync(DateOnly asOf) =>
+        api.GetAsync<IReadOnlyList<TreasuryAccountBalance>>(
+            FormattableString.Invariant($"api/v1/treasury/account-balances?asOf={asOf:yyyy-MM-dd}"));
+
+    public Task<BankReconciliationSummary> GetSummaryAsync(Guid bankId, DateOnly from, DateOnly to) =>
+        api.GetAsync<BankReconciliationSummary>(FormattableString.Invariant(
+            $"{Route}/{bankId:D}/reconciliation/summary?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}"));
 
     public Task<PagedResult<PendingBankPayment>> ListPaymentsAsync(Guid bankId, int page, Guid? movementId = null)
     {

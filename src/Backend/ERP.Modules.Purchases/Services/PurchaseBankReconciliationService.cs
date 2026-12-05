@@ -66,12 +66,17 @@ public sealed class PurchaseBankReconciliationService(
 
     private static decimal ClosingBalance(TrialBalanceLine line) => line.ClosingDebit - line.ClosingCredit;
 
-    public Task<PagedResult<BankMovementResponse>> ListMovementsAsync(Guid bankId, bool reconciled, PageRequest page, CancellationToken ct) =>
+    public Task<PagedResult<BankMovementResponse>> ListMovementsAsync(Guid bankId, bool reconciled, PageRequest page, CancellationToken ct,
+        DateOnly? from = null, DateOnly? to = null) =>
         db.InTenantTransactionAsync(async token =>
         {
             await RequireBankAsync(bankId, token);
+            if (from.HasValue != to.HasValue || from > to)
+                throw new DomainException("bank_reconciliation_date_range_invalid", "Indique un intervalo de fechas válido.");
             var query = db.BankMovements.AsNoTracking().Where(movement =>
                 movement.BankAccountId == bankId && movement.PurchasePaymentId.HasValue == reconciled);
+            if (from is { } start && to is { } end)
+                query = query.Where(movement => movement.Date >= start && movement.Date <= end);
             var total = await query.CountAsync(token);
             var items = await query.OrderByDescending(movement => movement.Date).ThenBy(movement => movement.Id)
                 .Skip(page.Skip).Take(page.SafePageSize)

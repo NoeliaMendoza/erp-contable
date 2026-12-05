@@ -563,6 +563,11 @@ public sealed class PurchasesFrontendTests
                 return PayablesPage(imported && !matched ? 1m : 0m, movement);
             if (path.EndsWith("/payments", StringComparison.Ordinal))
                 return PayablesPage(matched ? 0m : 1m, payment);
+            if (path.EndsWith("/account-balances", StringComparison.Ordinal))
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(new[] { new TreasuryAccountBalance(bank.Id, bank.Name, "1.01", -40m) }));
+            if (path.EndsWith("/summary", StringComparison.Ordinal))
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(new BankReconciliationSummary(
+                    date, date.AddDays(30), "1.01", 0m, -40m, -40m, -45m, -5m, 1, 1)));
             return Json(HttpStatusCode.OK, JsonSerializer.Serialize(new[] { bank }));
         }, out var session);
         var vm = new BankTreasuryViewModel(new BankTreasuryApi(api));
@@ -600,6 +605,18 @@ public sealed class PurchasesFrontendTests
         Assert.Equal(await posts[0].Content!.ReadAsStringAsync(ct), await posts[1].Content!.ReadAsStringAsync(ct));
         using var match = JsonDocument.Parse(await posts[2].Content!.ReadAsStringAsync(ct));
         Assert.Equal(payment.Id, match.RootElement.GetProperty("paymentId").GetGuid());
+        vm.PeriodFrom = date.AddDays(1).ToDateTime(TimeOnly.MinValue);
+        vm.PeriodTo = date.ToDateTime(TimeOnly.MinValue);
+        await vm.ApplyPeriodCommand.ExecuteAsync(null);
+        Assert.NotNull(vm.ErrorMessage);
+        Assert.Null(vm.Summary);
+        vm.PeriodFrom = date.ToDateTime(TimeOnly.MinValue);
+        vm.PeriodTo = date.AddDays(30).ToDateTime(TimeOnly.MinValue);
+        await vm.ApplyPeriodCommand.ExecuteAsync(null);
+        Assert.Equal(-5m, vm.Summary?.Difference);
+        Assert.Equal(-40m, Assert.Single(vm.AccountBalances!).ClosingBalance);
+        Assert.Contains(requests, request => request.RequestUri!.AbsolutePath.EndsWith("/movements", StringComparison.Ordinal)
+            && request.RequestUri.Query.Contains("from=2032-03-01&to=2032-03-31", StringComparison.Ordinal));
     }
 
     [Fact]

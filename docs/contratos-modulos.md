@@ -722,6 +722,8 @@ como banco. Los saldos acumulados se expresan como Debe menos Haber. El endpoint
 inicial y final, el movimiento neto contable, el movimiento neto del extracto y los conteos de
 partidas conciliadas y pendientes del intervalo inclusivo. La diferencia es el movimiento neto
 del extracto menos el movimiento neto contable. El CSV no contiene un saldo bancario de apertura.
+`GET /movements` admite el mismo par de fechas opcional para filtrar tanto pendientes como conciliados.
+Una sola fecha o un intervalo invertido devuelve 422.
 
 Al confirmar la recepción, Compras abre la transacción y los contextos de
 Inventario y Contabilidad se incorporan a ella. Si falla la recepción o el asiento, el documento queda como borrador.

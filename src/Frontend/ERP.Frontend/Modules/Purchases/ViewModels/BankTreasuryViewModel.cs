@@ -11,6 +11,7 @@ public sealed partial class BankTreasuryViewModel : ViewModelBase
     internal const int MaxCsvLength = 256_000;
     private readonly BankTreasuryApi _api;
     private string? _previewedCsv;
+    private (DateOnly From, DateOnly To)? _period;
 
     public BankTreasuryViewModel(BankTreasuryApi api)
     {
@@ -26,6 +27,10 @@ public sealed partial class BankTreasuryViewModel : ViewModelBase
     [ObservableProperty] public partial string LedgerCode { get; set; } = string.Empty;
     [ObservableProperty] public partial string? SuccessMessage { get; set; }
     [ObservableProperty] public partial string? FileName { get; set; }
+    [ObservableProperty] public partial DateTime? PeriodFrom { get; set; } = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    [ObservableProperty] public partial DateTime? PeriodTo { get; set; } = DateTime.Today;
+    [ObservableProperty] public partial BankReconciliationSummary? Summary { get; private set; }
+    [ObservableProperty] public partial IReadOnlyList<TreasuryAccountBalance>? AccountBalances { get; private set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanImport))]
     public partial StatementPreview? Preview { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanSuggest))]
@@ -64,6 +69,7 @@ public sealed partial class BankTreasuryViewModel : ViewModelBase
         ResetPreview();
         Movements = null;
         Payments = null;
+        Summary = null;
         SelectedMovement = null;
         SelectedPayment = null;
         if (value is not null && !IsBusy) _ = RefreshCommand.ExecuteAsync(null);
@@ -162,6 +168,30 @@ public sealed partial class BankTreasuryViewModel : ViewModelBase
     [RelayCommand] private Task ShowAllPaymentsAsync() => LoadPaymentsAsync(1, false);
     [RelayCommand] private Task SuggestPaymentsAsync() => LoadPaymentsAsync(1, true);
 
+    [RelayCommand]
+    private Task ApplyPeriodAsync()
+    {
+        if (IsBusy) return Task.CompletedTask;
+        if (PeriodFrom is not { } from || PeriodTo is not { } to || from.Date > to.Date)
+        {
+            ErrorMessage = "Indique una fecha inicial y una fecha final en orden.";
+            return Task.CompletedTask;
+        }
+
+        return RunAsync(async () =>
+        {
+            _period = (DateOnly.FromDateTime(from), DateOnly.FromDateTime(to));
+            Summary = null;
+            AccountBalances = null;
+            SelectedMovement = null;
+            Movements = null;
+            if (SelectedBank is { } bank)
+                await RefreshListsAsync(bank.Id, 1, 1);
+            else
+                AccountBalances = await _api.ListBalancesAsync(_period.Value.To);
+        });
+    }
+
     private Task LoadPaymentsAsync(int page, bool suggest)
     {
         if (IsBusy || SelectedBank is not { } bank || page < 1 || (suggest && !CanSuggest)) return Task.CompletedTask;
@@ -183,13 +213,18 @@ public sealed partial class BankTreasuryViewModel : ViewModelBase
 
     private async Task RefreshListsAsync(Guid bankId, int movementPage, int paymentPage)
     {
-        var movements = _api.ListMovementsAsync(bankId, movementPage, ShowReconciled);
+        var movements = _api.ListMovementsAsync(bankId, movementPage, ShowReconciled, _period);
         var payments = _api.ListPaymentsAsync(bankId, paymentPage);
         await Task.WhenAll(movements, payments);
         SelectedMovement = null;
         SelectedPayment = null;
         Movements = await movements;
         Payments = await payments;
+        if (_period is { } period)
+        {
+            AccountBalances = await _api.ListBalancesAsync(period.To);
+            Summary = await _api.GetSummaryAsync(bankId, period.From, period.To);
+        }
     }
 
     private void ResetPreview()
