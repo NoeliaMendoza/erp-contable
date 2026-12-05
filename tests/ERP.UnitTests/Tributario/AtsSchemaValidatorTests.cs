@@ -27,7 +27,9 @@ public sealed class AtsSchemaValidatorTests
     {
         var document = XDocument.Parse(Sample);
         document.Root!.Element("codigoOperativo")!.Remove();
-        Assert.NotEmpty(AtsSchemaValidator.Validate(document));
+        var issue = Assert.Single(AtsSchemaValidator.Validate(document));
+        Assert.Equal("/iva", issue.ElementPath);
+        Assert.Null(issue.Origin);
     }
 
     [Fact]
@@ -38,5 +40,23 @@ public sealed class AtsSchemaValidatorTests
         var issue = Assert.Single(AtsSchemaValidator.Validate(document));
         Assert.Equal(6, issue.Line);
         Assert.True(issue.Column > 0);
+        Assert.Equal("/iva/Mes", issue.ElementPath);
+    }
+
+    [Fact]
+    public void Rastrear_un_error_al_documento_fuente_no_altera_el_xml()
+    {
+        var document = XDocument.Parse(Sample);
+        var purchases = new XElement("compras", new XElement("detalleCompras"));
+        document.Root!.Add(purchases);
+        var detail = purchases.Element("detalleCompras")!;
+        var before = document.ToString();
+        var source = new AtsXmlDocumentOrigin("purchase", Guid.NewGuid());
+        detail.AddAnnotation(source);
+
+        var issue = Assert.Single(AtsSchemaValidator.Validate(document));
+        Assert.Equal("/iva/compras/detalleCompras", issue.ElementPath);
+        Assert.Equal(source, issue.Origin);
+        Assert.Equal(before, document.ToString());
     }
 }

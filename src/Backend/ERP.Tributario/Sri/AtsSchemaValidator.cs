@@ -4,7 +4,10 @@ using System.Xml.Schema;
 
 namespace ERP.Tributario.Sri;
 
-public sealed record AtsSchemaIssue(string Message, int? Line, int? Column);
+/// <summary>Identifica el documento del ERP que dio origen a un elemento XML sin modificar el archivo.</summary>
+public sealed record AtsXmlDocumentOrigin(string Kind, Guid DocumentId);
+
+public sealed record AtsSchemaIssue(string Message, int? Line, int? Column, string? ElementPath, AtsXmlDocumentOrigin? Origin);
 
 public static class AtsSchemaValidator
 {
@@ -19,8 +22,14 @@ public static class AtsSchemaValidator
         {
             var location = sender as IXmlLineInfo;
             var hasLocation = location?.HasLineInfo() == true;
+            var element = sender as XElement ?? (sender as XAttribute)?.Parent;
+            var ancestors = element?.AncestorsAndSelf().ToArray() ?? [];
+            var path = ancestors.Length == 0
+                ? null
+                : "/" + string.Join('/', ancestors.Reverse().Select(node => node.Name.LocalName));
+            var origin = ancestors.Select(node => node.Annotation<AtsXmlDocumentOrigin>()).FirstOrDefault(source => source is not null);
             issues.Add(new AtsSchemaIssue(args.Message, hasLocation ? location!.LineNumber : null,
-                hasLocation ? location!.LinePosition : null));
+                hasLocation ? location!.LinePosition : null, path, origin));
         });
         return issues;
     }

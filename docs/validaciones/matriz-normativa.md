@@ -43,3 +43,17 @@ por el ERP y el IVA de esas compras se deja vacío mientras no exista el desglos
 sin documentos se indica con una advertencia y no se interpreta como ausencia de retenciones.
 En Orvix se abre desde **Anexo ATS** y se consulta por mes y año. Los bloqueos generales se muestran
 encima de los documentos asociados a cada observación.
+
+### Datos que necesita el ATS en el ERP
+
+| Sección del XSD | Información disponible | Información fiscal por incorporar o confirmar |
+|---|---|---|
+| `iva` | La plataforma registra RUC y razón social del contribuyente | Selección del contribuyente declarante dentro de la empresa, establecimientos aplicables y totales del período. No derivar el declarante del nombre de pantalla |
+| `detalleCompras` | Proveedor, identificación en su ficha, fecha de compra y costo de inventario | Datos del comprobante original, fecha de emisión y registro fiscal, establecimiento, punto de emisión, secuencial, autorización, sustento y tipos de identificación/comprobante del catálogo |
+| Bases de compras | Costo por línea de inventario | Bases no objeto, tarifa cero, gravadas y exentas, IVA e ICE según el comprobante. El costo contable no reemplaza las bases |
+| `detalleVentas` | Venta, datos del cliente, líneas, subtotal, IVA y referencias de emisión simulada cuando existen | Clasificación y agregación fiscal aplicables al período, evidencia del comprobante y de sus correcciones, y retenciones recibidas cuando correspondan |
+| `air` y retenciones | No se encontró un registro de comprobantes de retención del período en el ERP | Documento y autorización, vinculación al comprobante, código, base, porcentaje y valor retenido con la vigencia del catálogo |
+
+El validador estructural devuelve la ruta del elemento XML. Al construir el anexo, los elementos
+pueden anotarse en memoria con el tipo e identificador del documento fuente. La anotación sirve
+para diagnosticar el documento con error y no forma parte del archivo XML.
