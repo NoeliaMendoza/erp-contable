@@ -41,3 +41,5 @@ Devuelve el intervalo, los documentos fuente con sus observaciones y los bloqueo
 Las consultas usan el contexto de la empresa activa. El total de compras indica el costo registrado
 por el ERP y el IVA de esas compras se deja vacío mientras no exista el desglose fiscal. Un período
 sin documentos se indica con una advertencia y no se interpreta como ausencia de retenciones.
+En Orvix se abre desde **Anexo ATS** y se consulta por mes y año. Los bloqueos generales se muestran
+encima de los documentos asociados a cada observación.

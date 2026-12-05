@@ -1,0 +1,74 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ERP.Frontend.Modules.Reporting.ViewModels"
+             xmlns:report="using:ERP.Frontend.Modules.Reporting"
+             xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             x:Class="ERP.Frontend.Modules.Reporting.Views.AtsPreviewView"
+             x:DataType="vm:AtsPreviewViewModel">
+  <ScrollViewer>
+    <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+      <TextBlock Classes="h1" Text="Anexo ATS" />
+      <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}" RetryCommand="{Binding LoadCommand}" />
+      <Border Classes="card">
+        <WrapPanel>
+          <controls:FormField Label="Mes y año" Margin="0,0,12,4">
+            <controls:FormField.FieldContent>
+              <DatePicker SelectedDate="{Binding Period}" DayVisible="False" AutomationProperties.Name="Mes y año del ATS" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <Button Classes="primary" Content="Consultar período" Command="{Binding LoadCommand}" VerticalAlignment="Bottom"
+                  Margin="0,0,0,4" />
+        </WrapPanel>
+      </Border>
+      <StackPanel Spacing="{StaticResource ErpSpacingMedium}" IsVisible="{Binding Preview, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <Border Classes="card">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="h2" Text="{Binding Preview.PeriodLabel}" />
+            <TextBlock FontWeight="SemiBold" Text="Descarga bloqueada" IsVisible="{Binding Preview.HasExportBlock}" />
+            <ItemsControl ItemsSource="{Binding Preview.Issues}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="report:AtsPreviewIssue">
+                  <StackPanel Spacing="2" Margin="0,0,0,6">
+                    <TextBlock FontWeight="SemiBold" Text="{Binding SeverityLabel}" />
+                    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+        <ItemsControl ItemsSource="{Binding Preview.Documents}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="report:AtsPreviewDocument">
+              <Border Classes="card" Margin="0,0,0,8">
+                <StackPanel Spacing="6">
+                  <WrapPanel>
+                    <TextBlock FontWeight="SemiBold" Text="{Binding KindLabel}" Margin="0,0,8,0" />
+                    <TextBlock Text="{Binding Reference}" Margin="0,0,8,0" />
+                    <TextBlock Text="{Binding Date, StringFormat='{}{0:dd/MM/yyyy}'}" />
+                  </WrapPanel>
+                  <WrapPanel>
+                    <TextBlock Text="{Binding TotalLabel}" Margin="0,0,8,0" />
+                    <TextBlock Text="{Binding Total, StringFormat='USD {0:N2}'}" Margin="0,0,12,0" />
+                    <TextBlock Text="{Binding Tax, StringFormat='IVA: USD {0:N2}'}"
+                               IsVisible="{Binding Tax, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                  </WrapPanel>
+                  <ItemsControl ItemsSource="{Binding Issues}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="report:AtsPreviewIssue">
+                        <StackPanel Spacing="2" Margin="0,0,0,4">
+                          <TextBlock FontWeight="SemiBold" Text="{Binding SeverityLabel}" />
+                          <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

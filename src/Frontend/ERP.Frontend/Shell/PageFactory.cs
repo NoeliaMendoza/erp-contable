@@ -36,6 +36,8 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, Frontend
     public ReportingDashboardViewModel ReportingDashboard() =>
         new(new SalesApi(api), new InventoryApi(api), new JournalReportApi(api));
 
+    public AtsPreviewViewModel AtsPreview() => new(new AtsApi(api));
+
     public BranchesViewModel Branches() => new(api, session);
 
     public MembershipRolesViewModel MembershipRoles() => new(api, session);

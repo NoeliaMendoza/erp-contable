@@ -1,0 +1,36 @@
+using ERP.Frontend.Shared.Api;
+
+namespace ERP.Frontend.Modules.Reporting;
+
+public sealed record AtsPreviewIssue(string Code, string Severity, string Message)
+{
+    public string SeverityLabel => Severity == "warning" ? "Advertencia" : "Error";
+}
+
+public sealed record AtsPreviewDocument(string Kind, Guid DocumentId, string? Number, DateOnly Date, decimal Total,
+    decimal? Tax, IReadOnlyList<AtsPreviewIssue> Issues)
+{
+    public string KindLabel => Kind switch
+    {
+        "purchase" => "Compra",
+        "sale" => "Venta",
+        "saleReturn" => "Devolución de venta",
+        _ => Kind,
+    };
+
+    public string Reference => Number ?? DocumentId.ToString("D");
+    public string TotalLabel => Kind == "purchase" ? "Costo registrado" : "Total registrado";
+}
+
+public sealed record AtsPreview(DateOnly From, DateOnly Through, bool CanExport, IReadOnlyList<AtsPreviewIssue> Issues,
+    IReadOnlyList<AtsPreviewDocument> Documents)
+{
+    public string PeriodLabel => FormattableString.Invariant($"{From:dd/MM/yyyy} al {Through:dd/MM/yyyy}");
+    public bool HasExportBlock => !CanExport;
+}
+
+public sealed class AtsApi(ErpApiClient api)
+{
+    public Task<AtsPreview> PreviewAsync(int year, int month) =>
+        api.GetAsync<AtsPreview>(FormattableString.Invariant($"api/v1/reporting/ats/preview?year={year}&month={month}"));
+}

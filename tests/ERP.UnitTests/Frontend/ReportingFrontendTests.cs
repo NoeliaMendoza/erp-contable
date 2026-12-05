@@ -7,6 +7,7 @@ using ERP.Frontend.Modules.Reporting.ViewModels;
 using ERP.Frontend.Modules.Sales;
 using ERP.Frontend.Shared.Api;
 using ERP.Frontend.Shared.Mvvm;
+using ERP.Frontend.Shared.Session;
 
 namespace ERP.UnitTests.Frontend;
 
@@ -15,6 +16,51 @@ public sealed class ReportingFrontendTests
     private static readonly Guid ProductId = Guid.Parse("0195a000-0000-7000-8000-00000000c101");
     private static readonly Guid WarehouseId = Guid.Parse("0195a000-0000-7000-8000-00000000c102");
     private static readonly Guid SaleId = Guid.Parse("0195a000-0000-7000-8000-00000000c103");
+
+    [Fact]
+    public async Task Ats_muestra_bloqueos_y_documentos_de_la_empresa_para_el_mes_consultado()
+    {
+        var session = new SessionState();
+        session.SignIn("reportes@example.test");
+        session.SelectTenant(Guid.NewGuid(), "Empresa de prueba");
+        var requests = new List<HttpRequestMessage>();
+        var handler = new SessionHeadersHandler(session)
+        {
+            InnerHandler = new StubHandler(request =>
+            {
+                requests.Add(request);
+                return Json(HttpStatusCode.OK, """
+                    {"from":"2026-09-01","through":"2026-09-30","canExport":false,
+                      "issues":[{"code":"ats_catalog_rules_unverified","severity":"error","message":"Catálogo pendiente"}],
+                      "documents":[{"kind":"purchase","documentId":"0195a000-0000-7000-8000-00000000c113",
+                        "number":"C-001","date":"2026-09-20","total":30,"tax":null,
+                        "issues":[{"code":"ats_purchase_support_missing","severity":"error","message":"Falta sustento"}]}]}
+                    """);
+            }),
+        };
+        var api = new ErpApiClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") });
+        var vm = new AtsPreviewViewModel(new AtsApi(api)) { Period = new DateTimeOffset(2026, 9, 20, 0, 0, 0, TimeSpan.Zero) };
+
+        await vm.LoadCommand.ExecuteAsync(null);
+        var request = Assert.Single(requests);
+        Assert.Equal("/api/v1/reporting/ats/preview?year=2026&month=9", request.RequestUri!.PathAndQuery);
+        Assert.Equal(session.TenantId.ToString(), Assert.Single(request.Headers.GetValues(SessionHeadersHandler.TenantHeader)));
+        var preview = Assert.IsType<AtsPreview>(vm.Preview);
+        Assert.True(preview.HasExportBlock);
+        Assert.Equal("ats_catalog_rules_unverified", Assert.Single(preview.Issues).Code);
+        var document = Assert.Single(preview.Documents);
+        Assert.Equal("C-001", document.Reference);
+        Assert.Equal("Costo registrado", document.TotalLabel);
+        Assert.Null(document.Tax);
+        Assert.Equal("ats_purchase_support_missing", Assert.Single(document.Issues).Code);
+
+        vm.Period = vm.Period!.Value.AddMonths(1);
+        Assert.Null(vm.Preview);
+        vm.Period = null;
+        await vm.LoadCommand.ExecuteAsync(null);
+        Assert.NotNull(vm.ErrorMessage);
+        Assert.Single(requests);
+    }
 
     [Fact]
     public async Task SalesApi_serializa_el_rango_en_formato_iso()

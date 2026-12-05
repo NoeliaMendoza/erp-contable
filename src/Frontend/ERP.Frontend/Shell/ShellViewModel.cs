@@ -81,6 +81,11 @@ public sealed partial class ShellViewModel : ViewModelBase
             MenuItems.Add(new MenuEntry("Reportes", pages.ReportingDashboard));
         }
 
+        if (session.EnabledFeatures.Contains("reporting") && session.Can("reporting.tax.read"))
+        {
+            MenuItems.Add(new MenuEntry("Anexo ATS", pages.AtsPreview));
+        }
+
         if (session.EnabledFeatures.Contains("accounting") && session.Can("accounting.accounts.read"))
         {
             MenuItems.Add(new MenuEntry("Plan de cuentas", pages.AccountingAccounts));
