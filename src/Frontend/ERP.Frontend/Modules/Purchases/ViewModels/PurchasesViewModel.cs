@@ -40,6 +40,8 @@ public sealed partial class PurchasesViewModel : ViewModelBase
     [ObservableProperty] public partial string UnitCostText { get; set; } = "0.00";
     [ObservableProperty] public partial bool IsCredit { get; set; }
     [ObservableProperty] public partial DateTime? DueDate { get; set; }
+    [ObservableProperty] public partial bool IncludeFiscalDocument { get; set; }
+    [ObservableProperty] public partial PurchaseFiscalForm FiscalForm { get; private set; } = new();
     [ObservableProperty] public partial string? Search { get; set; }
     [ObservableProperty] public partial string? SuccessMessage { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanGoPrevious)), NotifyPropertyChangedFor(nameof(CanGoNext))]
@@ -130,12 +132,21 @@ public sealed partial class PurchasesViewModel : ViewModelBase
             return;
         }
 
+        var fiscalDocument = IncludeFiscalDocument ? FiscalForm.Read() : null;
+        var registrationDate = IncludeFiscalDocument && FiscalForm.RegistrationDate is { } registration
+            ? DateOnly.FromDateTime(registration) : (DateOnly?)null;
+        if (IncludeFiscalDocument && (fiscalDocument is null || registrationDate is null))
+        {
+            ErrorMessage = "Complete los datos fiscales y la fecha de registro. Ingrese cero en los importes que no apliquen.";
+            return;
+        }
+
         await RunAsync(async () =>
         {
             DateOnly? dueDate = IsCredit && DueDate is { } date ? DateOnly.FromDateTime(date) : null;
             var created = await _purchases.RegisterPurchaseAsync(new RegisterPurchaseRequest(SelectedSupplier.Id,
-                null, Lines.Select(line => new PurchaseLineRequest(
-                    line.Product.Id, line.Quantity, line.UnitCost)).ToArray(), dueDate));
+                registrationDate, Lines.Select(line => new PurchaseLineRequest(
+                    line.Product.Id, line.Quantity, line.UnitCost)).ToArray(), dueDate, fiscalDocument));
             SuccessMessage = $"Borrador {created.Number} registrado por USD {created.TotalCost:0.00}.";
             if (!CanRead) Purchases.Insert(0, created);
             Search = null;
@@ -144,6 +155,8 @@ public sealed partial class PurchasesViewModel : ViewModelBase
             SelectedSupplier = null;
             IsCredit = false;
             DueDate = null;
+            IncludeFiscalDocument = false;
+            FiscalForm = new PurchaseFiscalForm();
             OnPropertyChanged(nameof(DraftTotal));
         });
         if (ErrorMessage is null && CanRead) await LoadAsync();

@@ -72,6 +72,103 @@
               </controls:FormField>
             </StackPanel>
 
+            <StackPanel Spacing="8">
+              <CheckBox Content="Registrar comprobante fiscal para el ATS" IsChecked="{Binding IncludeFiscalDocument}" />
+              <StackPanel Spacing="8" IsVisible="{Binding IncludeFiscalDocument}">
+                <TextBlock Text="Copia los datos del comprobante. Ingresa 0 en los importes que no apliquen." TextWrapping="Wrap" />
+                <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+                  <controls:FormField Grid.Column="0" Label="Tipo de comprobante">
+                    <controls:FormField.FieldContent>
+                      <TextBox Text="{Binding FiscalForm.DocumentType}" MaxLength="3" AutomationProperties.Name="Tipo de comprobante" />
+                    </controls:FormField.FieldContent>
+                  </controls:FormField>
+                  <controls:FormField Grid.Column="1" Label="Sustento tributario">
+                    <controls:FormField.FieldContent>
+                      <TextBox Text="{Binding FiscalForm.SupportCode}" MaxLength="2" AutomationProperties.Name="Sustento tributario" />
+                    </controls:FormField.FieldContent>
+                  </controls:FormField>
+                  <controls:FormField Grid.Column="2" Label="Fecha de emisión">
+                    <controls:FormField.FieldContent>
+                      <CalendarDatePicker SelectedDate="{Binding FiscalForm.IssueDate}" AutomationProperties.Name="Fecha de emisión" />
+                    </controls:FormField.FieldContent>
+                  </controls:FormField>
+                  <controls:FormField Grid.Column="3" Label="Fecha de registro">
+                    <controls:FormField.FieldContent>
+                      <CalendarDatePicker SelectedDate="{Binding FiscalForm.RegistrationDate}" AutomationProperties.Name="Fecha de registro" />
+                    </controls:FormField.FieldContent>
+                  </controls:FormField>
+                </Grid>
+                <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+                  <controls:FormField Grid.Column="0" Label="Establecimiento">
+                    <controls:FormField.FieldContent>
+                      <TextBox Text="{Binding FiscalForm.Establishment}" MaxLength="3" AutomationProperties.Name="Establecimiento" />
+                    </controls:FormField.FieldContent>
+                  </controls:FormField>
+                  <controls:FormField Grid.Column="1" Label="Punto de emisión">
+                    <controls:FormField.FieldContent>
+                      <TextBox Text="{Binding FiscalForm.EmissionPoint}" MaxLength="3" AutomationProperties.Name="Punto de emisión" />
+                    </controls:FormField.FieldContent>
+                  </controls:FormField>
+                  <controls:FormField Grid.Column="2" Label="Secuencial">
+                    <controls:FormField.FieldContent>
+                      <TextBox Text="{Binding FiscalForm.Sequential}" MaxLength="9" AutomationProperties.Name="Secuencial" />
+                    </controls:FormField.FieldContent>
+                  </controls:FormField>
+                  <controls:FormField Grid.Column="3" Label="Autorización">
+                    <controls:FormField.FieldContent>
+                      <TextBox Text="{Binding FiscalForm.Authorization}" MaxLength="49" AutomationProperties.Name="Autorización" />
+                    </controls:FormField.FieldContent>
+                  </controls:FormField>
+                </Grid>
+                <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+                  <controls:FormField Grid.Column="0" Label="Base no objeto">
+                    <controls:FormField.FieldContent>
+                      <NumericUpDown Value="{Binding FiscalForm.NotSubjectBase}" Minimum="0" Maximum="999999999999.99"
+                                     Increment="0.01" ShowButtonSpinner="False" AutomationProperties.Name="Base no objeto" />
+                    </controls:FormField.FieldContent>
+                  </controls:FormField>
+                  <controls:FormField Grid.Column="1" Label="Base tarifa cero">
+                    <controls:FormField.FieldContent>
+                      <NumericUpDown Value="{Binding FiscalForm.ZeroRateBase}" Minimum="0" Maximum="999999999999.99"
+                                     Increment="0.01" ShowButtonSpinner="False" AutomationProperties.Name="Base tarifa cero" />
+                    </controls:FormField.FieldContent>
+                  </controls:FormField>
+                  <controls:FormField Grid.Column="2" Label="Base gravada">
+                    <controls:FormField.FieldContent>
+                      <NumericUpDown Value="{Binding FiscalForm.TaxedBase}" Minimum="0" Maximum="999999999999.99"
+                                     Increment="0.01" ShowButtonSpinner="False" AutomationProperties.Name="Base gravada" />
+                    </controls:FormField.FieldContent>
+                  </controls:FormField>
+                  <controls:FormField Grid.Column="3" Label="Base exenta">
+                    <controls:FormField.FieldContent>
+                      <NumericUpDown Value="{Binding FiscalForm.ExemptBase}" Minimum="0" Maximum="999999999999.99"
+                                     Increment="0.01" ShowButtonSpinner="False" AutomationProperties.Name="Base exenta" />
+                    </controls:FormField.FieldContent>
+                  </controls:FormField>
+                </Grid>
+                <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+                  <controls:FormField Grid.Column="0" Label="ICE">
+                    <controls:FormField.FieldContent>
+                      <NumericUpDown Value="{Binding FiscalForm.Ice}" Minimum="0" Maximum="999999999999.99"
+                                     Increment="0.01" ShowButtonSpinner="False" AutomationProperties.Name="ICE" />
+                    </controls:FormField.FieldContent>
+                  </controls:FormField>
+                  <controls:FormField Grid.Column="1" Label="IVA">
+                    <controls:FormField.FieldContent>
+                      <NumericUpDown Value="{Binding FiscalForm.Vat}" Minimum="0" Maximum="999999999999.99"
+                                     Increment="0.01" ShowButtonSpinner="False" AutomationProperties.Name="IVA" />
+                    </controls:FormField.FieldContent>
+                  </controls:FormField>
+                  <controls:FormField Grid.Column="2" Label="Total fiscal">
+                    <controls:FormField.FieldContent>
+                      <NumericUpDown Value="{Binding FiscalForm.DocumentTotal}" Minimum="0" Maximum="999999999999.99"
+                                     Increment="0.01" ShowButtonSpinner="False" AutomationProperties.Name="Total fiscal" />
+                    </controls:FormField.FieldContent>
+                  </controls:FormField>
+                </Grid>
+              </StackPanel>
+            </StackPanel>
+
             <ItemsControl ItemsSource="{Binding Lines}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:PurchaseDraftLine">

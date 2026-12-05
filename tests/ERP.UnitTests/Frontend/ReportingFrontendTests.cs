@@ -31,9 +31,9 @@ public sealed class ReportingFrontendTests
                 requests.Add(request);
                 return Json(HttpStatusCode.OK, """
                     {"from":"2026-09-01","through":"2026-09-30","canExport":false,
-                      "issues":[{"code":"ats_catalog_rules_unverified","severity":"error","message":"Catálogo pendiente"}],
+                      "issues":[{"code":"ats_catalog_rules_pending","severity":"error","message":"Reglas pendientes"}],
                       "documents":[{"kind":"purchase","documentId":"0195a000-0000-7000-8000-00000000c113",
-                        "number":"C-001","date":"2026-09-20","total":30,"tax":null,
+                        "number":"C-001","date":"2026-09-20","total":30,"tax":null,"counterpartyAtsCode":"01",
                         "issues":[{"code":"ats_purchase_support_missing","severity":"error","message":"Falta sustento"}]}]}
                     """);
             }),
@@ -47,11 +47,12 @@ public sealed class ReportingFrontendTests
         Assert.Equal(session.TenantId.ToString(), Assert.Single(request.Headers.GetValues(SessionHeadersHandler.TenantHeader)));
         var preview = Assert.IsType<AtsPreview>(vm.Preview);
         Assert.True(preview.HasExportBlock);
-        Assert.Equal("ats_catalog_rules_unverified", Assert.Single(preview.Issues).Code);
+        Assert.Equal("ats_catalog_rules_pending", Assert.Single(preview.Issues).Code);
         var document = Assert.Single(preview.Documents);
         Assert.Equal("C-001", document.Reference);
         Assert.Equal("Costo registrado", document.TotalLabel);
         Assert.Null(document.Tax);
+        Assert.Equal("01", document.CounterpartyAtsCode);
         Assert.Equal("ats_purchase_support_missing", Assert.Single(document.Issues).Code);
 
         vm.Period = vm.Period!.Value.AddMonths(1);

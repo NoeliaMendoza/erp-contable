@@ -16,9 +16,10 @@ public sealed class PurchasesFrontendTests
     private const string Created = """{"id":"0195a000-0000-7000-8000-000000000001","identificationType":"06","identificationNumber":"AB123","name":"Proveedor","email":null,"phone":null,"address":null,"isActive":true}""";
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Registrar_carga_catalogos_y_envia_las_lineas_del_borrador(bool credit)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Registrar_carga_catalogos_y_envia_las_lineas_del_borrador(bool credit, bool fiscal)
     {
         var requests = new List<HttpRequestMessage>();
         var draft = DraftPurchase();
@@ -72,6 +73,26 @@ public sealed class PurchasesFrontendTests
             Assert.DoesNotContain(requests, request => request.Method == HttpMethod.Post);
             vm.DueDate = new DateTime(2032, 3, 30);
         }
+        if (fiscal)
+        {
+            vm.IncludeFiscalDocument = true;
+            await vm.RegisterCommand.ExecuteAsync(null);
+            Assert.Contains("datos fiscales", vm.ErrorMessage, StringComparison.Ordinal);
+            Assert.DoesNotContain(requests, request => request.Method == HttpMethod.Post);
+            var form = vm.FiscalForm;
+            form.RegistrationDate = new DateTime(2032, 3, 5);
+            form.IssueDate = new DateTime(2032, 3, 4);
+            form.DocumentType = "01";
+            form.SupportCode = "06";
+            form.Establishment = "001";
+            form.EmissionPoint = "002";
+            form.Sequential = "000000012";
+            form.Authorization = "1234567890";
+            form.NotSubjectBase = form.ZeroRateBase = form.ExemptBase = form.Ice = 0;
+            form.TaxedBase = 30;
+            form.Vat = 4.5m;
+            form.DocumentTotal = 34.5m;
+        }
         await vm.RegisterCommand.ExecuteAsync(null);
 
         var post = Assert.Single(requests, request => request.Method == HttpMethod.Post);
@@ -86,11 +107,24 @@ public sealed class PurchasesFrontendTests
             Assert.Equal("2032-03-30", body.RootElement.GetProperty("dueDate").GetString());
         else
             Assert.Equal(JsonValueKind.Null, body.RootElement.GetProperty("dueDate").ValueKind);
+        var fiscalBody = body.RootElement.GetProperty("fiscalDocument");
+        if (fiscal)
+        {
+            Assert.Equal("2032-03-05", body.RootElement.GetProperty("purchaseDate").GetString());
+            Assert.Equal("2032-03-04", fiscalBody.GetProperty("issueDate").GetString());
+            Assert.Equal("000000012", fiscalBody.GetProperty("sequential").GetString());
+            Assert.Equal(4.5m, fiscalBody.GetProperty("vat").GetDecimal());
+            Assert.Equal(34.5m, fiscalBody.GetProperty("documentTotal").GetDecimal());
+        }
+        else
+            Assert.Equal(JsonValueKind.Null, fiscalBody.ValueKind);
         Assert.Equal(draft.Id, Assert.Single(vm.Purchases).Id);
         Assert.Empty(vm.Lines);
         Assert.Null(vm.SelectedSupplier);
         Assert.False(vm.IsCredit);
         Assert.Null(vm.DueDate);
+        Assert.False(vm.IncludeFiscalDocument);
+        Assert.Null(vm.FiscalForm.DocumentTotal);
     }
 
     [Fact]

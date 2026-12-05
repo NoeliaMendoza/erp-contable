@@ -53,6 +53,8 @@
                     <TextBlock Text="{Binding Tax, StringFormat='IVA: USD {0:N2}'}"
                                IsVisible="{Binding Tax, Converter={x:Static ObjectConverters.IsNotNull}}" />
                   </WrapPanel>
+                  <TextBlock Text="{Binding CounterpartyAtsCode, StringFormat='Código ATS de identificación (referencia): {0}'}"
+                             IsVisible="{Binding CounterpartyAtsCode, Converter={x:Static ObjectConverters.IsNotNull}}" />
                   <ItemsControl ItemsSource="{Binding Issues}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="report:AtsPreviewIssue">

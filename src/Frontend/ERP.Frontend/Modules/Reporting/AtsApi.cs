@@ -8,7 +8,7 @@ public sealed record AtsPreviewIssue(string Code, string Severity, string Messag
 }
 
 public sealed record AtsPreviewDocument(string Kind, Guid DocumentId, string? Number, DateOnly Date, decimal Total,
-    decimal? Tax, IReadOnlyList<AtsPreviewIssue> Issues)
+    decimal? Tax, IReadOnlyList<AtsPreviewIssue> Issues, string? CounterpartyAtsCode = null)
 {
     public string KindLabel => Kind switch
     {
