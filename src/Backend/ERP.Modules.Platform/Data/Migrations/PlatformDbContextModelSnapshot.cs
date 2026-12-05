@@ -243,6 +243,54 @@ namespace ERP.Modules.Platform.Data.Migrations
                     b.ToTable("membership_roles", "platform");
                 });
 
+            modelBuilder.Entity("ERP.Modules.Platform.Models.PlatformAuditEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("action");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_user_id");
+
+                    b.Property<DateTimeOffset>("AtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at_utc");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("reference");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_audit_entries");
+
+                    b.HasIndex("ActorUserId")
+                        .HasDatabaseName("ix_audit_entries_actor_user_id");
+
+                    b.HasIndex("TenantId", "AtUtc")
+                        .HasDatabaseName("ix_audit_entries_tenant_id_at_utc");
+
+                    b.HasIndex("TenantId", "Action", "AtUtc")
+                        .HasDatabaseName("ix_audit_entries_tenant_id_action_at_utc");
+
+                    b.HasIndex("TenantId", "ActorUserId", "AtUtc")
+                        .HasDatabaseName("ix_audit_entries_tenant_id_actor_user_id_at_utc");
+
+                    b.ToTable("audit_entries", "platform");
+                });
+
             modelBuilder.Entity("ERP.Modules.Platform.Models.Role", b =>
                 {
                     b.Property<Guid>("Id")
@@ -518,6 +566,22 @@ namespace ERP.Modules.Platform.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_membership_roles_roles_tenant_id_role_id");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Platform.Models.PlatformAuditEntry", b =>
+                {
+                    b.HasOne("ERP.Modules.Platform.Models.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_audit_entries_users_actor_user_id");
+
+                    b.HasOne("ERP.Modules.Platform.Models.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_audit_entries_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("ERP.Modules.Platform.Models.Role", b =>

@@ -42,6 +42,8 @@ public sealed class Branch : ITenantOwned
             CreatedAtUtc = nowUtc,
             CreatedBy = createdBy,
         };
+
+    public void SetActive(bool isActive) => IsActive = isActive;
 }
 
 /// <summary>
@@ -114,6 +116,25 @@ public sealed class Taxpayer : ITenantOwned
             ValidFrom = validFrom,
         };
     }
+
+    public void Update(string ruc, string legalName, string? tradeName, bool keepsAccounting, string? specialTaxpayerResolution,
+        bool isWithholdingAgent, string? taxRegimeCode)
+    {
+        var validation = EcuadorIdValidator.ValidateRuc(ruc);
+        if (!validation.IsValid)
+        {
+            throw new DomainException("ruc_invalid", string.Join(" ", validation.Errors));
+        }
+
+        Ruc = ruc;
+        Kind = validation.Kind;
+        LegalName = legalName.Trim();
+        TradeName = tradeName?.Trim();
+        KeepsAccounting = keepsAccounting;
+        SpecialTaxpayerResolution = specialTaxpayerResolution?.Trim();
+        IsWithholdingAgent = isWithholdingAgent;
+        TaxRegimeCode = taxRegimeCode?.Trim();
+    }
 }
 
 /// <summary>Establecimiento SRI (código de 3 dígitos) de un contribuyente. Puede asociarse a una sucursal física.</summary>
@@ -155,6 +176,16 @@ public sealed class Establishment : ITenantOwned
         };
     }
 
+    public void Update(Guid? branchId, string name, string? address, bool isActive)
+    {
+        BranchId = branchId;
+        Name = name.Trim();
+        Address = address?.Trim();
+        IsActive = isActive;
+    }
+
+    public void SetActive(bool isActive) => IsActive = isActive;
+
     internal static void EnsureSriCode(string code, string label)
     {
         if (code.Length != 3 || !code.All(char.IsAsciiDigit) || code == "000")
@@ -195,5 +226,11 @@ public sealed class EmissionPoint : ITenantOwned
             Description = description.Trim(),
             IsActive = true,
         };
+    }
+
+    public void Update(string description, bool isActive)
+    {
+        Description = description.Trim();
+        IsActive = isActive;
     }
 }

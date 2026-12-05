@@ -15,9 +15,12 @@ public sealed record CurrentTenantResponse(
     IReadOnlyList<string> EnabledFeatures,
     IReadOnlyList<string> MyPermissions);
 
+public sealed record UpdateTenantSettingsRequest(string Name);
+
 public sealed record BranchResponse(Guid Id, string Code, string Name, string? Address, string? City, bool IsActive);
 
 public sealed record CreateBranchRequest(string Code, string Name, string? Address, string? City);
+public sealed record SetBranchStatusRequest([property: JsonRequired] bool IsActive);
 
 public sealed record TaxpayerResponse(
     Guid Id,
@@ -28,12 +31,24 @@ public sealed record TaxpayerResponse(
     bool KeepsAccounting,
     bool IsWithholdingAgent,
     string? SpecialTaxpayerResolution,
+    string? TaxRegimeCode,
     DateOnly ValidFrom,
     IReadOnlyList<EstablishmentResponse> Establishments);
 
-public sealed record EstablishmentResponse(Guid Id, string Code, string Name, string? Address, Guid? BranchId, IReadOnlyList<EmissionPointResponse> EmissionPoints);
+public sealed record UpdateTaxpayerRequest(string Ruc, string LegalName, string? TradeName, bool KeepsAccounting,
+    bool IsWithholdingAgent, string? SpecialTaxpayerResolution, string? TaxRegimeCode);
+public sealed record UpdateEstablishmentRequest(Guid? BranchId, string Name, string? Address, bool IsActive);
+public sealed record CreateEstablishmentRequest(Guid TaxpayerId, Guid? BranchId, string Code, string Name, string? Address);
+public sealed record UpdateEmissionPointRequest(string Description, bool IsActive);
+public sealed record CreateEmissionPointRequest(Guid EstablishmentId, string Code, string Description);
+
+public sealed record EstablishmentResponse(Guid Id, string Code, string Name, string? Address, Guid? BranchId, bool IsActive,
+    IReadOnlyList<EmissionPointResponse> EmissionPoints);
 
 public sealed record EmissionPointResponse(Guid Id, string Code, string Description, bool IsActive);
+
+public sealed record AuditEntryResponse(Guid Id, Guid TenantId, Guid? ActorUserId, string? ActorEmail,
+    DateTimeOffset AtUtc, string Action, string? Reference);
 
 public sealed record PlatformPermissionResponse(string Code, string Module, string Description);
 public sealed record RoleResponse(Guid Id, string Name, bool IsSystem, IReadOnlyList<string> Permissions);
