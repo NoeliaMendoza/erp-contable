@@ -204,6 +204,14 @@ namespace ERP.Modules.Purchases.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("imported_by");
 
+                    b.Property<Guid?>("JournalEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("journal_entry_id");
+
+                    b.Property<int?>("JournalLineNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("journal_line_number");
+
                     b.Property<Guid?>("PurchasePaymentId")
                         .HasColumnType("uuid")
                         .HasColumnName("purchase_payment_id");
@@ -239,17 +247,22 @@ namespace ERP.Modules.Purchases.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_bank_movements_tenant_id_purchase_payment_id");
 
+                    b.HasIndex("TenantId", "JournalEntryId", "JournalLineNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_bank_movements_tenant_id_journal_entry_id_journal_line_numb")
+                        .HasFilter("journal_entry_id IS NOT NULL");
+
                     b.HasIndex("TenantId", "BankAccountId", "Date", "ReferenceKey", "Amount")
                         .IsUnique()
                         .HasDatabaseName("ix_bank_movements_tenant_id_bank_account_id_date_reference_key");
 
                     b.ToTable("bank_movements", "purchases", t =>
                         {
-                            t.HasCheckConstraint("ck_bank_movements_discard", "(discarded_at_utc IS NULL AND discard_reason IS NULL AND discarded_by IS NULL) OR (discarded_at_utc IS NOT NULL AND discard_reason IS NOT NULL AND length(btrim(discard_reason)) > 0 AND purchase_payment_id IS NULL)");
+                            t.HasCheckConstraint("ck_bank_movements_discard", "(discarded_at_utc IS NULL AND discard_reason IS NULL AND discarded_by IS NULL) OR (discarded_at_utc IS NOT NULL AND discard_reason IS NOT NULL AND length(btrim(discard_reason)) > 0 AND reconciled_at_utc IS NULL)");
 
                             t.HasCheckConstraint("ck_bank_movements_nonzero_amount", "amount <> 0");
 
-                            t.HasCheckConstraint("ck_bank_movements_reconciliation", "(purchase_payment_id IS NULL AND reconciled_at_utc IS NULL AND reconciled_by IS NULL) OR (purchase_payment_id IS NOT NULL AND reconciled_at_utc IS NOT NULL AND amount < 0)");
+                            t.HasCheckConstraint("ck_bank_movements_reconciliation", "(purchase_payment_id IS NULL AND journal_entry_id IS NULL AND journal_line_number IS NULL AND reconciled_at_utc IS NULL AND reconciled_by IS NULL)\r\nOR (purchase_payment_id IS NOT NULL AND journal_entry_id IS NULL AND journal_line_number IS NULL AND reconciled_at_utc IS NOT NULL AND amount < 0)\r\nOR (purchase_payment_id IS NULL AND journal_entry_id IS NOT NULL AND journal_line_number IS NOT NULL AND journal_line_number > 0 AND reconciled_at_utc IS NOT NULL)");
                         });
                 });
 

@@ -65,6 +65,17 @@ public sealed class GeneralLedgerService(
             return new PagedResult<LedgerMatchLine>(items, total, page.SafePage, page.SafePageSize);
         }, ct);
 
+    public Task<LedgerMatchLine?> FindPostedLineAsync(Guid journalEntryId, int lineNumber, string accountCode, CancellationToken ct) =>
+        db.InTenantTransactionAsync(sharedTransaction, token =>
+            (from line in db.JournalLines.AsNoTracking()
+             join entry in db.JournalEntries.AsNoTracking() on line.JournalEntryId equals entry.Id
+             join account in db.Accounts.AsNoTracking() on line.AccountId equals account.Id
+             where entry.Id == journalEntryId && line.LineNumber == lineNumber && account.Code == accountCode
+                 && entry.Status == JournalEntryStatus.Posted
+             select new LedgerMatchLine(entry.Id, line.LineNumber, entry.AccountingDate, line.Debit - line.Credit,
+                 entry.Description, line.Memo, entry.SourceModule, entry.SourceDocumentType, entry.SourceDocumentId))
+            .SingleOrDefaultAsync(token), ct);
+
     private async Task<GeneralLedgerReport> ComputeAsync(GeneralLedgerQuery query, CancellationToken ct)
     {
         var page = new PageRequest(query.Page, query.PageSize);

@@ -191,6 +191,31 @@ public sealed partial class PurchasesApiTests
         using var foreignCandidates = await pacifico.GetAsync(candidatesUrl, Ct);
         Assert.Equal(HttpStatusCode.NotFound, foreignCandidates.StatusCode);
 
+        var aprilMovement = Assert.Single(movements.Items, row => row.Date.Month == 4);
+        var journalMatchUrl = $"{route}/movements/{aprilMovement.Id:D}/match-journal-line";
+        var journalMatch = new ReconcileBankJournalLineRequest(journal.Id, candidate.LineNumber);
+        using var foreignJournalMatch = await pacifico.PostAsJsonAsync(journalMatchUrl, journalMatch, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, foreignJournalMatch.StatusCode);
+        using var wrongLine = await andina.PostAsJsonAsync(journalMatchUrl, journalMatch with { LineNumber = 1 }, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, wrongLine.StatusCode);
+        using var wrongJournalAmount = await andina.PostAsJsonAsync(
+            $"{route}/movements/{differentAmount.Id:D}/match-journal-line", journalMatch, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, wrongJournalAmount.StatusCode);
+        using var journalMatchResponse = await andina.PostAsJsonAsync(journalMatchUrl, journalMatch, Ct);
+        journalMatchResponse.EnsureSuccessStatusCode();
+        var journalMatched = (await journalMatchResponse.Content.ReadFromJsonAsync<BankMovementResponse>(Ct))!;
+        Assert.Equal(journal.Id, journalMatched.JournalEntryId);
+        Assert.Equal(candidate.LineNumber, journalMatched.JournalLineNumber);
+        using var journalRetry = await andina.PostAsJsonAsync(journalMatchUrl, journalMatch, Ct);
+        journalRetry.EnsureSuccessStatusCode();
+        Assert.Equal(journalMatched, await journalRetry.Content.ReadFromJsonAsync<BankMovementResponse>(Ct));
+        using var duplicateJournal = await andina.PostAsJsonAsync(
+            $"{route}/movements/{other.Id:D}/match-journal-line", journalMatch, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, duplicateJournal.StatusCode);
+        var aprilReconciled = (await andina.GetFromJsonAsync<PagedResult<BankMovementResponse>>(
+            $"{route}/movements?reconciled=true&from=2032-04-01&to=2032-04-30", Ct))!;
+        Assert.Equal(journalMatched, Assert.Single(aprilReconciled.Items));
+
         var discardUrl = $"{route}/movements/{other.Id:D}/discard";
         var discard = new DiscardBankMovementRequest("Movimiento ajeno al pago");
         using var foreignDiscard = await pacifico.PostAsJsonAsync(discardUrl, discard, Ct);

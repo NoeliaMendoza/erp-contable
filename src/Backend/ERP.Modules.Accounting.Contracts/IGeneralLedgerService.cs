@@ -62,6 +62,7 @@ public interface IGeneralLedgerService
 {
     Task<GeneralLedgerReport> GetAsync(GeneralLedgerQuery query, CancellationToken cancellationToken = default);
     Task<PagedResult<LedgerMatchLine>> FindMatchingLinesAsync(LedgerMatchQuery query, PageRequest page, CancellationToken ct);
+    Task<LedgerMatchLine?> FindPostedLineAsync(Guid journalEntryId, int lineNumber, string accountCode, CancellationToken ct);
 }
 
 public sealed record LedgerMatchQuery(string AccountCode, DateOnly Date, decimal Amount, string Reference,

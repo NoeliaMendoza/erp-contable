@@ -43,6 +43,10 @@ public sealed class PurchaseBankReconciliationController(PurchaseBankReconciliat
         [FromQuery] int pageSize = PageRequest.DefaultPageSize, CancellationToken ct = default) =>
         service.ListJournalCandidatesAsync(bankId, movementId, new PageRequest(page, pageSize), ct);
 
+    [HttpPost("movements/{movementId:guid}/match-journal-line")]
+    public Task<BankMovementResponse> MatchJournalLine(Guid bankId, Guid movementId, ReconcileBankJournalLineRequest request, CancellationToken ct) =>
+        service.ReconcileJournalLineAsync(bankId, movementId, request, ct);
+
     [HttpPost("movements/{movementId:guid}/discard")]
     public Task<BankMovementResponse> Discard(Guid bankId, Guid movementId, DiscardBankMovementRequest request, CancellationToken ct) =>
         service.DiscardAsync(bankId, movementId, request.Reason, ct);

@@ -111,13 +111,19 @@ public sealed class PurchasesDbContext(
             {
                 table.HasCheckConstraint("ck_bank_movements_nonzero_amount", "amount <> 0");
                 table.HasCheckConstraint("ck_bank_movements_discard",
-                    "(discarded_at_utc IS NULL AND discard_reason IS NULL AND discarded_by IS NULL) OR (discarded_at_utc IS NOT NULL AND discard_reason IS NOT NULL AND length(btrim(discard_reason)) > 0 AND purchase_payment_id IS NULL)");
+                    "(discarded_at_utc IS NULL AND discard_reason IS NULL AND discarded_by IS NULL) OR (discarded_at_utc IS NOT NULL AND discard_reason IS NOT NULL AND length(btrim(discard_reason)) > 0 AND reconciled_at_utc IS NULL)");
                 table.HasCheckConstraint("ck_bank_movements_reconciliation",
-                    "(purchase_payment_id IS NULL AND reconciled_at_utc IS NULL AND reconciled_by IS NULL) OR (purchase_payment_id IS NOT NULL AND reconciled_at_utc IS NOT NULL AND amount < 0)");
+                    """
+                    (purchase_payment_id IS NULL AND journal_entry_id IS NULL AND journal_line_number IS NULL AND reconciled_at_utc IS NULL AND reconciled_by IS NULL)
+                    OR (purchase_payment_id IS NOT NULL AND journal_entry_id IS NULL AND journal_line_number IS NULL AND reconciled_at_utc IS NOT NULL AND amount < 0)
+                    OR (purchase_payment_id IS NULL AND journal_entry_id IS NOT NULL AND journal_line_number IS NOT NULL AND journal_line_number > 0 AND reconciled_at_utc IS NOT NULL)
+                    """);
             });
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.BankAccountId, x.Date, x.ReferenceKey, x.Amount }).IsUnique();
             b.HasIndex(x => new { x.TenantId, x.PurchasePaymentId }).IsUnique();
+            b.HasIndex(x => new { x.TenantId, x.JournalEntryId, x.JournalLineNumber }).IsUnique()
+                .HasFilter("journal_entry_id IS NOT NULL");
             b.Property(x => x.Reference).HasMaxLength(PurchasePaymentDetails.ReferenceMaxLength).IsRequired();
             b.Property(x => x.ReferenceKey).HasMaxLength(PurchasePaymentDetails.ReferenceMaxLength).IsRequired();
             b.Property(x => x.Description).HasMaxLength(PurchaseBankMovement.DescriptionMaxLength).IsRequired();

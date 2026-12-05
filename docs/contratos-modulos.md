@@ -732,6 +732,15 @@ la descripción o el concepto de la línea y después la fecha más cercana. Exc
 pagos de Compras, que se consultan como transferencias. Devuelve el identificador de asiento y el
 número de línea de cada candidato, además de los datos del documento origen. La consulta no crea vínculos.
 
+`POST /movements/{movementId}/match-journal-line` recibe `journalEntryId` y `lineNumber`. Verifica
+la cuenta contable, el importe con signo y los períodos de ambas fechas. La selección manual puede
+usar fechas fuera del margen de sugerencias. Solo puede asociarse una línea por partida y cada línea
+puede usarse una vez por empresa. Repetir la misma asociación devuelve el vínculo original. Un
+conflicto con otra conciliación o un descarte devuelve 409. La asociación no genera asientos.
+La migración `PurchaseBankJournalReconciliation` agrega las columnas del vínculo y su índice único.
+Para revertirla conservando la integridad de la base, primero deben resolverse los vínculos con
+líneas de asiento que se hayan registrado. La restricción anterior impide revertir si aún existen.
+
 `GET /api/v1/treasury/account-balances?asOf=AAAA-MM-DD` lista las cuentas bancarias habilitadas
 con cuenta contable activa e imputable y la cuenta vigente de Caja, si está configurada y no figura ya
 como banco. Los saldos acumulados se expresan como Debe menos Haber. El endpoint requiere `treasury.banks.manage`.
