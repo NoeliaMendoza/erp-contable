@@ -37,10 +37,10 @@ public sealed partial class BankTreasuryViewModel : ViewModelBase
     [ObservableProperty] public partial IReadOnlyList<TreasuryAccountBalance>? AccountBalances { get; private set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanImport))]
     public partial StatementPreview? Preview { get; set; }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanSuggest), nameof(CanDiscard))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanSuggest), nameof(CanDiscard), nameof(CanSearchCollections))]
     public partial BankMovement? SelectedMovement { get; set; }
     [ObservableProperty] public partial PendingBankPayment? SelectedPayment { get; set; }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanSuggest), nameof(CanDiscard), nameof(ShowingPending))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanSuggest), nameof(CanDiscard), nameof(ShowingPending), nameof(CanSearchCollections))]
     public partial string MovementStatus { get; set; } = Pending;
     [ObservableProperty] public partial string DiscardReason { get; set; } = string.Empty;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PaymentListTitle))]
@@ -52,6 +52,9 @@ public sealed partial class BankTreasuryViewModel : ViewModelBase
     [ObservableProperty, NotifyPropertyChangedFor(nameof(JournalPages), nameof(CanGoBackJournal), nameof(CanGoForwardJournal))]
     public partial PagedResult<BankJournalCandidate>? JournalCandidates { get; private set; }
     [ObservableProperty] public partial BankJournalCandidate? SelectedJournalLine { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CollectionPages), nameof(CanGoBackCollections), nameof(CanGoForwardCollections))]
+    public partial PagedResult<BankCollectionCandidate>? CollectionCandidates { get; private set; }
+    [ObservableProperty] public partial BankCollectionCandidate? SelectedCollection { get; set; }
 
     public bool CanImport => SelectedBank?.IsActive == true
         && Preview is { AcceptedRows.Count: > 0 } && Preview.Issues.All(issue => issue.Code != "bank_statement_row_invalid");
@@ -67,6 +70,10 @@ public sealed partial class BankTreasuryViewModel : ViewModelBase
     public int JournalPages => Math.Max(1, JournalCandidates?.TotalPages ?? 1);
     public bool CanGoBackJournal => JournalCandidates?.Page > 1;
     public bool CanGoForwardJournal => JournalCandidates?.Page < JournalPages;
+    public bool CanSearchCollections => CanDiscard && SelectedMovement is { Amount: > 0 };
+    public int CollectionPages => Math.Max(1, CollectionCandidates?.TotalPages ?? 1);
+    public bool CanGoBackCollections => CollectionCandidates?.Page > 1;
+    public bool CanGoForwardCollections => CollectionCandidates?.Page < CollectionPages;
     public string PaymentListTitle => ShowingSuggestions ? "Transferencias sugeridas" : "Transferencias pendientes";
 
     partial void OnSelectedMovementChanged(BankMovement? value)
@@ -74,6 +81,8 @@ public sealed partial class BankTreasuryViewModel : ViewModelBase
         SelectedPayment = null;
         SelectedJournalLine = null;
         JournalCandidates = null;
+        SelectedCollection = null;
+        CollectionCandidates = null;
         DiscardReason = string.Empty;
         if (!ShowingSuggestions) return;
         ShowingSuggestions = false;
@@ -209,6 +218,36 @@ public sealed partial class BankTreasuryViewModel : ViewModelBase
     [RelayCommand] private Task SearchJournalAsync() => LoadJournalAsync(1);
     [RelayCommand] private Task PreviousJournalAsync() => LoadJournalAsync((JournalCandidates?.Page ?? 1) - 1);
     [RelayCommand] private Task NextJournalAsync() => LoadJournalAsync((JournalCandidates?.Page ?? 1) + 1);
+    [RelayCommand] private Task SearchCollectionsAsync() => LoadCollectionsAsync(1);
+    [RelayCommand] private Task PreviousCollectionAsync() => LoadCollectionsAsync((CollectionCandidates?.Page ?? 1) - 1);
+    [RelayCommand] private Task NextCollectionAsync() => LoadCollectionsAsync((CollectionCandidates?.Page ?? 1) + 1);
+
+    private Task LoadCollectionsAsync(int page)
+    {
+        if (IsBusy || page < 1 || !CanSearchCollections || SelectedBank is not { } bank || SelectedMovement is not { } movement)
+            return Task.CompletedTask;
+        return RunAsync(async () =>
+        {
+            var candidates = await _api.ListCollectionCandidatesAsync(bank.Id, movement.Id, page);
+            if (SelectedBank?.Id != bank.Id || SelectedMovement?.Id != movement.Id || !CanSearchCollections) return;
+            SelectedCollection = null;
+            CollectionCandidates = candidates;
+        });
+    }
+
+    [RelayCommand]
+    private Task MatchCollectionAsync()
+    {
+        if (IsBusy || !CanSearchCollections || SelectedBank is not { } bank || SelectedMovement is not { } movement
+            || SelectedCollection is not { } collection) return Task.CompletedTask;
+        SuccessMessage = null;
+        return RunAsync(async () =>
+        {
+            await _api.MatchCollectionAsync(bank.Id, movement.Id, collection.Id);
+            SuccessMessage = $"Movimiento {movement.Reference} conciliado con el cobro {collection.Reference}.";
+            await RefreshListsAsync(bank.Id, 1, 1);
+        });
+    }
 
     private Task LoadJournalAsync(int page)
     {

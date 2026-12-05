@@ -155,6 +155,8 @@
                         <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding JournalLinkLabel}" TextWrapping="Wrap"
                                    IsVisible="{Binding JournalLinkLabel, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        <TextBlock Text="{Binding CollectionId, StringFormat='Cobro: {0}'}" TextWrapping="Wrap"
+                                   IsVisible="{Binding CollectionId, Converter={x:Static ObjectConverters.IsNotNull}}" />
                         <TextBlock Text="{Binding DiscardReason, StringFormat='Motivo del descarte: {0}'}" TextWrapping="Wrap"
                                    IsVisible="{Binding DiscardReason, Converter={x:Static ObjectConverters.IsNotNull}}" />
                       </StackPanel>
@@ -208,6 +210,36 @@
             </MultiBinding>
           </Button.IsEnabled>
         </Button>
+        <Border Classes="card" IsVisible="{Binding CanSearchCollections}">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Classes="h2" Text="Cobros de clientes" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Content="Buscar cobros" Command="{Binding SearchCollectionsCommand}" />
+            </Grid>
+            <StackPanel Spacing="8" IsVisible="{Binding CollectionCandidates, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <TextBlock Text="{Binding CollectionCandidates.TotalCount, StringFormat='Coincidencias: {0}'}" />
+              <ListBox ItemsSource="{Binding CollectionCandidates.Items}" SelectedItem="{Binding SelectedCollection}" MaxHeight="250"
+                       AutomationProperties.Name="Cobros de clientes sugeridos">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="pur:BankCollectionCandidate">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <StackPanel>
+                        <TextBlock Text="{Binding Reference}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Date, StringFormat='{}{0:dd/MM/yyyy}'}" />
+                      </StackPanel>
+                      <TextBlock Grid.Column="1" Text="{Binding Amount, StringFormat='USD {0:N2}'}" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <controls:PaginationBar CurrentPage="{Binding CollectionCandidates.Page}" TotalPages="{Binding CollectionPages}"
+                                      CanGoPrevious="{Binding CanGoBackCollections}" CanGoNext="{Binding CanGoForwardCollections}"
+                                      PreviousCommand="{Binding PreviousCollectionCommand}" NextCommand="{Binding NextCollectionCommand}" />
+              <Button Classes="primary" Content="Conciliar cobro" Command="{Binding MatchCollectionCommand}"
+                      IsEnabled="{Binding SelectedCollection, Converter={x:Static ObjectConverters.IsNotNull}}" HorizontalAlignment="Right" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
         <Border Classes="card" IsVisible="{Binding CanDiscard}">
           <StackPanel Spacing="8">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">

@@ -774,6 +774,55 @@ public sealed class PurchasesFrontendTests
         Assert.Equal(reconciled, Assert.Single(vm.Movements!.Items));
     }
 
+    [Fact]
+    public async Task Tesoreria_concilia_un_ingreso_con_el_cobro_seleccionado()
+    {
+        var requests = new List<HttpRequestMessage>();
+        var bank = new PurchaseBankAccount(Guid.NewGuid(), "Banco", "0012", true);
+        var date = new DateOnly(2032, 3, 1);
+        var movement = new BankMovement(Guid.NewGuid(), date, "DEP-04", 20m, "Depósito", null, null);
+        var collection = new BankCollectionCandidate(Guid.NewGuid(), bank.Id, Guid.NewGuid(), date, movement.Amount, movement.Reference);
+        var reconciled = movement with { CollectionId = collection.Id, JournalEntryId = collection.JournalEntryId, JournalLineNumber = 1 };
+        var matched = false;
+        var api = CreateApi(["treasury.banks.manage"], requests, request =>
+        {
+            var uri = request.RequestUri!;
+            if (uri.AbsolutePath.EndsWith("/collection-candidates", StringComparison.Ordinal))
+                return PayablesPage(1m, collection);
+            if (uri.AbsolutePath.EndsWith("/match-collection", StringComparison.Ordinal))
+            {
+                matched = true;
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(reconciled));
+            }
+            if (uri.AbsolutePath.EndsWith("/movements", StringComparison.Ordinal))
+            {
+                var showReconciled = uri.Query.Contains("reconciled=true", StringComparison.Ordinal);
+                return PayablesPage(showReconciled == matched ? 1m : 0m, showReconciled ? reconciled : movement);
+            }
+            return Json(HttpStatusCode.OK, uri.AbsolutePath.EndsWith("/payments", StringComparison.Ordinal)
+                ? Page : JsonSerializer.Serialize(new[] { bank }));
+        }, out _);
+        var vm = new BankTreasuryViewModel(new BankTreasuryApi(api));
+        await WaitForIdleAsync(vm);
+        vm.SelectedMovement = movement with { Amount = -20m };
+        await vm.SearchCollectionsCommand.ExecuteAsync(null);
+        Assert.Null(vm.CollectionCandidates);
+        vm.SelectedMovement = movement;
+        await vm.SearchCollectionsCommand.ExecuteAsync(null);
+        vm.SelectedCollection = Assert.Single(vm.CollectionCandidates!.Items);
+        await vm.MatchCollectionCommand.ExecuteAsync(null);
+        Assert.True(matched);
+        Assert.Null(vm.SelectedCollection);
+        var match = Assert.Single(requests, request => request.Method == HttpMethod.Post);
+        Assert.EndsWith($"/movements/{movement.Id:D}/match-collection", match.RequestUri!.AbsolutePath, StringComparison.Ordinal);
+        using var payload = JsonDocument.Parse(await match.Content!.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(collection.Id, payload.RootElement.GetProperty("collectionId").GetGuid());
+
+        vm.MovementStatus = "Conciliadas";
+        await WaitForIdleAsync(vm);
+        Assert.Equal(reconciled, Assert.Single(vm.Movements!.Items));
+    }
+
     private static HttpResponseMessage PayablesPage<T>(decimal balance, T item) =>
         Json(HttpStatusCode.OK, JsonSerializer.Serialize(new
         {
