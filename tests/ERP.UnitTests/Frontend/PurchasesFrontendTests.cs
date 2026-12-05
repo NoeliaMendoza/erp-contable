@@ -147,8 +147,7 @@ public sealed class PurchasesFrontendTests
         vm.SerialNumbersText = "SN-1";
         vm.AddLineCommand.Execute(null);
         Assert.Equal("Ingrese un número de serie por unidad, con una serie por línea.", vm.ErrorMessage);
-        vm.SerialNumbersText = "SN-1
-SN - 2";
+        vm.SerialNumbersText = "SN-1\nSN-2";
         vm.AddLineCommand.Execute(null);
         Assert.Equal(["SN-1", "SN-2"], vm.Lines[1].SerialNumbers!);
     }
