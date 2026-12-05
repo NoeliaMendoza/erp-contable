@@ -60,16 +60,108 @@ public sealed class InventoryStockApiTests(PostgresFixture db) : IAsyncLifetime
         return json.RootElement.TryGetProperty("code", out var code) ? code.GetString() : null;
     }
 
-    private static async Task<ProductResponse> CreateProductAsync(HttpClient client, string kind = "Product", decimal? minStock = null)
+    private static async Task<ProductResponse> CreateProductAsync(HttpClient client, string kind = "Product",
+        decimal? minStock = null, string? trackingMode = null)
     {
         var unit = await ReadAsync<UnitResponse>(
             await client.PostAsJsonAsync("/api/v1/units", new SaveUnitRequest(NewCode("U"), "Unidad"), Ct), HttpStatusCode.Created);
-        var request = new SaveProductRequest(NewCode("P"), "Artículo " + kind, kind, unit.Id, 5m, "ZeroRated", MinStock: minStock);
+        var request = new SaveProductRequest(NewCode("P"), "Artículo " + kind, kind, unit.Id, 5m, "ZeroRated",
+            MinStock: minStock, TrackingMode: trackingMode);
         return await ReadAsync<ProductResponse>(await client.PostAsJsonAsync("/api/v1/products", request, Ct), HttpStatusCode.Created);
     }
 
     private static async Task<WarehouseResponse> DefaultWarehouseAsync(HttpClient client) =>
         (await ReadAsync<List<WarehouseResponse>>(await client.GetAsync("/api/v1/warehouses", Ct))).Single(w => w.IsDefault);
+
+    [Fact]
+    public async Task Lotes_FEFO_excluye_vencidos_y_devuelve_al_lote_original()
+    {
+        var product = await CreateProductAsync(_ana, trackingMode: "Lot");
+        var warehouse = await DefaultWarehouseAsync(_ana);
+        var otherWarehouse = await DefaultWarehouseAsync(_bruno);
+        var receipt = Entrada(warehouse.Id, (product.Id, 6m, 4m)) with
+        {
+            Lines = [new InventoryMovementLine(product.Id, 6m, 4m,
+            [
+                new("TARDIO", 2m, Today.AddDays(5)),
+                new("VENCIDO", 2m, Today.AddDays(-1)),
+                new("PROXIMO", 2m, Today.AddDays(1)),
+            ])],
+        };
+        await RegisterAsync(Andina, receipt);
+
+        var sale = Salida(warehouse.Id, (product.Id, 1m));
+        Assert.Equal("inventory_lot_expired", await RejectedCodeAsync(Andina, sale with
+        {
+            Lines = [new InventoryMovementLine(product.Id, 1m, null, [new("VENCIDO", 1m)])],
+        }));
+        var result = await RegisterAsync(Andina, sale);
+        Assert.Equal("PROXIMO", Assert.Single(Assert.Single(result.Lines!).Lots).LotCode);
+        Assert.Equal(4m, result.TotalCost);
+
+        var correction = new InventoryReturnRequest(Guid.CreateVersion7(), result.MovementId, "sales", Today,
+            [new InventoryReturnLine(product.Id, 1m)]);
+        var returned = await RegisterReturnAsync(correction);
+        Assert.Equal("PROXIMO", Assert.Single(Assert.Single(returned.Lines!).Lots).LotCode);
+        var replay = await RegisterReturnAsync(correction);
+        Assert.True(replay.AlreadyProcessed);
+        Assert.Equal(returned.MovementId, replay.MovementId);
+
+        var emptyWarehouse = await ReadAsync<WarehouseResponse>(await _ana.PostAsJsonAsync("/api/v1/warehouses",
+            new CreateWarehouseRequest(NewCode("B"), "Bodega sin recepción"), Ct), HttpStatusCode.Created);
+        var isolatedLots = await ReadAsync<ProductLotsResponse>(
+            await _ana.GetAsync($"/api/v1/products/{product.Id}/lots?warehouseId={emptyWarehouse.Id}", Ct));
+        Assert.Empty(isolatedLots.Lots);
+
+        await RegisterAsync(Andina, Salida(warehouse.Id, (product.Id, 2m)));
+        Assert.Equal("inventory_lot_insufficient_stock", await RejectedCodeAsync(Andina,
+            Salida(warehouse.Id, (product.Id, 1m)) with
+            {
+                Lines = [new InventoryMovementLine(product.Id, 1m, null, [new("PROXIMO", 1m)])],
+            }));
+
+        using var foreign = await _bruno.GetAsync($"/api/v1/products/{product.Id}/lots?warehouseId={otherWarehouse.Id}", Ct);
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+    }
+
+    [Fact]
+    public async Task Una_serie_unica_solo_se_despacha_una_vez_y_vuelve_con_la_devolucion()
+    {
+        var product = await CreateProductAsync(_ana, trackingMode: "Serial");
+        var warehouse = await DefaultWarehouseAsync(_ana);
+        var receipt = Entrada(warehouse.Id, (product.Id, 2m, 5m)) with
+        {
+            Lines = [new InventoryMovementLine(product.Id, 2m, 5m, SerialNumbers: ["A-1", "A-2"])],
+        };
+        await RegisterAsync(Andina, receipt);
+        Assert.Equal("inventory_serial_duplicated", await RejectedCodeAsync(Andina,
+            Entrada(warehouse.Id, (product.Id, 1m, 5m)) with
+            {
+                Lines = [new InventoryMovementLine(product.Id, 1m, 5m, SerialNumbers: ["a-1"])],
+            }));
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 2).Select(async _ =>
+        {
+            try
+            {
+                return (Result: await RegisterAsync(Andina, Salida(warehouse.Id, (product.Id, 1m)) with
+                {
+                    Lines = [new InventoryMovementLine(product.Id, 1m, null, SerialNumbers: ["A-1"])],
+                }), Error: (string?)null);
+            }
+            catch (DomainException ex)
+            {
+                return (Result: (InventoryMovementResult?)null, Error: ex.Code);
+            }
+        }));
+        Assert.Single(results, result => result.Error == "inventory_serial_already_sold");
+        var sold = Assert.Single(results, result => result.Result is not null).Result!;
+        var correction = new InventoryReturnRequest(Guid.CreateVersion7(), sold.MovementId, "sales", Today,
+            [new InventoryReturnLine(product.Id, 1m, SerialNumbers: ["A-1"])]);
+        var returned = await RegisterReturnAsync(correction);
+        Assert.Equal("A-1", Assert.Single(Assert.Single(returned.Lines!).SerialNumbers));
+        Assert.Equal(2m, (await StockOfAsync(_ana, product)).QuantityOnHand);
+    }
 
     [Fact]
     public async Task Ajuste_json_sin_tipo_devuelve_400()

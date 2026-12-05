@@ -78,12 +78,14 @@ public sealed partial class InventoryStockService(InventoryDbContext db, ITenant
             await db.Database.ExecuteSqlAsync(
                 $"SELECT pg_advisory_xact_lock(hashtextextended({tenantId.ToString("D") + "|" + request.IdempotencyKey}, 0))", ct);
 
-            var existing = await db.InventoryMovements.AsNoTracking().Include(m => m.Lines)
+            var existing = await db.InventoryMovements.AsNoTracking()
+                .Include(m => m.Lines).ThenInclude(l => l.Lots)
+                .Include(m => m.Lines).ThenInclude(l => l.Serials)
                 .SingleOrDefaultAsync(m => m.IdempotencyKey == request.IdempotencyKey, ct);
             if (existing is not null)
             {
                 return existing.HasSameContentAs(request) && (!receiptCost.HasValue || existing.TotalCost == receiptCost)
-                    ? new InventoryMovementResult(existing.Id, true, existing.TotalCost)
+                    ? ToMovementResult(existing, true)
                     : throw new ConflictException("inventory_idempotency_conflict",
                         "Ya existe un movimiento con esta clave y otros datos; no se sobrescribe.");
             }
@@ -93,19 +95,23 @@ public sealed partial class InventoryStockService(InventoryDbContext db, ITenant
                 throw new DomainException("inventory_warehouse_not_available", "La bodega no existe, no está activa o es de otra empresa.");
             }
 
-            await EnsureProductsAsync(request, ct);
+            var trackingModes = await EnsureProductsAsync(request, ct);
             var balances = await LockBalancesAsync(tenantId, request, ct);
 
-            var movement = InventoryMovement.Create(Guid.CreateVersion7(), tenantId, request, clock.GetUtcNow(), tenant.UserId);
+            var nowUtc = clock.GetUtcNow();
+            var movement = InventoryMovement.Create(Guid.CreateVersion7(), tenantId, request, nowUtc, tenant.UserId);
             db.InventoryMovements.Add(movement);
-            for (var i = 0; i < request.Lines.Count; i++)
+            foreach (var (line, position) in request.Lines.Select((line, index) => (line, index + 1))
+                         .OrderBy(item => item.line.ProductId))
             {
-                var line = request.Lines[i];
                 var balance = balances[line.ProductId];
                 var change = request.Kind == InventoryMovementKind.Entrada
                     ? receiptCost.HasValue ? balance.ReceiveProduction(line.Quantity, receiptCost.Value) : balance.Receive(line.Quantity, line.UnitCost!.Value)
                     : balance.Issue(line.Quantity);
-                movement.AddLine(InventoryMovementLineEntity.Create(tenantId, movement.Id, i + 1, line.ProductId, line.Quantity, change));
+                var movementLine = InventoryMovementLineEntity.Create(tenantId, movement.Id, position, line.ProductId, line.Quantity, change);
+                await ApplyMovementTraceabilityAsync(
+                    tenantId, request, movement, line, movementLine, trackingModes[line.ProductId], change.UnitCost, nowUtc, ct);
+                movement.AddLine(movementLine);
             }
 
             try
@@ -118,7 +124,7 @@ public sealed partial class InventoryStockService(InventoryDbContext db, ITenant
                 throw new ConflictException("inventory_idempotency_conflict", "Otra solicitud registró esta clave al mismo tiempo; repita la operación.");
             }
 
-            return new InventoryMovementResult(movement.Id, false, movement.TotalCost);
+            return ToMovementResult(movement, false);
         }, cancellationToken);
     }
 
@@ -225,14 +231,20 @@ public sealed partial class InventoryStockService(InventoryDbContext db, ITenant
             && request.SourceDocumentType == source.DocumentType && request.Kind == source.Kind;
     }
 
-    private async Task EnsureProductsAsync(InventoryMovementRequest request, CancellationToken ct)
+    private async Task<Dictionary<Guid, InventoryTrackingMode>> EnsureProductsAsync(InventoryMovementRequest request, CancellationToken ct)
     {
         var ids = request.Lines.Select(l => l.ProductId).ToArray();
+        var tenantId = tenant.RequireTenantId();
+        await db.Database.ExecuteSqlAsync($"""
+            SELECT id FROM inventory.products WHERE tenant_id = {tenantId} AND id = ANY({ids})
+            ORDER BY id FOR SHARE
+            """, ct);
         var products = await db.Products.AsNoTracking()
             .Where(p => ids.Contains(p.Id))
-            .Select(p => new { p.Id, p.IsActive, p.Kind, p.TracksInventory })
+            .Select(p => new { p.Id, p.IsActive, p.Kind, p.TracksInventory, p.TrackingMode })
             .ToDictionaryAsync(p => p.Id, ct);
 
+        var result = new Dictionary<Guid, InventoryTrackingMode>(ids.Length);
         foreach (var id in ids)
         {
             if (!products.TryGetValue(id, out var product))
@@ -249,7 +261,11 @@ public sealed partial class InventoryStockService(InventoryDbContext db, ITenant
             {
                 throw new DomainException("inventory_product_not_tracked", $"El artículo {id} no controla inventario; no se envía al movimiento.");
             }
+
+            result[id] = product.TrackingMode;
         }
+
+        return result;
     }
 
     internal async Task EnsureBalanceAsync(Guid tenantId, Guid id, Guid warehouseId, CancellationToken ct)

@@ -50,6 +50,19 @@
               </StackPanel>
             </Grid>
 
+            <controls:FormField Label="Bodega de recepción" IsVisible="{Binding CanSelectWarehouse}">
+              <controls:FormField.FieldContent>
+                <ComboBox ItemsSource="{Binding Warehouses}" SelectedItem="{Binding SelectedWarehouse}"
+                          PlaceholderText="Bodega principal" AutomationProperties.Name="Bodega de recepción">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="inv:WarehouseItem">
+                      <TextBlock Text="{Binding Name}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+
             <controls:FormField Label="Artículo">
               <controls:FormField.FieldContent>
                 <ComboBox ItemsSource="{Binding Products}" SelectedItem="{Binding SelectedProduct}"
@@ -62,6 +75,14 @@
                 </ComboBox>
               </controls:FormField.FieldContent>
             </controls:FormField>
+
+            <StackPanel Orientation="Horizontal" Spacing="16" IsVisible="{Binding SelectedProduct.TracksLots, FallbackValue=False}">
+              <TextBox Text="{Binding LotCode}" PlaceholderText="Código de lote" AutomationProperties.Name="Código de lote" />
+              <CalendarDatePicker SelectedDate="{Binding LotExpiration}"
+                                  AutomationProperties.Name="Vencimiento del lote" />
+            </StackPanel>
+            <TextBox IsVisible="{Binding SelectedProduct.TracksSerials, FallbackValue=False}" Text="{Binding SerialNumbersText}"
+                     PlaceholderText="Un número de serie por línea" AcceptsReturn="True" AutomationProperties.Name="Series recibidas" />
 
             <StackPanel Orientation="Horizontal" Spacing="16">
               <CheckBox Content="Compra a crédito" IsChecked="{Binding IsCredit}" VerticalAlignment="Center" />
@@ -77,7 +98,11 @@
                 <DataTemplate x:DataType="vm:PurchaseDraftLine">
                   <Border Classes="list-row" Margin="0,2">
                     <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="12">
-                      <TextBlock Grid.Column="0" Text="{Binding Product.Name}" VerticalAlignment="Center" />
+                      <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Product.Name}" />
+                        <TextBlock Text="{Binding LotSummary}" IsVisible="{Binding Product.TracksLots}"
+                                   Classes="muted small" TextWrapping="Wrap" />
+                      </StackPanel>
                       <TextBlock Grid.Column="1" Text="{Binding Quantity, StringFormat='{}{0:0.####}'}" VerticalAlignment="Center" />
                       <TextBlock Grid.Column="2" Text="{Binding LineCost, StringFormat='USD {0:0.00}'}" VerticalAlignment="Center" />
                       <Button Grid.Column="3" Content="Quitar" Command="{Binding $parent[ItemsControl].((vm:PurchasesViewModel)DataContext).RemoveLineCommand}"

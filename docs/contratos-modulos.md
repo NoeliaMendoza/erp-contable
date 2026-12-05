@@ -1102,3 +1102,25 @@ Orígenes: `production / consumption` y `production / finished`, documento `orde
 `production / order`. Las anulaciones enlazan ambos movimientos originales y usan `ReverseAsync`.
 Las versiones y órdenes no se borran. Los reintentos preservan `id`/`operationId` y el contenido original,
 y se resuelven antes de validar nuevamente período, cuentas o receta activa. Cambiar contenido devuelve 409.
+
+## Trazabilidad de lotes y series (INV-06, #68)
+
+El catálogo expone `TrackingMode` con los valores `None`, `Lot` y `Serial`. Las migraciones asignan
+`None` a los artículos existentes. Se puede configurar el modo de un artículo con control de inventario
+antes de registrar su primer movimiento. Compras puede enviar la bodega de recepción y, por línea,
+lotes con cantidad y vencimiento o un número de serie por unidad. La serie es única por empresa y artículo.
+
+En ventas, si se omiten los lotes, Inventario confirma en orden de vencimiento y luego por código de
+lote. El vencimiento se compara con la fecha del movimiento. Si Ventas envía lotes explícitos, Inventario
+verifica vigencia y saldo de cada lote en la bodega. Los artículos serializados requieren series explícitas
+en el despacho. Las devoluciones referencian la línea comercial y conservan la asignación del movimiento
+original. Las anulaciones revierten la asignación completa si sigue disponible.
+
+INV-03 sigue siendo la base de valoración contable por artículo y bodega. El costo de recepción de una
+serie y el costo medio de recepción de un lote son datos de trazabilidad. El reporte de lotes valoriza
+las existencias con el promedio vigente del artículo en la bodega. El kardex conserva el costo aplicado
+y el detalle trazable de cada movimiento. Las devoluciones usan el costo histórico del movimiento, con
+el redondeo acumulado de ACUERDO-04.
+
+Consultas bajo `/api/v1/products/{productId}`: `lots`, `serials` y `fefo`. La propuesta FEFO puede
+cambiar hasta que se confirma la operación y se bloquean sus saldos.

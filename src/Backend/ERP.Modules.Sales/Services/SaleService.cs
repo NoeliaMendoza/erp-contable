@@ -101,12 +101,22 @@ public sealed partial class SaleService(
             if (taxTotal > 0m)
                 requiredAccountFunctions.Add(PostingAccountFunction.VatPayable);
 
-            // ACUERDO-01: solo artículos con control de inventario, una línea por artículo y sin costo
-            // (Inventario aplica el costo promedio y lo devuelve en TotalCost).
+            // Una línea de inventario por artículo mantiene el vínculo con la línea comercial trazable.
             var inventoryLines = request.Lines
                 .Where(l => catalogById[l.ProductId].TracksInventory)
                 .GroupBy(l => l.ProductId)
-                .Select(g => new InventoryMovementLine(g.Key, g.Sum(l => l.Quantity), null))
+                .Select(g =>
+                {
+                    if (catalogById[g.Key].TrackingMode != InventoryTrackingMode.None && g.Count() > 1)
+                    {
+                        throw new DomainException("sale_tracking_duplicate_product",
+                            "Agrupe las unidades de cada artículo con trazabilidad en una sola línea de venta.");
+                    }
+
+                    return new InventoryMovementLine(g.Key, g.Sum(l => l.Quantity), null,
+                        g.SelectMany(l => ToInventoryLots(l.Lots) ?? []).ToArray(),
+                        g.SelectMany(l => l.SerialNumbers ?? []).ToArray());
+                })
                 .ToArray();
             if (inventoryLines.Length > 0)
             {
