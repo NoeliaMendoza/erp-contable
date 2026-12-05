@@ -27,11 +27,15 @@
             <ItemsControl ItemsSource="{Binding Lines}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:CorrectionLineInput">
-                  <Grid ColumnDefinitions="2*,*,*" ColumnSpacing="8">
+                  <Grid ColumnDefinitions="2*,*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8">
                     <TextBlock Text="{Binding Name}" TextWrapping="Wrap" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Text="{Binding OriginalQuantity, StringFormat='Original: {0:0.####}'}" VerticalAlignment="Center" />
                     <TextBox Grid.Column="2" Text="{Binding Quantity}" PlaceholderText="Cantidad"
                              AutomationProperties.Name="{Binding Name, StringFormat='Cantidad a devolver de {0}'}" />
+                    <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" IsVisible="{Binding TracksLots}"
+                             Text="{Binding LotCode}" PlaceholderText="Lote original (opcional)" AutomationProperties.Name="Lote original" />
+                    <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" IsVisible="{Binding TracksSerials}" AcceptsReturn="True"
+                             Text="{Binding SerialNumbersText}" PlaceholderText="Una serie original por línea" AutomationProperties.Name="Series originales" />
                   </Grid>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>

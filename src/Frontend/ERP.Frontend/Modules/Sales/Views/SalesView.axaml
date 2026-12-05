@@ -56,6 +56,12 @@
         <controls:FormField Label="Descuento por línea (USD)">
           <controls:FormField.FieldContent><TextBox Text="{Binding DiscountText}" /></controls:FormField.FieldContent>
         </controls:FormField>
+        <TextBlock IsVisible="{Binding SelectedProduct.TracksLots, FallbackValue=False}"
+                   Text="Se asignan los lotes vigentes con vencimiento más próximo." />
+        <TextBox IsVisible="{Binding SelectedProduct.TracksSerials, FallbackValue=False}" Text="{Binding SerialNumbersText}"
+                 PlaceholderText="Un número de serie por línea" AcceptsReturn="True" AutomationProperties.Name="Series a vender" />
+        <Button Content="Consultar disponibilidad" Command="{Binding ConsultStockCommand}" IsVisible="{Binding CanConsultStock}" />
+        <TextBlock Text="{Binding StockAvailability}" TextWrapping="Wrap" />
         <Button Content="Agregar línea" Command="{Binding AddLineCommand}" />
         <ItemsControl ItemsSource="{Binding DraftLines}">
           <ItemsControl.ItemTemplate>

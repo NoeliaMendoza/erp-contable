@@ -6,7 +6,10 @@ using ERP.Frontend.Shared.Mvvm;
 
 namespace ERP.Frontend.Modules.Ui.ViewModels;
 
-public sealed record DocumentCorrectionLine(Guid LineId, decimal Quantity);
+public sealed record DocumentCorrectionLot(string LotCode, decimal Quantity);
+
+public sealed record DocumentCorrectionLine(Guid LineId, decimal Quantity,
+    IReadOnlyList<DocumentCorrectionLot>? Lots = null, IReadOnlyList<string>? SerialNumbers = null);
 
 public sealed record DocumentCorrectionRequest(Guid CorrectionId, DateOnly Date, string Reason, string? SupplierReference,
     bool IsFull, IReadOnlyList<DocumentCorrectionLine> Lines);
@@ -14,13 +17,18 @@ public sealed record DocumentCorrectionRequest(Guid CorrectionId, DateOnly Date,
 public sealed record DocumentCorrectionResult(Guid? StockMovementId, Guid? JournalEntryId, decimal StockCost,
     string? NoteReference = null, decimal? NoteTotal = null);
 
-public sealed partial class CorrectionLineInput(Guid id, string name, decimal originalQuantity) : ObservableObject
+public sealed partial class CorrectionLineInput(Guid id, string name, decimal originalQuantity,
+    string trackingMode = "None") : ObservableObject
 {
     public Guid Id { get; } = id;
     public string Name { get; } = name;
     public decimal OriginalQuantity { get; } = originalQuantity;
+    public bool TracksLots => trackingMode == "Lot";
+    public bool TracksSerials => trackingMode == "Serial";
 
     [ObservableProperty] public partial string? Quantity { get; set; }
+    [ObservableProperty] public partial string? LotCode { get; set; }
+    [ObservableProperty] public partial string? SerialNumbersText { get; set; }
 }
 
 public sealed partial class DocumentCorrectionViewModel(bool needsSupplierReference,
@@ -127,7 +135,19 @@ public sealed partial class DocumentCorrectionViewModel(bool needsSupplierRefere
                     return null;
                 }
 
-                quantities.Add(new DocumentCorrectionLine(line.Id, quantity));
+                var lots = line.TracksLots && !string.IsNullOrWhiteSpace(line.LotCode)
+                    ? new[] { new DocumentCorrectionLot(line.LotCode.Trim(), quantity) }
+                    : null;
+                var serials = line.TracksSerials
+                    ? line.SerialNumbersText?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    : null;
+                if (serials is { Length: > 0 } && serials.Length != quantity)
+                {
+                    ErrorMessage = $"Ingrese un número de serie por cada unidad de {line.Name}.";
+                    return null;
+                }
+
+                quantities.Add(new DocumentCorrectionLine(line.Id, quantity, lots, serials));
             }
 
             if (quantities.Count == 0)

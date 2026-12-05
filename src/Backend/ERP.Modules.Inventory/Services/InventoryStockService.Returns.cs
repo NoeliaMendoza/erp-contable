@@ -44,39 +44,65 @@ public sealed partial class InventoryStockService
 
     internal async Task<InventoryMovementResult> ReverseProductionAsync(Guid orderId, Guid movementId, Guid correctionId, DateOnly date, CancellationToken ct)
     {
-        if (!sharedTransaction.IsActive) { throw new InvalidOperationException("Anular producción requiere una transacción compartida."); }
+        if (!sharedTransaction.IsActive)
+        {
+            throw new InvalidOperationException("Anular producción requiere una transacción compartida.");
+        }
+
         var original = await db.InventoryMovements.AsNoTracking().SingleOrDefaultAsync(m => m.Id == movementId
             && m.SourceModule == "production" && m.SourceDocumentId == orderId, ct)
             ?? throw new NotFoundException("Movimiento de producción", movementId);
         if (!((original.SourceDocumentType == "consumption" && original.Kind == InventoryMovementKind.Salida)
             || (original.SourceDocumentType == "finished" && original.Kind == InventoryMovementKind.Entrada)))
-        { throw new DomainException("production_cancellation_invalid", "El movimiento no es un consumo o terminado de esta orden."); }
-        return await RegisterReturnCoreAsync(new InventoryReturnRequest(correctionId, movementId, "production", date, [], true),
-            ct, (original.SourceDocumentType, original.Kind));
+        {
+            throw new DomainException("production_cancellation_invalid", "El movimiento no es un consumo o terminado de esta orden.");
+        }
+
+        return await RegisterReturnCoreAsync(
+            new InventoryReturnRequest(correctionId, movementId, "production", date, [], true),
+            ct,
+            (original.SourceDocumentType, original.Kind));
     }
 
-    private async Task<InventoryMovementResult> RegisterReturnCoreAsync(InventoryReturnRequest request, CancellationToken ct,
+    private async Task<InventoryMovementResult> RegisterReturnCoreAsync(
+        InventoryReturnRequest request,
+        CancellationToken ct,
         (string DocumentType, InventoryMovementKind Kind)? productionSource = null)
     {
         var tenantId = tenant.RequireTenantId();
-        var key = $"{request.SourceModule}:{ReturnDocumentType}:{request.CorrectionId:D}" + (productionSource.HasValue ? $":{request.OriginalMovementId:D}" : string.Empty);
+        var key = $"{request.SourceModule}:{ReturnDocumentType}:{request.CorrectionId:D}"
+            + (productionSource.HasValue ? $":{request.OriginalMovementId:D}" : string.Empty);
         await db.Database.ExecuteSqlAsync(
             $"SELECT pg_advisory_xact_lock(hashtextextended({$"{tenantId:D}|{key}"}, 0))", ct);
         await db.Database.ExecuteSqlAsync(
             $"SELECT pg_advisory_xact_lock(hashtextextended({$"{tenantId:D}|stock-return-origin|{request.OriginalMovementId:D}"}, 0))", ct);
 
         var source = productionSource ?? Sources[request.SourceModule];
-        var original = await db.InventoryMovements.AsNoTracking().Include(m => m.Lines)
+        var original = await db.InventoryMovements.AsNoTracking()
+            .Include(m => m.Lines).ThenInclude(l => l.Lots)
+            .Include(m => m.Lines).ThenInclude(l => l.Serials)
+            .AsSplitQuery()
             .SingleOrDefaultAsync(m => m.Id == request.OriginalMovementId && m.SourceModule == request.SourceModule
                 && m.SourceDocumentType == source.DocumentType && m.Kind == source.Kind, ct)
             ?? throw new NotFoundException("Movimiento original", request.OriginalMovementId);
 
         var originalLines = original.Lines.ToDictionary(l => l.ProductId);
         var isEntry = source.Kind == InventoryMovementKind.Salida;
-        var requestedLines = request.ReturnAll
-            ? original.Lines.Select(l => new InventoryReturnLine(l.ProductId, l.Quantity))
-            : request.Lines;
-        var lines = requestedLines.OrderBy(l => l.ProductId).Select(l =>
+        var requestedByProduct = request.ReturnAll
+            ? original.Lines.OrderBy(l => l.ProductId)
+                .Select(l => new InventoryReturnLine(
+                    l.ProductId,
+                    l.Quantity,
+                    l.Lots.Count > 0
+                        ? l.Lots.Select(lot => new InventoryLotAllocation(lot.LotCode, lot.Quantity, lot.ExpirationDate)).ToList()
+                        : null,
+                    l.Serials.Count > 0
+                        ? l.Serials.Select(s => s.SerialNumber).ToList()
+                        : null))
+                .ToList()
+            : request.Lines.OrderBy(l => l.ProductId).ToList();
+
+        var lines = requestedByProduct.Select(l =>
         {
             if (!originalLines.TryGetValue(l.ProductId, out var origin) || origin.UnitCost is not { } historicalCost)
             {
@@ -84,19 +110,29 @@ public sealed partial class InventoryStockService
                     "El artículo no tiene una línea con costo verificable en el movimiento original.");
             }
 
-            return new InventoryMovementLine(l.ProductId, l.Quantity, isEntry ? historicalCost : null);
+            return new InventoryMovementLine(l.ProductId, l.Quantity, isEntry ? historicalCost : null, l.Lots, l.SerialNumbers);
         }).ToList();
 
         // La corrección se identifica por su clave. La referencia del kardex apunta al movimiento original.
-        var movementRequest = new InventoryMovementRequest(key, request.SourceModule, ReturnDocumentType,
-            original.Id, original.WarehouseId, isEntry ? InventoryMovementKind.Entrada : InventoryMovementKind.Salida,
-            request.Date, lines);
-        var existing = await db.InventoryMovements.AsNoTracking().Include(m => m.Lines)
+        var movementRequest = new InventoryMovementRequest(
+            key,
+            request.SourceModule,
+            ReturnDocumentType,
+            original.Id,
+            original.WarehouseId,
+            isEntry ? InventoryMovementKind.Entrada : InventoryMovementKind.Salida,
+            request.Date,
+            lines);
+
+        var existing = await db.InventoryMovements.AsNoTracking()
+            .Include(m => m.Lines).ThenInclude(l => l.Lots)
+            .Include(m => m.Lines).ThenInclude(l => l.Serials)
+            .AsSplitQuery()
             .SingleOrDefaultAsync(m => m.IdempotencyKey == key, ct);
         if (existing is not null)
         {
             return existing.HasSameContentAs(movementRequest)
-                ? new InventoryMovementResult(existing.Id, true, existing.TotalCost)
+                ? ToMovementResult(existing, true)
                 : throw new ConflictException("inventory_idempotency_conflict", "La clave identifica otra devolución.");
         }
 
@@ -105,36 +141,65 @@ public sealed partial class InventoryStockService
             throw new DomainException("inventory_return_date_invalid", "La fecha de devolución no puede preceder al movimiento original.");
         }
 
-        var previous = await (
-                from line in db.InventoryMovementLines.AsNoTracking()
-                join movement in db.InventoryMovements.AsNoTracking() on line.MovementId equals movement.Id
-                where movement.SourceModule == request.SourceModule && movement.SourceDocumentType == ReturnDocumentType
-                    && movement.SourceDocumentId == original.Id
-                group line by line.ProductId into product
-                select new { ProductId = product.Key, Quantity = product.Sum(l => l.Quantity), Cost = product.Sum(l => l.LineCost) })
-            .ToDictionaryAsync(l => l.ProductId, ct);
+        var priorReturnMovements = await db.InventoryMovements.AsNoTracking()
+            .Include(m => m.Lines).ThenInclude(l => l.Lots)
+            .Include(m => m.Lines).ThenInclude(l => l.Serials)
+            .AsSplitQuery()
+            .Where(m => m.SourceModule == request.SourceModule
+                && m.SourceDocumentType == ReturnDocumentType
+                && m.SourceDocumentId == original.Id)
+            .ToListAsync(ct);
+
+        var priorLinesByProduct = priorReturnMovements
+            .SelectMany(m => m.Lines)
+            .GroupBy(l => l.ProductId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<InventoryMovementLineEntity>)g.ToList());
+
+        var productIds = lines.Select(l => l.ProductId).ToArray();
+        var trackingModes = await db.Products.AsNoTracking()
+            .Where(p => productIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, p => p.TrackingMode, ct);
 
         var balances = await LockBalancesAsync(tenantId, movementRequest, ct);
-        var correction = InventoryMovement.Create(Guid.CreateVersion7(), tenantId, movementRequest, clock.GetUtcNow(), tenant.UserId);
+        var nowUtc = clock.GetUtcNow();
+        var correction = InventoryMovement.Create(Guid.CreateVersion7(), tenantId, movementRequest, nowUtc, tenant.UserId);
         for (var i = 0; i < lines.Count; i++)
         {
             var line = lines[i];
+            var reqReturnLine = requestedByProduct[i];
             var origin = originalLines[line.ProductId];
-            var returned = previous.GetValueOrDefault(line.ProductId);
-            var cumulativeQuantity = (returned?.Quantity ?? 0m) + line.Quantity;
+            var priorProductLines = priorLinesByProduct.GetValueOrDefault(line.ProductId) ?? [];
+            var previousQty = priorProductLines.Sum(l => l.Quantity);
+            var previousCost = priorProductLines.Sum(l => l.LineCost);
+
+            var cumulativeQuantity = previousQty + line.Quantity;
             if (cumulativeQuantity > origin.Quantity)
             {
                 throw new DomainException("inventory_return_quantity_exceeded", "La cantidad supera lo pendiente por devolver.");
             }
 
             var cumulativeCost = StockBalance.RoundAmount(origin.LineCost * (cumulativeQuantity / origin.Quantity));
-            var cost = cumulativeCost - (returned?.Cost ?? 0m);
+            var cost = cumulativeCost - previousCost;
             var change = balances[line.ProductId].ApplyReturn(line.Quantity, origin.UnitCost!.Value, cost, isEntry, productionSource.HasValue);
-            correction.AddLine(InventoryMovementLineEntity.Create(tenantId, correction.Id, i + 1, line.ProductId, line.Quantity, change));
+            var correctionLine = InventoryMovementLineEntity.Create(tenantId, correction.Id, i + 1, line.ProductId, line.Quantity, change);
+            await ApplyReturnTraceabilityAsync(
+                tenantId,
+                original.WarehouseId,
+                correction.Id,
+                reqReturnLine,
+                origin,
+                correctionLine,
+                trackingModes.GetValueOrDefault(line.ProductId, InventoryTrackingMode.None),
+                priorProductLines,
+                isEntry,
+                request.ReturnAll,
+                nowUtc,
+                ct);
+            correction.AddLine(correctionLine);
         }
 
         db.InventoryMovements.Add(correction);
         await db.SaveChangesAsync(ct);
-        return new InventoryMovementResult(correction.Id, false, correction.TotalCost);
+        return ToMovementResult(correction, false);
     }
 }

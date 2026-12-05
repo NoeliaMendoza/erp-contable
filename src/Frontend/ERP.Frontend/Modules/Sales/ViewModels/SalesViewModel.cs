@@ -24,6 +24,7 @@ public sealed partial class SalesViewModel : ViewModelBase
         CanConfirm = session.Can("sales.invoices.issue");
         CanRead = session.Can("sales.invoices.read");
         CanReadReceivables = session.Can("sales.receivables.read");
+        CanReadTraceability = session.Can("inventory.kardex.read");
         Corrections = new DocumentCorrectionViewModel(false, _api.CorrectAsync);
         _ = InitializeAsync();
     }
@@ -31,6 +32,8 @@ public sealed partial class SalesViewModel : ViewModelBase
     public bool CanConfirm { get; }
     public bool CanRead { get; }
     public bool CanReadReceivables { get; }
+    public bool CanReadTraceability { get; }
+    public bool CanConsultStock => CanReadTraceability && SelectedProduct is { } product && (product.TracksLots || product.TracksSerials);
     public DocumentCorrectionViewModel Corrections { get; }
     public ObservableCollection<ProductItem> Products { get; } = [];
     public ObservableCollection<CustomerItem> Customers { get; } = [];
@@ -39,6 +42,7 @@ public sealed partial class SalesViewModel : ViewModelBase
     public ObservableCollection<SalesDraftLine> DraftLines { get; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanConsultStock))]
     public partial ProductItem? SelectedProduct { get; set; }
 
     [ObservableProperty] public partial CustomerItem? SelectedCustomer { get; set; }
@@ -47,6 +51,22 @@ public sealed partial class SalesViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial string QuantityText { get; set; } = "1";
+
+    [ObservableProperty]
+    public partial string? SerialNumbersText { get; set; }
+
+    [ObservableProperty]
+    public partial string? StockAvailability { get; set; }
+
+    partial void OnSelectedProductChanged(ProductItem? value)
+    {
+        StockAvailability = null;
+        SerialNumbersText = null;
+    }
+
+    partial void OnSelectedWarehouseChanged(WarehouseItem? value) => StockAvailability = null;
+
+    partial void OnQuantityTextChanged(string value) => StockAvailability = null;
 
     [ObservableProperty] public partial string DiscountText { get; set; } = "0";
     [ObservableProperty] public partial bool IsCredit { get; set; }
@@ -125,8 +145,9 @@ public sealed partial class SalesViewModel : ViewModelBase
             ErrorMessage = "Seleccione un producto e ingrese cantidad y descuento válidos.";
             return;
         }
-        DraftLines.Add(new SalesDraftLine(SelectedProduct, quantity, discount));
+        DraftLines.Add(new SalesDraftLine(SelectedProduct, quantity, discount, ReadSerials(SelectedProduct)));
         SelectedProduct = null;
+        SerialNumbersText = null;
         QuantityText = "1";
         DiscountText = "0";
         OnPropertyChanged(nameof(DraftTotal));
@@ -139,6 +160,45 @@ public sealed partial class SalesViewModel : ViewModelBase
         if (line is not null) DraftLines.Remove(line);
         OnPropertyChanged(nameof(DraftTotal));
     }
+
+    private string[]? ReadSerials(ProductItem product) => product.TracksSerials
+        ? SerialNumbersText?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? []
+        : null;
+
+    [RelayCommand]
+    private Task ConsultStockAsync() => RunAsync(async () =>
+    {
+        if (!CanConsultStock || SelectedProduct is not { } product || SelectedWarehouse is not { } warehouse)
+            return;
+
+        var enteredQuantity = QuantityText;
+        string message;
+        if (product.TracksSerials)
+        {
+            var stock = await _inventory.GetAvailableSerialsAsync(product.Id, warehouse.Id);
+            message = stock.Serials.Count == 0
+                ? "No hay series disponibles en esta bodega."
+                : $"Disponibles: {string.Join(", ", stock.Serials.Select(serial => serial.SerialNumber))}";
+        }
+        else
+        {
+            if (!decimal.TryParse(enteredQuantity, out var quantity) || quantity <= 0m)
+            {
+                ErrorMessage = "Ingrese una cantidad válida para consultar los lotes.";
+                return;
+            }
+
+            var proposal = await _inventory.ProposeFefoAsync(product.Id, warehouse.Id, quantity);
+            message = proposal.Allocations.Count == 0
+                ? "No hay lotes vigentes con saldo en esta bodega."
+                : $"Propuesta: {string.Join(", ", proposal.Allocations.Select(lot => $"{lot.LotCode} × {lot.AllocatedQuantity:0.####} · vence {lot.ExpirationDate:dd/MM/yyyy}"))}";
+            if (proposal.AllocatedQuantity > 0m && proposal.AllocatedQuantity < quantity)
+                message += $" · Solo hay {proposal.AllocatedQuantity:0.####} disponibles.";
+        }
+
+        if (SelectedProduct == product && SelectedWarehouse == warehouse && QuantityText == enteredQuantity)
+            StockAvailability = message;
+    });
 
     [RelayCommand]
     private Task ConfirmAsync() => RunAsync(async () =>
@@ -171,12 +231,17 @@ public sealed partial class SalesViewModel : ViewModelBase
         if (lines.Count == 0 && SelectedProduct is not null
             && decimal.TryParse(QuantityText, out var currentQuantity) && currentQuantity > 0
             && decimal.TryParse(DiscountText, out var currentDiscount) && currentDiscount >= 0)
-            lines.Add(new SalesDraftLine(SelectedProduct, currentQuantity, currentDiscount));
+            lines.Add(new SalesDraftLine(SelectedProduct, currentQuantity, currentDiscount, ReadSerials(SelectedProduct)));
         if (lines.Count == 0)
         {
             ErrorMessage = SelectedProduct is null
                 ? "Seleccione un producto o servicio."
                 : "Ingrese cantidad y descuento válidos para la línea.";
+            return;
+        }
+        if (lines.Any(line => line.Product.TracksSerials && line.SerialNumbers?.Count != line.Quantity))
+        {
+            ErrorMessage = "Ingrese un número de serie por unidad, con una serie por línea.";
             return;
         }
         DateOnly? dueDate = null;
@@ -199,9 +264,12 @@ public sealed partial class SalesViewModel : ViewModelBase
         CanSubmit = false;
         try
         {
-            var request = new ConfirmSaleRequest(SelectedCustomer.Id, null, _idempotencyKey,
-                SelectedWarehouse.Id, lines.Select(line => new SaleLineRequest(line.Product.Id,
-                    line.Quantity, line.Discount)).ToList(), isCredit: IsCredit, dueDate: dueDate);
+            var saleLines = lines.Select(line => new SaleLineRequest(line.Product.Id, line.Quantity, line.Discount)
+            {
+                SerialNumbers = line.SerialNumbers,
+            }).ToList();
+            var request = new ConfirmSaleRequest(SelectedCustomer.Id, null, _idempotencyKey, SelectedWarehouse.Id, saleLines,
+                isCredit: IsCredit, dueDate: dueDate);
             var sale = await _api.ConfirmAsync(request);
             LastSale = sale;
             SuccessMessage = sale.Status == "Confirmed"
@@ -248,7 +316,8 @@ public sealed partial class SalesViewModel : ViewModelBase
         if (CanConfirm && sale is { CanBeCorrected: true })
         {
             Corrections.Open(sale.Id, sale.Number, sale.SaleDate,
-                sale.Lines.Select(l => new CorrectionLineInput(l.Id, l.Name, l.Quantity)).ToList());
+                sale.Lines.Select(l => new CorrectionLineInput(l.Id, l.Name, l.Quantity,
+                    Products.FirstOrDefault(p => p.Id == l.ProductId)?.TrackingMode ?? "None")).ToList());
         }
     }
 
@@ -295,7 +364,8 @@ public sealed partial class SalesViewModel : ViewModelBase
     }
 }
 
-public sealed record SalesDraftLine(ERP.Frontend.Modules.Inventory.ProductItem Product, decimal Quantity, decimal Discount)
+public sealed record SalesDraftLine(ERP.Frontend.Modules.Inventory.ProductItem Product, decimal Quantity, decimal Discount,
+    IReadOnlyList<string>? SerialNumbers = null)
 {
     public decimal TaxRate => Product.VatTreatment == "Standard" ? 15m : 0m;
     public decimal LineSubtotal => decimal.Round(Quantity * Product.Price - Discount, 2);

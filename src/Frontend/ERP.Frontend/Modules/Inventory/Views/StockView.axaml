@@ -271,7 +271,7 @@
         <ItemsControl ItemsSource="{Binding KardexEntries}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="inv:KardexEntry">
-              <Grid ColumnDefinitions="*,*,*,*,*,*,*,*" Margin="0,2">
+              <Grid ColumnDefinitions="*,*,*,*,*,*,*,*" RowDefinitions="Auto,Auto" Margin="0,2">
                 <TextBlock Grid.Column="0" Text="{Binding MovementDate, StringFormat='{}{0:dd/MM/yyyy}'}" />
                 <TextBlock Grid.Column="1" Text="{Binding Source}" />
                 <TextBlock Grid.Column="2" Text="{Binding InLabel}" TextAlignment="Right" />
@@ -280,6 +280,8 @@
                 <TextBlock Grid.Column="5" Text="{Binding LineCost, StringFormat='{}{0:N2}'}" TextAlignment="Right" />
                 <TextBlock Grid.Column="6" FontWeight="SemiBold" Text="{Binding BalanceLabel}" TextAlignment="Right" />
                 <TextBlock Grid.Column="7" Text="{Binding AverageLabel}" TextAlignment="Right" />
+                <TextBlock Grid.Row="1" Grid.ColumnSpan="8" Classes="muted small" TextWrapping="Wrap"
+                           Text="{Binding Traceability}" IsVisible="{Binding HasTraceability}" />
               </Grid>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
