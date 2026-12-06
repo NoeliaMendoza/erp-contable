@@ -8,23 +8,30 @@
   <ScrollViewer>
     <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
       <TextBlock Classes="h1" Text="Anexo ATS" />
-      <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}" RetryCommand="{Binding LoadCommand}" />
+      <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}" SuccessMessage="{Binding SuccessMessage}"
+                            RetryCommand="{Binding LoadCommand}" />
       <Border Classes="card">
-        <WrapPanel>
-          <controls:FormField Label="Mes y año" Margin="0,0,12,4">
-            <controls:FormField.FieldContent>
-              <DatePicker SelectedDate="{Binding Period}" DayVisible="False" AutomationProperties.Name="Mes y año del ATS" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <Button Classes="primary" Content="Consultar período" Command="{Binding LoadCommand}" VerticalAlignment="Bottom"
-                  Margin="0,0,0,4" />
-        </WrapPanel>
+        <StackPanel Spacing="6">
+          <WrapPanel>
+            <controls:FormField Label="Mes y año" Margin="0,0,12,4">
+              <controls:FormField.FieldContent>
+                <DatePicker SelectedDate="{Binding Period}" DayVisible="False" AutomationProperties.Name="Mes y año del ATS" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <Button Classes="primary" Content="Consultar período" Command="{Binding LoadCommand}" VerticalAlignment="Bottom"
+                    Margin="0,0,0,4" />
+          </WrapPanel>
+          <CheckBox Content="Revisé los comprobantes y retenciones del período"
+                    IsChecked="{Binding PeriodReviewed}" IsEnabled="{Binding !IsBusy}" />
+        </StackPanel>
       </Border>
       <StackPanel Spacing="{StaticResource ErpSpacingMedium}" IsVisible="{Binding Preview, Converter={x:Static ObjectConverters.IsNotNull}}">
         <Border Classes="card">
           <StackPanel Spacing="8">
             <TextBlock Classes="h2" Text="{Binding Preview.PeriodLabel}" />
             <TextBlock FontWeight="SemiBold" Text="Descarga bloqueada" IsVisible="{Binding Preview.HasExportBlock}" />
+            <Button Classes="primary" Content="Descargar XML" Click="ExportXml"
+                    IsVisible="{Binding Preview.CanExport}" IsEnabled="{Binding !IsBusy}" />
             <ItemsControl ItemsSource="{Binding Preview.Issues}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="report:AtsPreviewIssue">

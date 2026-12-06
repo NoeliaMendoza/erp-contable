@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json.Nodes;
+using System.Xml.Linq;
 using ERP.BuildingBlocks.Paging;
 using ERP.DbMigrator;
 using ERP.Infrastructure.Persistence;
@@ -13,9 +15,11 @@ using ERP.Modules.Inventory.Contracts;
 using ERP.Modules.Inventory.Data;
 using ERP.Modules.Inventory.Dtos;
 using ERP.Modules.Purchases.Dtos;
+using ERP.Modules.Reporting.Controllers;
 using ERP.Modules.Reporting.Services;
 using ERP.Modules.Sales.Data;
 using ERP.Modules.Sales.Dtos;
+using ERP.Tributario.Sri;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -209,6 +213,27 @@ public sealed class SalesApiTests(PostgresFixture db)
         var foreign = (await pacifico.GetFromJsonAsync<AtsPreviewResponse>(previewUrl, Ct))!;
         Assert.DoesNotContain(foreign.Documents, row => row.DocumentId == sale.Id);
 
+        const string exportUrl = "/api/v1/reporting/ats/export";
+        var export = new AtsExportRequest(2067, 3, PeriodReviewed: true);
+        using var unreviewed = await andina.PostAsJsonAsync(exportUrl, export with { PeriodReviewed = false }, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, unreviewed.StatusCode);
+        var reviewed = (await andina.GetFromJsonAsync<AtsPreviewResponse>(previewUrl + "&periodReviewed=true", Ct))!;
+        Assert.True(reviewed.CanExport, string.Join("; ", reviewed.Issues.Concat(reviewed.Documents.SelectMany(row => row.Issues))));
+        using var foreignExport = await pacifico.PostAsJsonAsync(exportUrl, export, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, foreignExport.StatusCode);
+        using var downloaded = await andina.PostAsJsonAsync(exportUrl, export, Ct);
+        downloaded.EnsureSuccessStatusCode();
+        Assert.Equal("application/xml", downloaded.Content.Headers.ContentType?.MediaType);
+        var bytes = await downloaded.Content.ReadAsByteArrayAsync(Ct);
+        using var stream = new MemoryStream(bytes);
+        var xml = await XDocument.LoadAsync(stream, LoadOptions.None, Ct);
+        Assert.Empty(AtsSchemaValidator.Validate(xml));
+        Assert.Equal("5.00", xml.Root!.Element("totalVentas")!.Value);
+        Assert.Equal("COMERCIAL ANDINA DEMO SA", xml.Root.Element("razonSocial")!.Value);
+        var digest = Convert.ToHexString(SHA256.HashData(bytes));
+        Assert.True(await HasAtsExportAsync(DevelopmentSeeder.TenantAndinaId, new DateOnly(2067, 3, 1), digest));
+        Assert.False(await HasAtsExportAsync(DevelopmentSeeder.TenantPacificoId, new DateOnly(2067, 3, 1), digest));
+
         var withholdingUrl = $"/api/v1/sales/{sale.Id:D}/received-withholdings";
         var withholdingRequest = new RegisterReceivedWithholdingRequest(date.AddMonths(1), "9876543210", 0.50m, 0m);
         using var foreignWrite = await pacifico.PostAsJsonAsync(withholdingUrl, withholdingRequest, Ct);
@@ -235,6 +260,22 @@ public sealed class SalesApiTests(PostgresFixture db)
         Assert.Contains(reported.Issues, issue => issue.Code == "ats_sale_withholding_group_unavailable");
         var foreignApril = (await pacifico.GetFromJsonAsync<AtsPreviewResponse>(aprilUrl, Ct))!;
         Assert.DoesNotContain(foreignApril.Documents, row => row.DocumentId == withholding.Id);
+    }
+
+    private async Task<bool> HasAtsExportAsync(Guid tenantId, DateOnly month, string sha256)
+    {
+        await using var connection = new NpgsqlConnection(db.AppConnectionString);
+        await connection.OpenAsync(Ct);
+        await using var transaction = await connection.BeginTransactionAsync(Ct);
+        await using var tenant = new NpgsqlCommand("SELECT set_config('app.tenant_id', @tenant, true)", connection, transaction);
+        tenant.Parameters.AddWithValue("tenant", tenantId.ToString("D"));
+        await tenant.ExecuteNonQueryAsync(Ct);
+        await using var command = new NpgsqlCommand("""
+            SELECT EXISTS (SELECT 1 FROM platform.ats_exports WHERE month = @month AND sha256 = @sha256 AND normative_version <> '')
+            """, connection, transaction);
+        command.Parameters.AddWithValue("month", month);
+        command.Parameters.AddWithValue("sha256", sha256);
+        return (bool)(await command.ExecuteScalarAsync(Ct))!;
     }
 
     [Fact]

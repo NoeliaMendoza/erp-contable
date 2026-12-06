@@ -38,6 +38,10 @@ public sealed record AtsPreview(DateOnly From, DateOnly Through, bool CanExport,
 
 public sealed class AtsApi(ErpApiClient api)
 {
-    public Task<AtsPreview> PreviewAsync(int year, int month) =>
-        api.GetAsync<AtsPreview>(FormattableString.Invariant($"api/v1/reporting/ats/preview?year={year}&month={month}"));
+    public Task<AtsPreview> PreviewAsync(int year, int month, bool periodReviewed = false) =>
+        api.GetAsync<AtsPreview>(FormattableString.Invariant($"api/v1/reporting/ats/preview?year={year}&month={month}")
+            + (periodReviewed ? "&periodReviewed=true" : ""));
+
+    public Task<byte[]> ExportAsync(int year, int month) =>
+        api.PostForBytesAsync("api/v1/reporting/ats/export", new { Year = year, Month = month, PeriodReviewed = true });
 }

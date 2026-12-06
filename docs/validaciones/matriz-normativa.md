@@ -76,6 +76,14 @@ comprobante de retención compartido emitido en el mes de la compra. Los casos d
 comprobantes distintos se identifican en la vista previa. El formulario de Compras captura la
 clasificación de forma explícita.
 
+La descarga usa el único declarante vigente de la empresa y sus establecimientos activos.
+El XML omite los puntos de la razón social para ajustarse al patrón del XSD y mantiene el nombre
+original en Plataforma. Después del cotejo del período, `periodReviewed=true` habilita la descarga
+si los documentos están completos y el XML pasa el XSD. `POST /api/v1/reporting/ats/export` vuelve a
+validar y guarda período, versión normativa y huella SHA-256 en `platform.ats_exports` antes de
+entregar el archivo. La tabla registra la generación de la respuesta de exportación. La entrega
+al SRI y el cotejo con su programa quedan fuera de ese evento.
+
 El tipo de identificación de referencia en la vista previa se obtiene de la ficha actual del
 proveedor o cliente, usando la tabla 2 de **TABLAS REFERENCIALES**, filas 23–30. Para el XML se
 requiere verificar el tipo y número contra el comprobante fiscal. La tabla diferencia los códigos

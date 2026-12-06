@@ -48,7 +48,7 @@ public static class AtsXmlGenerator
         var root = new XElement("iva",
             new XElement("TipoIDInformante", "R"),
             new XElement("IdInformante", period.Informant.Ruc),
-            new XElement("razonSocial", period.Informant.LegalName),
+            new XElement("razonSocial", period.Informant.LegalName.Replace(".", "", StringComparison.Ordinal).Trim()),
             new XElement("Anio", period.Month.ToString("yyyy", CultureInfo.InvariantCulture)),
             new XElement("Mes", period.Month.ToString("MM", CultureInfo.InvariantCulture)),
             new XElement("numEstabRuc", period.Establishments.Count.ToString("D3", CultureInfo.InvariantCulture)),

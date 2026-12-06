@@ -64,6 +64,37 @@ public sealed class ReportingFrontendTests
     }
 
     [Fact]
+    public async Task Ats_descarga_xml_del_periodo_revisado_y_descarta_una_vista_previa_anterior()
+    {
+        var requests = new List<HttpRequestMessage>();
+        var handler = new StubHandler(request =>
+        {
+            requests.Add(request);
+            return request.Method == HttpMethod.Post
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<iva />", Encoding.UTF8, "application/xml") }
+                : Json(HttpStatusCode.OK, """
+                    {"from":"2026-09-01","through":"2026-09-30","canExport":true,"issues":[],"documents":[]}
+                    """);
+        });
+        var client = new ErpApiClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") });
+        var vm = new AtsPreviewViewModel(new AtsApi(client))
+        {
+            Period = new DateTimeOffset(2026, 9, 20, 0, 0, 0, TimeSpan.Zero),
+            PeriodReviewed = true,
+        };
+        await vm.LoadCommand.ExecuteAsync(null);
+        var preview = Assert.IsType<AtsPreview>(vm.Preview);
+        Assert.Equal("/api/v1/reporting/ats/preview?year=2026&month=9&periodReviewed=true", requests[0].RequestUri!.PathAndQuery);
+        var content = await vm.ExportAsync(preview);
+        Assert.Equal("<iva />", Encoding.UTF8.GetString(Assert.IsType<byte[]>(content)));
+        Assert.Equal("/api/v1/reporting/ats/export", requests[1].RequestUri!.AbsolutePath);
+        vm.Period = vm.Period!.Value.AddMonths(1);
+        Assert.False(vm.PeriodReviewed);
+        Assert.Null(await vm.ExportAsync(preview));
+        Assert.Equal(2, requests.Count);
+    }
+
+    [Fact]
     public async Task SalesApi_serializa_el_rango_en_formato_iso()
     {
         var requests = new List<string>();
