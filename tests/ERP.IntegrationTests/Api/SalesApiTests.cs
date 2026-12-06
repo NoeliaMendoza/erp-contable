@@ -484,7 +484,9 @@ public sealed class SalesApiTests(PostgresFixture db)
         var (product, warehouse) = await CreateStockedProductAsync(api, andina);
         var customer = await CreateCustomerAsync(andina);
         var idempotencyKey = $"sales-rollback:{Guid.NewGuid():D}";
-        var request = new ConfirmSaleRequest(customer.Id, new DateOnly(2098, 12, 1),
+        // BudgetApiTests conserva abierto 2098 en la base compartida; usa un año exclusivo
+        // para que esta prueba siga verificando "período inexistente" en toda la solución.
+        var request = new ConfirmSaleRequest(customer.Id, new DateOnly(2079, 12, 1),
             idempotencyKey, warehouse.Id, [new SaleLineRequest(product.Id, 2m)], SimulateElectronicInvoice: true);
 
         await using var scope = api.Services.CreateAsyncScope();

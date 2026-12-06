@@ -65,6 +65,38 @@ se mantiene para cambios posteriores. En el estado actual:
   incorporó ajustes de inventario, reversos y devoluciones.
 El estado de cada decisión y la revisión requerida por Noe, Compras y Ventas constan en [modulos/acuerdo02-propuesta.md](modulos/acuerdo02-propuesta.md).
 
+## Activos fijos (ACT-01 #64)
+
+La API de activos fijos pertenece a Contabilidad y usa el tenant confiable de `ITenantContext`:
+`/api/v1/accounting/fixed-assets`. Ninguna solicitud acepta `tenant_id`. Códigos de cuenta y centros
+se validan contra la empresa activa. Los permisos son `accounting.fixed-assets.read`,
+`accounting.fixed-assets.write`, `accounting.fixed-assets.post`,
+`accounting.fixed-assets.reverse` y `accounting.fixed-assets.reconcile`.
+
+- `POST /fixed-assets` registra un activo con código único por empresa, cuentas del activo,
+  depreciación acumulada, gasto y resultados de baja, y centro de costo opcional.
+- `GET /fixed-assets/depreciation/preview?year=AAAA&month=MM` presenta el cálculo antes de
+  contabilizar; `POST /fixed-assets/{assetId}/depreciation/{year}/{month}` contabiliza un activo
+  en el período abierto mediante `IAccountingPostingService.PostAsync`. La depreciación lineal
+  se calcula sobre costo menos residual, redondeada a centavos, y empieza el mes siguiente a la
+  adquisición. El último cargo se limita al saldo depreciable. La tabla impide duplicar activo/período.
+- `GET /fixed-assets/depreciation?year=AAAA&month=MM` consulta el detalle persistido.
+- `POST /fixed-assets/{assetId}/disposals` recibe `operationId` estable, fecha, motivo y valor
+  recibido; calcula valor en libros/utilidad/pérdida y publica el asiento por el servicio contable.
+  El servicio de cuentas por operación aporta la cuenta de caja. La restricción única impide una
+  baja vigente duplicada. Para reintentar la misma baja se conserva `operationId`.
+- `POST /fixed-assets/disposals/{id}/reverse` y
+  `POST /fixed-assets/depreciation/{id}/reverse` crean asientos de reverso; nunca editan o borran
+  los asientos originales.
+- `GET /fixed-assets/reconciliation` compara costo y depreciación acumulada del auxiliar con
+  saldos del mayor por cuenta y expone la diferencia.
+
+Los períodos de depreciación son mensuales; no se calcula prorrateo por días del mes. La cuenta
+de costo, contrapartida de depreciación, gasto, utilidad y pérdida se guardan en el activo para
+preservar la configuración histórica usada por sus asientos. La migración
+`FixedAssetsAndDepreciation` activa RLS forzado para las tres tablas tenant-scoped y añade claves
+foráneas compuestas al centro de costo, activo y asientos de la misma empresa.
+
 ### Entrada y resultado
 
 Los módulos llaman a `IAccountingPostingService.PostAsync(PostingRequest, CancellationToken)`
