@@ -208,6 +208,32 @@ public sealed class SalesApiTests(PostgresFixture db)
         Assert.False(period.CanExport);
         var foreign = (await pacifico.GetFromJsonAsync<AtsPreviewResponse>(previewUrl, Ct))!;
         Assert.DoesNotContain(foreign.Documents, row => row.DocumentId == sale.Id);
+
+        var withholdingUrl = $"/api/v1/sales/{sale.Id:D}/received-withholdings";
+        var withholdingRequest = new RegisterReceivedWithholdingRequest(date.AddMonths(1), "9876543210", 0.50m, 0m);
+        using var foreignWrite = await pacifico.PostAsJsonAsync(withholdingUrl, withholdingRequest, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, foreignWrite.StatusCode);
+        using var excessVat = await andina.PostAsJsonAsync(withholdingUrl, withholdingRequest with { Vat = 0.01m }, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, excessVat.StatusCode);
+        using var registered = await andina.PostAsJsonAsync(withholdingUrl, withholdingRequest, Ct);
+        registered.EnsureSuccessStatusCode();
+        var withholding = (await registered.Content.ReadFromJsonAsync<SaleReceivedWithholdingResponse>(Ct))!;
+        using var replay = await andina.PostAsJsonAsync(withholdingUrl, withholdingRequest, Ct);
+        replay.EnsureSuccessStatusCode();
+        Assert.Equal(withholding, await replay.Content.ReadFromJsonAsync<SaleReceivedWithholdingResponse>(Ct));
+        using var conflict = await andina.PostAsJsonAsync(withholdingUrl, withholdingRequest with { IncomeTax = 0.60m }, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+        Assert.Single((await andina.GetFromJsonAsync<SaleReceivedWithholdingResponse[]>(withholdingUrl, Ct))!);
+
+        var march = (await andina.GetFromJsonAsync<AtsPreviewResponse>(previewUrl, Ct))!;
+        Assert.DoesNotContain(march.Documents, row => row.DocumentId == withholding.Id);
+        const string aprilUrl = "/api/v1/reporting/ats/preview?year=2067&month=4";
+        var april = (await andina.GetFromJsonAsync<AtsPreviewResponse>(aprilUrl, Ct))!;
+        var reported = Assert.Single(april.Documents, row => row.DocumentId == withholding.Id);
+        Assert.Equal(sale.Id, reported.OriginDocumentId);
+        Assert.Equal(0.50m, reported.IncomeTaxWithheld);
+        var foreignApril = (await pacifico.GetFromJsonAsync<AtsPreviewResponse>(aprilUrl, Ct))!;
+        Assert.DoesNotContain(foreignApril.Documents, row => row.DocumentId == withholding.Id);
     }
 
     [Fact]

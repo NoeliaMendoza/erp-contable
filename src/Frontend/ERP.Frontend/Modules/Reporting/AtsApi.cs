@@ -8,18 +8,25 @@ public sealed record AtsPreviewIssue(string Code, string Severity, string Messag
 }
 
 public sealed record AtsPreviewDocument(string Kind, Guid DocumentId, string? Number, DateOnly Date, decimal Total,
-    decimal? Tax, IReadOnlyList<AtsPreviewIssue> Issues, string? CounterpartyAtsCode = null, decimal? IncomeTaxWithheld = null)
+    decimal? Tax, IReadOnlyList<AtsPreviewIssue> Issues, string? CounterpartyAtsCode = null,
+    decimal? IncomeTaxWithheld = null, decimal? VatWithheld = null)
 {
     public string KindLabel => Kind switch
     {
         "purchase" => "Compra",
         "sale" => "Venta",
         "saleReturn" => "Devolución de venta",
+        "saleWithholding" => "Retención recibida en venta",
         _ => Kind,
     };
 
     public string Reference => Number ?? DocumentId.ToString("D");
-    public string TotalLabel => Kind == "purchase" ? "Costo registrado" : "Total registrado";
+    public string TotalLabel => Kind switch
+    {
+        "purchase" => "Costo registrado",
+        "saleWithholding" => "Total retenido",
+        _ => "Total registrado",
+    };
 }
 
 public sealed record AtsPreview(DateOnly From, DateOnly Through, bool CanExport, IReadOnlyList<AtsPreviewIssue> Issues,

@@ -384,6 +384,65 @@ namespace ERP.Modules.Sales.Data.Migrations
                     b.ToTable("sale_lines", "sales");
                 });
 
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SaleReceivedWithholding", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Authorization")
+                        .IsRequired()
+                        .HasMaxLength(49)
+                        .HasColumnType("character varying(49)")
+                        .HasColumnName("authorization");
+
+                    b.Property<decimal>("IncomeTax")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("income_tax");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at_utc");
+
+                    b.Property<Guid?>("RecordedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recorded_by");
+
+                    b.Property<Guid>("SaleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sale_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<decimal>("Vat")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("vat");
+
+                    b.Property<DateOnly>("WithholdingDate")
+                        .HasColumnType("date")
+                        .HasColumnName("withholding_date");
+
+                    b.HasKey("Id")
+                        .HasName("pk_received_withholdings");
+
+                    b.HasIndex("TenantId", "WithholdingDate")
+                        .HasDatabaseName("ix_received_withholdings_tenant_id_withholding_date");
+
+                    b.HasIndex("TenantId", "SaleId", "Authorization")
+                        .IsUnique()
+                        .HasDatabaseName("ix_received_withholdings_tenant_id_sale_id_authorization");
+
+                    b.ToTable("received_withholdings", "sales", t =>
+                        {
+                            t.HasCheckConstraint("ck_received_withholdings_amount", "income_tax >= 0 AND vat >= 0 AND (income_tax > 0 OR vat > 0)");
+                        });
+                });
+
             modelBuilder.Entity("ERP.Modules.Sales.Models.SaleReturn", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -548,6 +607,17 @@ namespace ERP.Modules.Sales.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_sale_lines_sales_tenant_id_sale_id");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SaleReceivedWithholding", b =>
+                {
+                    b.HasOne("ERP.Modules.Sales.Models.Sale", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SaleId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_received_withholdings_sales_tenant_id_sale_id");
                 });
 
             modelBuilder.Entity("ERP.Modules.Sales.Models.SaleReturn", b =>

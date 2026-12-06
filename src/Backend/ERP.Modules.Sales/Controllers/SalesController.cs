@@ -56,6 +56,16 @@ public sealed class SalesController(SaleService service) : ApiControllerBase
     [RequirePermission(SalesPermissions.InvoicesRead)]
     public Task<SaleResponse> Get(Guid id, CancellationToken ct) => service.GetAsync(id, ct);
 
+    [HttpGet("{id:guid}/received-withholdings")]
+    [RequirePermission(SalesPermissions.InvoicesRead)]
+    public Task<IReadOnlyList<SaleReceivedWithholdingResponse>> ReceivedWithholdings(Guid id, CancellationToken ct) =>
+        service.ListReceivedWithholdingsAsync(id, ct);
+
+    [HttpPost("{id:guid}/received-withholdings")]
+    [RequirePermission(SalesPermissions.InvoicesIssue)]
+    public Task<SaleReceivedWithholdingResponse> RegisterReceivedWithholding(Guid id, RegisterReceivedWithholdingRequest request, CancellationToken ct) =>
+        service.RegisterReceivedWithholdingAsync(id, request, ct);
+
     [HttpPost("{id:guid}/collections")]
     [RequirePermission(SalesPermissions.ReceivablesCollect)]
     public Task<SaleCollectionResponse> Collect(Guid id, RegisterSaleCollectionRequest request, CancellationToken ct) =>

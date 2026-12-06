@@ -1102,3 +1102,9 @@ Orígenes: `production / consumption` y `production / finished`, documento `orde
 `production / order`. Las anulaciones enlazan ambos movimientos originales y usan `ReverseAsync`.
 Las versiones y órdenes no se borran. Los reintentos preservan `id`/`operationId` y el contenido original,
 y se resuelven antes de validar nuevamente período, cuentas o receta activa. Cambiar contenido devuelve 409.
+
+## Retenciones recibidas de clientes
+
+`GET` y `POST /api/v1/sales/{id}/received-withholdings` consultan y registran comprobantes de retención vinculados a una venta. El registro requiere fecha, autorización e importes de renta e IVA. Repetir una autorización con los mismos datos devuelve el registro existente. Si cambian los datos para esa misma venta y autorización, la API responde con 409.
+
+`GET /api/v1/reporting/ats/preview` incluye estas retenciones en el mes de su fecha, con `kind = saleWithholding` y `originDocumentId` igual al identificador de la venta. El registro tiene alcance tributario para el ATS.

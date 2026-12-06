@@ -35,7 +35,18 @@ public sealed class SaleAtsDocumentSource(SalesDbContext db) : IAtsDocumentSourc
                 .Select(rows => new { rows.Key.Id, rows.Key.ReturnDate, Total = rows.Sum(row => row.Subtotal + row.Tax), Tax = rows.Sum(row => row.Tax) })
                 .ToListAsync(token);
 
-            var documents = new List<AtsSourceDocument>(sales.Count + returns.Count);
+            var periodWithholdings = db.ReceivedWithholdings.AsNoTracking()
+                .Where(row => row.WithholdingDate >= from && row.WithholdingDate <= through);
+            var withholdings = await (from withholding in periodWithholdings
+                                      join sale in db.Sales.AsNoTracking() on withholding.SaleId equals sale.Id
+                                      select new
+                                      {
+                                          Withholding = withholding,
+                                          sale.Number,
+                                          sale.Status,
+                                          IdentificationType = sale.FiscalDocument == null ? null : sale.FiscalDocument.CustomerIdentificationType
+                                      }).ToListAsync(token);
+            var documents = new List<AtsSourceDocument>(sales.Count + returns.Count + withholdings.Count);
             foreach (var sale in sales)
             {
                 var fiscal = sale.FiscalDocument;
@@ -57,6 +68,16 @@ public sealed class SaleAtsDocumentSource(SalesDbContext db) : IAtsDocumentSourc
 
             documents.AddRange(returns.Select(row => new AtsSourceDocument("saleReturn", row.Id, null, row.ReturnDate, row.Total,
                 row.Tax, [new("ats_sale_return_support_missing", "error", "Falta un comprobante fiscal de la devolución que permita clasificarla.")])));
+            foreach (var row in withholdings)
+            {
+                var withholding = row.Withholding;
+                IReadOnlyList<AtsIssue> issues = row.Status == SaleStatus.Confirmed && row.IdentificationType is not null ? []
+                    : [new("ats_sale_withholding_source_incomplete", "error", "La venta vinculada requiere un comprobante fiscal confirmado.")];
+                var identificationCode = AtsIdentificationCatalog.FindCode(EcuadorIdentificationSubject.Customer,
+                    row.IdentificationType, withholding.WithholdingDate);
+                documents.Add(new AtsSourceDocument("saleWithholding", withholding.Id, row.Number, withholding.WithholdingDate,
+                    withholding.IncomeTax + withholding.Vat, null, issues, identificationCode, withholding.IncomeTax, withholding.Vat, withholding.SaleId));
+            }
             return documents;
         }, ct);
 }
