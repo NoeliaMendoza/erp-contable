@@ -550,9 +550,9 @@ public sealed class SalesFrontendTests
         Assert.Equal(0.50m, json.RootElement.GetProperty("incomeTax").GetDecimal());
         vm.CloseWithholdingsCommand.Execute(null);
         Assert.Null(vm.WithholdingSale);
-     }
+    }
 
-     [Fact]
+    [Fact]
     public async Task Consulta_propuesta_FEFO_y_series_disponibles_de_la_bodega()
     {
         var (vm, requests) = CreateViewModel(["sales.invoices.issue", "inventory.kardex.read"], out _);
