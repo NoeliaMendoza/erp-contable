@@ -7,6 +7,8 @@ namespace ERP.Modules.Purchases.Services;
 
 internal static class PurchaseAtsXmlDetail
 {
+    private static readonly DateOnly ReimbursementBaseRequiredFrom = new(2015, 3, 1);
+
     internal static (AtsXmlDetail? Detail, AtsIssue? Issue) Build(Guid id, DateOnly date, string? identificationCode,
         PurchaseFiscalDocument fiscal)
     {
@@ -31,6 +33,12 @@ internal static class PurchaseAtsXmlDetail
 
         var taxes = vat?.Lines.ToLookup(row => row.Code) ?? Enumerable.Empty<PurchaseVatWithholdingLine>().ToLookup(row => row.Code);
         var paymentMethods = fiscal.PaymentMethodCodes ?? [];
+        var reportPaymentMethods = AtsPaymentMethods.RequiresPurchasePaymentMethods(fiscal.IssueDate, fiscal.DocumentTotal);
+        var paymentElement = reportPaymentMethods && paymentMethods.Count > 0
+            ? new XElement("formasDePago", paymentMethods.Select(code => new XElement("formaPago", code)))
+            : null;
+        // El detalle generado corresponde a facturas ordinarias, sin operaciones de reembolso.
+        var reimbursementBase = date >= ReimbursementBaseRequiredFrom ? Money("totbasesImpReemb", 0m) : null;
         var element = new XElement("detalleCompras",
             new XElement("codSustento", fiscal.SupportCode),
             new XElement("tpIdProv", identificationCode),
@@ -55,9 +63,10 @@ internal static class PurchaseAtsXmlDetail
             Money("valRetServ50", taxes["11"].Sum(row => row.Amount)),
             Money("valorRetServicios", taxes["2"].Sum(row => row.Amount)),
             Money("valRetServ100", taxes["3"].Sum(row => row.Amount)),
+            reimbursementBase,
             new XElement("pagoExterior", new XElement("pagoLocExt", "01"),
                 new XElement("paisEfecPago", "NA"), new XElement("aplicConvDobTrib", "NA"), new XElement("pagExtSujRetNorLeg", "NA")),
-            paymentMethods.Count == 0 ? null : new XElement("formasDePago", paymentMethods.Select(code => new XElement("formaPago", code))),
+            paymentElement,
             air is null ? null : new XElement("air", air.Lines.Select(line => new XElement("detalleAir",
                 new XElement("codRetAir", line.Code), Money("baseImpAir", line.Basis),
                 Money("porcentajeAir", line.Rate), Money("valRetAir", line.Amount)))));

@@ -17,7 +17,7 @@ Estados: **Verificado (portal)** = consultado en el sitio oficial en la fecha in
 | 11 | Ficha técnica del ATS | [Ficha técnica oficial](https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/72d717c2-88ed-47b7-baba-50b87b7198b7/Ficha%20Tecnica%20Transaccional%20Simplificado%20ATS.pdf) | Actualización 2025-02-07 según el portal | 2026-12-05 | Verificado (portal y PDF). La aplicabilidad por tipo de comprobante está pendiente de revisión antes de habilitar la exportación | Reportes / ATS | Comparación con la ficha y el programa del período | Miasoled |
 | 11a | Catálogo ATS | [Catálogo oficial XLS](https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/e6a826af-b22c-40bb-8752-d711f293b8f9/Catalogo_ATS.xls) | Actualización 2026-08-06 según el portal. Copia aportada, SHA-256 `1BDD44CEDD0A2B27113C29D34A0D88DC886E05B7989560173A8670B25DBC9C7D` | 2026-12-05 | La hoja de retenciones contiene una vigencia que comienza el 2026-08-06. Tabla 2 verificada para los tipos del ERP. Queda pendiente incorporar las demás tablas y cotejar la huella contra una descarga directa | Reportes / ATS | `AtsIdentificationCatalogTests` | Miasoled |
 | 11b | XSD oficial del ATS | [Esquema oficial](https://descargas.sri.gob.ec/download/anexos/ats/ats.xsd) | Publicación 2020-12-02 según el portal. Copia `sri-ats.xsd`, SHA-256 `4756FE58C139AFF5073137CA3B2E66F7A6A55B096861C682B007D5F99B276A9A` | 2026-12-05 | Copia oficial fijada en el repositorio | Reportes / ATS | `AtsSchemaValidatorTests` | Miasoled |
-| 11c | Programa y ejemplo del ATS | [Anexos y guías del SRI](https://www.sri.gob.ec/web/intersri/formularios-e-instructivos1) | Programa ATS v1.19.0 del 2026-09-23 para septiembre de 2026 en adelante. Ejemplo XML publicado el 2016-09-07 | 2026-12-05 | DIMM ATS 1.19.0 aceptó el ejemplo sintético de ventas del período 09-2026 | Reportes / ATS | Talón resumen de la validación local del 2026-12-05 | Miasoled |
+| 11c | Programa y ejemplo del ATS | [Anexos y guías del SRI](https://www.sri.gob.ec/web/intersri/formularios-e-instructivos1) | Programa ATS v1.19.0 del 2026-09-23 para septiembre de 2026 en adelante. Ejemplo XML publicado el 2016-09-07 | 2026-12-05 | DIMM ATS 1.19.0 aceptó los ejemplos sintéticos de ventas y de compras con retenciones del período 09-2026 | Reportes / ATS | Talones resumen de la validación local del 2026-12-05 | Miasoled |
 | 12 | Plan de cuentas / NIIF / Superintendencia de Compañías | Supercias | — | — | **Pendiente** | Contabilidad | — | Int. 2 |
 | 13 | Conservación de XML autorizados y RIDE | Normativa SRI | — | — | **Pendiente** | SRI | — | Int. 3 |
 | 14 | Facturador Electrónico Gratuito disponible para descarga hasta 31-dic-2026 (referencia de mercado) | Portal SRI | — | 2026-11-13 | Verificado (portal) | — | — | — |
@@ -61,6 +61,23 @@ La huella SHA-256 del archivo corregido en el repositorio es
 `6ED0C32B2C7D3E1D945601BC37C44C9195711376DD1F8273FB78A0365ECD306D`.
 El cotejo local corresponde a una factura física sintética y no incluyó compras,
 retenciones positivas, devoluciones ni facturación electrónica.
+
+El [XML sintético de compra con retenciones](ejemplos/ats-2026-09-compra-retenciones-sintetico.xml)
+amplía el cotejo de septiembre de 2026. La compra tiene base gravada de USD 10 e IVA
+de USD 1,50. El mismo comprobante documenta USD 0,20 de retención de renta (código
+`312`, 2 %) y USD 0,45 de retención de IVA (30 % sobre USD 1,50).
+DIMM ATS 1.19.0 exigió la base de reembolso y advirtió sobre las formas de pago por
+debajo del umbral. El XML de facturas ordinarias sin reembolso emite
+`totbasesImpReemb` con cero desde marzo de 2015, y las formas de pago se incluyen
+solo sobre el umbral aplicable. El generador reproduce el archivo corregido en las
+pruebas.
+
+El 2026-12-05, DIMM ATS 1.19.0 generó el talón resumen del XML corregido de compras.
+Para el período 09-2026, mostró una factura de compra (código `01`) con
+USD 10 de base gravada, USD 1,50 de IVA, USD 0,20 de retención de renta (código
+`312`) y USD 0,45 de retención de IVA (30 %). La huella SHA-256 del archivo
+validado en la copia de trabajo es
+`7C09673FAEBE0F985984C221C1B4F559098510344BFE9AF50A64186A3AC16696`.
 
 La vista previa `GET /api/v1/reporting/ats/preview?year=&month=` requiere `reporting.tax.read`.
 Devuelve el intervalo, los documentos fuente con sus observaciones y los bloqueos generales.

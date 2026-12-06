@@ -21,8 +21,7 @@ public static class AtsPaymentMethods
 
     public static AtsIssue? ValidatePurchase(IReadOnlyList<string> codes, DateOnly date, decimal documentTotal)
     {
-        var threshold = date >= LowerThresholdStart ? 500m : 1000m;
-        if (codes.Count == 0 && documentTotal > threshold)
+        if (codes.Count == 0 && RequiresPurchasePaymentMethods(date, documentTotal))
             return new AtsIssue("ats_purchase_payment_method_missing", "error", "Falta la forma de pago requerida por el total del comprobante.");
         if (codes.Any(code => !IsValid(code, date)))
             return new AtsIssue("ats_purchase_payment_method_invalid", "error", "Una forma de pago no está vigente en la fecha del comprobante.");
@@ -30,4 +29,7 @@ public static class AtsPaymentMethods
             return new AtsIssue("ats_purchase_payment_method_duplicate", "error", "No repita los códigos de forma de pago.");
         return null;
     }
+
+    public static bool RequiresPurchasePaymentMethods(DateOnly date, decimal documentTotal) =>
+        documentTotal > (date >= LowerThresholdStart ? 500m : 1000m);
 }
