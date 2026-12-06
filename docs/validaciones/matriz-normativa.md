@@ -58,6 +58,11 @@ El validador estructural devuelve la ruta del elemento XML. Al construir el anex
 pueden anotarse en memoria con el tipo e identificador del documento fuente. La anotación sirve
 para diagnosticar el documento con error y no forma parte del archivo XML.
 
+El generador mensual ensambla la cabecera, compras, ventas y totales por establecimiento. Valida
+el XML contra el XSD fijado antes de producir los bytes UTF-8. Las pruebas usan datos sintéticos y
+comprueban el período vacío, un código obligatorio ausente y un total por establecimiento
+inconsistente. La descarga desde Orvix requiere conectar las fuentes fiscales al generador.
+
 El tipo de identificación de referencia en la vista previa se obtiene de la ficha actual del
 proveedor o cliente, usando la tabla 2 de **TABLAS REFERENCIALES**, filas 23–30. Para el XML se
 requiere verificar el tipo y número contra el comprobante fiscal. La tabla diferencia los códigos
