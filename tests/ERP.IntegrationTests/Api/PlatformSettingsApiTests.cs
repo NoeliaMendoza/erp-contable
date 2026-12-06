@@ -121,6 +121,81 @@ public sealed class PlatformSettingsApiTests(PostgresFixture db) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task Configuracion_tributaria_y_establecimientos_se_actualizan_con_auditoria_y_control_de_empresa()
+    {
+        var admin = _api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        var taxpayers = await admin.GetFromJsonAsync<List<TaxpayerResponse>>("/api/v1/tenant/taxpayers", Ct);
+        var taxpayer = Assert.Single(taxpayers!);
+
+        var taxpayerUpdate = await admin.PutAsJsonAsync($"/api/v1/tenant/taxpayers/{taxpayer.Id}",
+            new UpdateTaxpayerRequest(taxpayer.Ruc, taxpayer.LegalName, taxpayer.TradeName,
+                taxpayer.KeepsAccounting, taxpayer.IsWithholdingAgent, taxpayer.SpecialTaxpayerResolution, taxpayer.TaxRegimeCode), Ct);
+        Assert.True(taxpayerUpdate.StatusCode == HttpStatusCode.OK, await taxpayerUpdate.Content.ReadAsStringAsync(Ct));
+        var updatedTaxpayer = await taxpayerUpdate.Content.ReadFromJsonAsync<TaxpayerResponse>(cancellationToken: Ct);
+        Assert.Equal(taxpayer.LegalName, updatedTaxpayer!.LegalName);
+
+        var code = Random.Shared.Next(200, 800).ToString("D3");
+        var createEstablishment = await admin.PostAsJsonAsync("/api/v1/tenant/taxpayers/establishments",
+            new CreateEstablishmentRequest(taxpayer.Id, null, code, "Matriz PLAT04", "Dirección ficticia"), Ct);
+        Assert.Equal(HttpStatusCode.Created, createEstablishment.StatusCode);
+        var establishment = await createEstablishment.Content.ReadFromJsonAsync<EstablishmentResponse>(cancellationToken: Ct);
+
+        var duplicateEstablishment = await admin.PostAsJsonAsync("/api/v1/tenant/taxpayers/establishments",
+            new CreateEstablishmentRequest(taxpayer.Id, null, code, "Duplicado", null), Ct);
+        Assert.Equal(HttpStatusCode.Conflict, duplicateEstablishment.StatusCode);
+
+        var updateEstablishment = await admin.PutAsJsonAsync($"/api/v1/tenant/taxpayers/establishments/{establishment!.Id}",
+            new UpdateEstablishmentRequest(null, "Matriz actualizada", "Nueva dirección", false), Ct);
+        Assert.True(updateEstablishment.StatusCode == HttpStatusCode.OK, await updateEstablishment.Content.ReadAsStringAsync(Ct));
+        var inactive = await updateEstablishment.Content.ReadFromJsonAsync<EstablishmentResponse>(cancellationToken: Ct);
+        Assert.False(inactive!.IsActive);
+
+        var notFound = await admin.PutAsJsonAsync($"/api/v1/tenant/taxpayers/establishments/{Guid.NewGuid()}",
+            new UpdateEstablishmentRequest(null, "No existe", null, true), Ct);
+        Assert.Equal(HttpStatusCode.NotFound, notFound.StatusCode);
+
+        var events = await admin.GetFromJsonAsync<List<AuditEntryResponse>>(
+            "/api/v1/tenant/audit?action=establishment.suspended", Ct);
+        Assert.Contains(events!, e => e.Reference == $"establishment:{establishment.Id:D}"
+            && e.TenantId == DevelopmentSeeder.TenantAndinaId);
+    }
+
+    [Fact]
+    public async Task Punto_de_emision_se_actualiza_se_reactiva_y_rechaza_duplicados()
+    {
+        var admin = _api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        var taxpayers = await admin.GetFromJsonAsync<List<TaxpayerResponse>>("/api/v1/tenant/taxpayers", Ct);
+        var taxpayer = Assert.Single(taxpayers!);
+        var establishmentResponse = await admin.PostAsJsonAsync("/api/v1/tenant/taxpayers/establishments",
+            new CreateEstablishmentRequest(taxpayer.Id, null, Random.Shared.Next(800, 987).ToString("D3"), "Para puntos", null), Ct);
+        var establishment = await establishmentResponse.Content.ReadFromJsonAsync<EstablishmentResponse>(cancellationToken: Ct);
+        var code = Random.Shared.Next(1, 1000).ToString("D3");
+
+        var create = await admin.PostAsJsonAsync("/api/v1/tenant/taxpayers/emission-points",
+            new CreateEmissionPointRequest(establishment!.Id, code, "Caja inicial"), Ct);
+        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+        var point = await create.Content.ReadFromJsonAsync<EmissionPointResponse>(cancellationToken: Ct);
+
+        var duplicate = await admin.PostAsJsonAsync("/api/v1/tenant/taxpayers/emission-points",
+            new CreateEmissionPointRequest(establishment.Id, code, "Caja duplicada"), Ct);
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+
+        var deactivate = await admin.PutAsJsonAsync($"/api/v1/tenant/taxpayers/emission-points/{point!.Id}",
+            new UpdateEmissionPointRequest("Caja actualizada", false), Ct);
+        Assert.True(deactivate.StatusCode == HttpStatusCode.OK, await deactivate.Content.ReadAsStringAsync(Ct));
+        Assert.False((await deactivate.Content.ReadFromJsonAsync<EmissionPointResponse>(cancellationToken: Ct))!.IsActive);
+
+        var reactivate = await admin.PutAsJsonAsync($"/api/v1/tenant/taxpayers/emission-points/{point.Id}",
+            new UpdateEmissionPointRequest("Caja actualizada", true), Ct);
+        Assert.True(reactivate.StatusCode == HttpStatusCode.OK, await reactivate.Content.ReadAsStringAsync(Ct));
+        Assert.True((await reactivate.Content.ReadFromJsonAsync<EmissionPointResponse>(cancellationToken: Ct))!.IsActive);
+
+        var missing = await admin.PutAsJsonAsync($"/api/v1/tenant/taxpayers/emission-points/{Guid.NewGuid()}",
+            new UpdateEmissionPointRequest("No existe", true), Ct);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+    }
+
+    [Fact]
     public async Task Filtro_de_rango_invertido_se_rechaza()
     {
         var admin = _api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
