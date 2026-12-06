@@ -550,6 +550,49 @@ public sealed class SalesFrontendTests
         Assert.Equal(0.50m, json.RootElement.GetProperty("incomeTax").GetDecimal());
         vm.CloseWithholdingsCommand.Execute(null);
         Assert.Null(vm.WithholdingSale);
+     }
+
+     [Fact]
+    public async Task Consulta_propuesta_FEFO_y_series_disponibles_de_la_bodega()
+    {
+        var (vm, requests) = CreateViewModel(["sales.invoices.issue", "inventory.kardex.read"], out _);
+        await WaitForIdleAsync(vm);
+        Assert.False(vm.CanConsultStock);
+
+        vm.SelectedProduct = Product with { TrackingMode = "Lot" };
+        Assert.True(vm.CanConsultStock);
+        vm.QuantityText = "abc";
+        await vm.ConsultStockCommand.ExecuteAsync(null);
+        Assert.Equal("Ingrese una cantidad válida para consultar los lotes.", vm.ErrorMessage);
+
+        vm.QuantityText = "3";
+        await vm.ConsultStockCommand.ExecuteAsync(null);
+        Assert.Contains("L-01 × 2", vm.StockAvailability);
+        Assert.Contains("Solo hay 2 disponibles", vm.StockAvailability);
+        Assert.Contains(requests, request => request.RequestUri!.PathAndQuery.EndsWith(
+            $"/fefo?warehouseId={MainWarehouseId:D}&quantity=3", StringComparison.Ordinal));
+
+        vm.SelectedProduct = Product with { TrackingMode = "Serial" };
+        Assert.Null(vm.StockAvailability);
+        await vm.ConsultStockCommand.ExecuteAsync(null);
+        Assert.Equal("Disponibles: SN-1, SN-2", vm.StockAvailability);
+    }
+
+    [Fact]
+    public async Task Venta_serializada_exige_una_serie_por_unidad()
+    {
+        var (vm, requests) = CreateViewModel(["sales.invoices.issue"], out _);
+        await WaitForIdleAsync(vm);
+        vm.SelectedCustomer = Customer;
+        vm.SelectedProduct = Product with { TrackingMode = "Serial" };
+        vm.QuantityText = "2";
+        vm.SerialNumbersText = "SN-1";
+
+        await vm.ConfirmCommand.ExecuteAsync(null);
+
+        Assert.Equal("Ingrese un número de serie por unidad, con una serie por línea.", vm.ErrorMessage);
+        Assert.DoesNotContain(requests, request => request.Method == HttpMethod.Post);
+        Assert.False(vm.CanConsultStock);
     }
 
     private static (SalesViewModel ViewModel, List<HttpRequestMessage> Requests) CreateViewModel(
@@ -588,6 +631,17 @@ public sealed class SalesFrontendTests
                 var statement = new CustomerStatement(CustomerId, Customer.Name, 12m, 12m,
                     new ReceivablesAging(0m, 12m, 0m, 0m, 0m), []);
                 return Json(HttpStatusCode.OK, JsonSerializer.Serialize(statement));
+            }
+
+            if (path.EndsWith("/fefo", StringComparison.Ordinal))
+            {
+                var proposal = new FefoProposal(2m, [new FefoAllocation("L-01", new DateOnly(2027, 1, 31), 2m)]);
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(proposal));
+            }
+            if (path.EndsWith("/serials", StringComparison.Ordinal))
+            {
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(
+                    new AvailableSerials([new KardexSerial("SN-1", 10m), new KardexSerial("SN-2", 10m)])));
             }
 
             return path switch

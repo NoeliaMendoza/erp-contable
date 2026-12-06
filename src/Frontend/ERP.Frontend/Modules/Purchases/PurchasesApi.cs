@@ -30,10 +30,16 @@ public sealed record SaveSupplier(
 
 public sealed record ChangeSupplierStatus(bool IsActive);
 
-public sealed record PurchaseLineRequest(Guid ProductId, decimal Quantity, decimal UnitCost);
+public sealed record PurchaseLotRequest(string LotCode, decimal Quantity, DateOnly ExpirationDate);
+
+public sealed record PurchaseLineRequest(Guid ProductId, decimal Quantity, decimal UnitCost,
+    IReadOnlyList<PurchaseLotRequest>? Lots = null, IReadOnlyList<string>? SerialNumbers = null);
 
 public sealed record RegisterPurchaseRequest(Guid SupplierId, DateOnly? PurchaseDate,
-    IReadOnlyList<PurchaseLineRequest> Lines, DateOnly? DueDate = null, PurchaseFiscalRequest? FiscalDocument = null);
+    IReadOnlyList<PurchaseLineRequest> Lines,
+    DateOnly? DueDate = null,
+    Guid? WarehouseId = null,
+    PurchaseFiscalRequest? FiscalDocument = null);
 
 public sealed record PurchaseFiscalRequest(string DocumentType, string SupportCode, DateOnly IssueDate,
     string Establishment, string EmissionPoint, string Sequential, string Authorization,
@@ -104,7 +110,7 @@ public sealed class PurchasesApi(ErpApiClient api)
                 request.Reason,
                 SupplierCreditNoteReference = request.SupplierReference,
                 RefundConfirmed = true,
-                Lines = request.Lines.Select(l => new { PurchaseLineId = l.LineId, l.Quantity }).ToList(),
+                Lines = request.Lines.Select(l => new { PurchaseLineId = l.LineId, l.Quantity, l.Lots, l.SerialNumbers }).ToList(),
             });
         return new DocumentCorrectionResult(result.StockMovementId, result.JournalEntryId, result.TotalCost);
     }

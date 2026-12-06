@@ -34,9 +34,14 @@ public sealed record ProductItem(
     string? Description,
     decimal? Cost,
     bool TracksInventory,
-    decimal? MinStock)
+    decimal? MinStock,
+    string TrackingMode = "None")
 {
     public string KindLabel => Kind == "Service" ? "Servicio" : "Producto";
+
+    public bool TracksLots => TrackingMode == "Lot";
+
+    public bool TracksSerials => TrackingMode == "Serial";
 
     public string VatLabel => VatOption.LabelFor(VatTreatment);
 
@@ -67,7 +72,8 @@ public sealed record SaveProduct(
     string? Description,
     decimal? Cost,
     bool TracksInventory,
-    decimal? MinStock);
+    decimal? MinStock,
+    string TrackingMode = "None");
 
 /// <summary>
 /// Tratamiento de IVA. El porcentaje NO se muestra ni se guarda aquí: Ventas lo resuelve con la tarifa vigente
@@ -227,6 +233,16 @@ public sealed record PhysicalCountItem(
 
 public sealed record StockAdjustmentResult(Guid MovementId, Guid JournalEntryId, decimal TotalCost, bool AlreadyProcessed);
 
+public sealed record KardexLot(string LotCode, DateOnly ExpirationDate, decimal Quantity, decimal ReceiptUnitCost);
+
+public sealed record KardexSerial(string SerialNumber, decimal ReceiptUnitCost);
+
+public sealed record AvailableSerials(IReadOnlyList<KardexSerial> Serials);
+
+public sealed record FefoAllocation(string LotCode, DateOnly ExpirationDate, decimal AllocatedQuantity);
+
+public sealed record FefoProposal(decimal AllocatedQuantity, IReadOnlyList<FefoAllocation> Allocations);
+
 public sealed record KardexEntry(
     Guid MovementId,
     long Sequence,
@@ -241,7 +257,9 @@ public sealed record KardexEntry(
     decimal? UnitCost,
     decimal LineCost,
     decimal? QuantityAfter,
-    decimal? AverageCostAfter)
+    decimal? AverageCostAfter,
+    IReadOnlyList<KardexLot>? Lots = null,
+    IReadOnlyList<KardexSerial>? Serials = null)
 {
     public string Source => SourceModule switch
     {
@@ -260,6 +278,12 @@ public sealed record KardexEntry(
     public string BalanceLabel => QuantityAfter is { } q ? $"{q:0.####}" : "—";
 
     public string AverageLabel => AverageCostAfter is { } c ? $"{c:0.0000}" : "—";
+
+    public bool HasTraceability => Lots is { Count: > 0 } || Serials is { Count: > 0 };
+
+    public string Traceability => string.Join(" · ", (Lots ?? [])
+        .Select(lot => $"{lot.LotCode} × {lot.Quantity:0.####} · vence {lot.ExpirationDate:dd/MM/yyyy} · costo USD {lot.ReceiptUnitCost:0.0000}")
+        .Concat((Serials ?? []).Select(serial => $"Serie {serial.SerialNumber} · costo USD {serial.ReceiptUnitCost:0.0000}")));
 }
 
 public sealed record Kardex(
@@ -371,6 +395,15 @@ public sealed class InventoryApi(ErpApiClient api)
         }
 
         return api.GetAsync<Kardex>(query, ct);
+    }
+
+    public Task<AvailableSerials> GetAvailableSerialsAsync(Guid productId, Guid warehouseId) =>
+        api.GetAsync<AvailableSerials>($"api/v1/products/{productId:D}/serials?warehouseId={warehouseId:D}&status=Available");
+
+    public Task<FefoProposal> ProposeFefoAsync(Guid productId, Guid warehouseId, decimal quantity)
+    {
+        var formattedQuantity = quantity.ToString(CultureInfo.InvariantCulture);
+        return api.GetAsync<FefoProposal>($"api/v1/products/{productId:D}/fefo?warehouseId={warehouseId:D}&quantity={formattedQuantity}");
     }
 
     private static string WarehouseQuery(Guid? warehouseId) => warehouseId is { } id ? $"&warehouseId={id:D}" : string.Empty;

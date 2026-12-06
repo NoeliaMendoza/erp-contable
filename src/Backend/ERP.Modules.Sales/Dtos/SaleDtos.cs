@@ -7,7 +7,13 @@ namespace ERP.Modules.Sales.Dtos;
 public sealed record SaleLineRequest(
     [property: JsonRequired] Guid ProductId,
     [property: JsonRequired] decimal Quantity,
-    decimal Discount = 0m);
+    decimal Discount = 0m,
+    IReadOnlyList<SaleLotRequest>? Lots = null,
+    IReadOnlyList<string>? SerialNumbers = null);
+
+public sealed record SaleLotRequest(
+    [property: JsonRequired] string LotCode,
+    [property: JsonRequired] decimal Quantity);
 
 public sealed record ConfirmSaleRequest(
     [property: JsonRequired] Guid CustomerId,
@@ -47,7 +53,9 @@ public sealed record CancelSaleRequest(
 
 public sealed record ReturnSaleLineRequest(
     [property: JsonRequired] Guid SaleLineId,
-    [property: JsonRequired] decimal Quantity);
+    [property: JsonRequired] decimal Quantity,
+    IReadOnlyList<SaleLotRequest>? Lots = null,
+    IReadOnlyList<string>? SerialNumbers = null);
 
 public sealed record ReturnSaleRequest(
     [property: JsonRequired] Guid CorrectionId,

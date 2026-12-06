@@ -24,7 +24,7 @@ public sealed class StockAdjustmentService(InventoryDbContext db, SharedTenantTr
 
         var movementRequest = new InventoryMovementRequest($"inventory:adjustment:{request.AdjustmentId:D}",
             "inventory", "adjustment", request.AdjustmentId, request.WarehouseId, request.Kind, request.Date,
-            [new InventoryMovementLine(request.ProductId, request.Quantity, request.UnitCost)]);
+            [new InventoryMovementLine(request.ProductId, request.Quantity, request.UnitCost, request.Lots, request.SerialNumbers)]);
 
         return db.InSharedTenantTransactionAsync(sharedTransaction, async ct =>
         {

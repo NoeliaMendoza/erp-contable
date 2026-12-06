@@ -24,6 +24,8 @@ public sealed class PurchasesDbContext(
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<Purchase> Purchases => Set<Purchase>();
     public DbSet<PurchaseLine> PurchaseLines => Set<PurchaseLine>();
+    public DbSet<PurchaseLineLot> PurchaseLineLots => Set<PurchaseLineLot>();
+    public DbSet<PurchaseLineSerial> PurchaseLineSerials => Set<PurchaseLineSerial>();
     public DbSet<PurchasePayment> PurchasePayments => Set<PurchasePayment>();
     public DbSet<PurchaseBankAccount> BankAccounts => Set<PurchaseBankAccount>();
     public DbSet<PurchaseBankMovement> BankMovements => Set<PurchaseBankMovement>();
@@ -169,6 +171,7 @@ public sealed class PurchasesDbContext(
                 table.HasCheckConstraint("ck_purchase_lines_line_cost_nonnegative", "line_cost >= 0");
             });
             b.HasKey(x => x.Id);
+            b.HasAlternateKey(x => new { x.TenantId, x.Id });
             b.HasIndex(x => new { x.TenantId, x.PurchaseId, x.ProductId }).IsUnique()
                 .HasDatabaseName("ux_purchase_lines_purchase_product");
             b.Property(x => x.Code).HasMaxLength(40).IsRequired();
@@ -178,6 +181,37 @@ public sealed class PurchasesDbContext(
             b.Property(x => x.UnitCost).HasPrecision(18, 4);
             b.Property(x => x.LineCost).HasPrecision(18, 2);
             b.HasOne<Purchase>().WithMany(x => x.Lines).HasForeignKey(x => new { x.TenantId, x.PurchaseId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PurchaseLineLot>(b =>
+        {
+            b.ToTable("purchase_line_lots", table =>
+            {
+                table.HasCheckConstraint("ck_purchase_line_lots_quantity", "quantity > 0 AND length(btrim(lot_code)) > 0");
+            });
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.TenantId, x.PurchaseLineId, x.LotCode }).IsUnique();
+            b.Property(x => x.LotCode).HasMaxLength(40).IsRequired();
+            b.Property(x => x.Quantity).HasPrecision(18, 4);
+            b.HasOne<Purchase>().WithMany().HasForeignKey(x => new { x.TenantId, x.PurchaseId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<PurchaseLine>().WithMany(x => x.Lots).HasForeignKey(x => new { x.TenantId, x.PurchaseLineId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PurchaseLineSerial>(b =>
+        {
+            b.ToTable("purchase_line_serials", table =>
+            {
+                table.HasCheckConstraint("ck_purchase_line_serials_number", "length(btrim(serial_number)) > 0");
+            });
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.TenantId, x.PurchaseLineId, x.SerialNumber }).IsUnique();
+            b.Property(x => x.SerialNumber).HasMaxLength(60).IsRequired();
+            b.HasOne<Purchase>().WithMany().HasForeignKey(x => new { x.TenantId, x.PurchaseId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<PurchaseLine>().WithMany(x => x.Serials).HasForeignKey(x => new { x.TenantId, x.PurchaseLineId })
                 .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
         });
 

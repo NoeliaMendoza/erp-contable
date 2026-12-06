@@ -56,7 +56,10 @@ public sealed class PurchaseService(
                     throw new DomainException("purchase_product_unavailable", $"El artículo '{product.Name}' no está activo o no controla inventario.");
             }
 
-            var warehouse = await stock.GetDefaultWarehouseAsync(token);
+            var warehouse = request.WarehouseId is { } wid
+                ? await stock.GetWarehouseAsync(wid, token)
+                    ?? throw new DomainException("purchase_warehouse_unavailable", "La bodega no existe o pertenece a otra empresa.")
+                : await stock.GetDefaultWarehouseAsync(token);
             if (warehouse.WarehouseId == Guid.Empty || !warehouse.IsActive)
                 throw new DomainException("purchase_warehouse_unavailable", "La bodega no existe o está inactiva.");
 
@@ -68,7 +71,14 @@ public sealed class PurchaseService(
             var id = Guid.CreateVersion7();
             var purchase = Purchase.Create(id, tenant.RequireTenantId(), $"C-{id:N}"[..30], supplier.Id, supplier.Name,
                 purchaseDate, warehouse.WarehouseId,
-                request.Lines.Select(line => new PurchaseLineData(productById[line.ProductId], line.Quantity, line.UnitCost)).ToArray(),
+                request.Lines.Select(line => new PurchaseLineData(
+                    productById[line.ProductId],
+                    line.Quantity,
+                    line.UnitCost,
+                    line.Lots?.Select(lot => lot is null
+                        ? throw new DomainException("inventory_lot_code_invalid", "Indique un lote válido.")
+                        : new InventoryLotAllocation(lot.LotCode, lot.Quantity, lot.ExpirationDate)).ToArray(),
+                    line.SerialNumbers)).ToArray(),
                 now, tenant.UserId, request.DueDate, fiscalDocument);
 
             db.Purchases.Add(purchase);
@@ -79,7 +89,11 @@ public sealed class PurchaseService(
     public Task<PagedResult<PurchaseResponse>> ListAsync(PageRequest page, string? status, CancellationToken ct) =>
         db.InTenantTransactionAsync(async token =>
         {
-            var query = db.Purchases.AsNoTracking().Include(x => x.Lines).AsQueryable();
+            var query = db.Purchases.AsNoTracking()
+                .Include(x => x.Lines).ThenInclude(l => l.Lots)
+                .Include(x => x.Lines).ThenInclude(l => l.Serials)
+                .AsSplitQuery()
+                .AsQueryable();
             if (!string.IsNullOrWhiteSpace(status)
                 && Enum.TryParse<PurchaseStatus>(status, true, out var parsedStatus))
                 query = query.Where(x => x.Status == parsedStatus);
@@ -103,7 +117,10 @@ public sealed class PurchaseService(
     public Task<PurchaseResponse> GetAsync(Guid id, CancellationToken ct) =>
         db.InTenantTransactionAsync(async token =>
         {
-            var purchase = await db.Purchases.AsNoTracking().Include(x => x.Lines)
+            var purchase = await db.Purchases.AsNoTracking()
+                .Include(x => x.Lines).ThenInclude(l => l.Lots)
+                .Include(x => x.Lines).ThenInclude(l => l.Serials)
+                .AsSplitQuery()
                 .SingleOrDefaultAsync(x => x.Id == id, token)
                 ?? throw new NotFoundException("Compra", id);
             return ToResponse(purchase);
@@ -116,7 +133,10 @@ public sealed class PurchaseService(
             // El bloqueo se toma antes de leer el estado y dura hasta el commit compartido.
             var lockKey = $"{tenantId:D}|purchases:receipt:{id:D}";
             await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", token);
-            var purchase = await db.Purchases.Include(x => x.Lines)
+            var purchase = await db.Purchases
+                .Include(x => x.Lines).ThenInclude(l => l.Lots)
+                .Include(x => x.Lines).ThenInclude(l => l.Serials)
+                .AsSplitQuery()
                 .SingleOrDefaultAsync(x => x.Id == id, token)
                 ?? throw new NotFoundException("Compra", id);
             if (purchase.Status == PurchaseStatus.Confirmed)
@@ -128,7 +148,16 @@ public sealed class PurchaseService(
             var movement = await inventory.RegisterAsync(new InventoryMovementRequest(
                 purchase.ReceiptIdempotencyKey, PurchasesModule.Module, "receipt", purchase.Id,
                 purchase.WarehouseId, InventoryMovementKind.Entrada, purchase.PurchaseDate,
-                purchase.Lines.Select(line => new InventoryMovementLine(line.ProductId, line.Quantity, line.UnitCost)).ToArray()), token);
+                purchase.Lines.Select(line => new InventoryMovementLine(
+                    line.ProductId,
+                    line.Quantity,
+                    line.UnitCost,
+                    line.Lots.Count > 0
+                        ? line.Lots.Select(lot => new InventoryLotAllocation(lot.LotCode, lot.Quantity, lot.ExpirationDate)).ToArray()
+                        : null,
+                    line.Serials.Count > 0
+                        ? line.Serials.Select(s => s.SerialNumber).ToArray()
+                        : null)).ToArray()), token);
             if (movement.TotalCost <= 0m)
                 throw new DomainException("purchase_total_cost_invalid", "El costo total de la recepción debe ser mayor que cero para contabilizarla.");
 
@@ -203,7 +232,10 @@ public sealed class PurchaseService(
 
         return db.InSharedTenantTransactionAsync(sharedTransaction, async token =>
         {
-            var purchase = await db.Purchases.AsNoTracking().Include(p => p.Lines)
+            var purchase = await db.Purchases.AsNoTracking()
+                .Include(p => p.Lines).ThenInclude(l => l.Lots)
+                .Include(p => p.Lines).ThenInclude(l => l.Serials)
+                .AsSplitQuery()
                 .SingleOrDefaultAsync(p => p.Id == id, token) ?? throw new NotFoundException("Compra", id);
             if (purchase.DueDate.HasValue)
             {
@@ -248,7 +280,15 @@ public sealed class PurchaseService(
     {
         if (requested is null)
         {
-            return purchase.Lines.Select(l => new InventoryReturnLine(l.ProductId, l.Quantity)).ToList();
+            return purchase.Lines.Select(l => new InventoryReturnLine(
+                l.ProductId,
+                l.Quantity,
+                l.Lots.Count > 0
+                    ? l.Lots.Select(lot => new InventoryLotAllocation(lot.LotCode, lot.Quantity, lot.ExpirationDate)).ToList()
+                    : null,
+                l.Serials.Count > 0
+                    ? l.Serials.Select(s => s.SerialNumber).ToList()
+                    : null)).ToList();
         }
 
         var original = purchase.Lines.ToDictionary(l => l.Id);
@@ -260,7 +300,13 @@ public sealed class PurchaseService(
                     "La línea no pertenece a la compra o la cantidad supera la recepción original.");
             }
 
-            return new InventoryReturnLine(line.ProductId, l.Quantity);
+            return new InventoryReturnLine(
+                line.ProductId,
+                l.Quantity,
+                l.Lots?.Select(lot => lot is null
+                    ? throw new DomainException("inventory_lot_code_invalid", "Indique un lote válido.")
+                    : new InventoryLotAllocation(lot.LotCode, lot.Quantity)).ToList(),
+                l.SerialNumbers);
         }).ToList();
         if (lines.Count == purchase.Lines.Count && lines.Sum(l => l.Quantity) == purchase.Lines.Sum(l => l.Quantity))
         {
@@ -268,14 +314,25 @@ public sealed class PurchaseService(
         }
 
         return lines;
-
     }
 
     private static PurchaseResponse ToResponse(Purchase purchase) => new(
         purchase.Id, purchase.Number, purchase.SupplierId, purchase.SupplierName, purchase.PurchaseDate,
         purchase.WarehouseId, purchase.Status.ToString(), purchase.TotalCost, purchase.StockMovementId,
-        purchase.JournalEntryId, purchase.Lines.Select(line => new PurchaseLineResponse(line.Id,
-            line.ProductId, line.Code, line.Name, line.UnitCode, line.Quantity, line.UnitCost, line.LineCost)).ToArray(), purchase.DueDate,
+        purchase.JournalEntryId,
+        purchase.Lines.Select(line => new PurchaseLineResponse(
+            line.Id,
+            line.ProductId,
+            line.Code,
+            line.Name,
+            line.UnitCode,
+            line.Quantity,
+            line.UnitCost,
+            line.LineCost,
+            line.Lots.OrderBy(l => l.ExpirationDate).ThenBy(l => l.LotCode)
+                .Select(l => new PurchaseLotResponse(l.LotCode, l.ExpirationDate, l.Quantity)).ToArray(),
+            line.Serials.OrderBy(s => s.SerialNumber).Select(s => s.SerialNumber).ToArray())).ToArray(),
+        purchase.DueDate,
         purchase.FiscalDocument);
 
     private static string Contains(string term) =>

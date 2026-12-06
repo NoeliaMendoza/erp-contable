@@ -217,7 +217,8 @@ public sealed class InventoryMovement : ITenantOwned
             var saved = ordered[i];
             var requested = request.Lines[i];
             if (saved.ProductId != requested.ProductId || saved.Quantity != requested.Quantity
-                || (Kind == InventoryMovementKind.Entrada && saved.UnitCost != requested.UnitCost))
+                || (Kind == InventoryMovementKind.Entrada && saved.UnitCost != requested.UnitCost)
+                || !saved.HasSameTraceabilityAs(requested, Kind, SourceDocumentType == "stock-return"))
             {
                 return false;
             }
@@ -230,6 +231,9 @@ public sealed class InventoryMovement : ITenantOwned
 /// <summary>Línea del movimiento con el costo aplicado y el saldo que dejó: es la fila del kardex.</summary>
 public sealed class InventoryMovementLineEntity : ITenantOwned
 {
+    private readonly List<InventoryMovementLotDetail> _lots = [];
+    private readonly List<InventoryMovementSerialDetail> _serials = [];
+
     private InventoryMovementLineEntity()
     {
     }
@@ -261,6 +265,60 @@ public sealed class InventoryMovementLineEntity : ITenantOwned
 
     /// <summary>Orden del movimiento dentro del saldo (artículo y bodega).</summary>
     public long Sequence { get; private set; }
+
+    public IReadOnlyList<InventoryMovementLotDetail> Lots => _lots;
+
+    public IReadOnlyList<InventoryMovementSerialDetail> Serials => _serials;
+
+    public void AddLotDetail(InventoryMovementLotDetail detail) => _lots.Add(detail);
+
+    public void AddSerialDetail(InventoryMovementSerialDetail detail) => _serials.Add(detail);
+
+    internal bool HasSameTraceabilityAs(InventoryMovementLine requested, InventoryMovementKind kind, bool isReturn)
+    {
+        var reqSerials = requested.SerialNumbers?
+            .Select(s => (s ?? string.Empty).Trim().ToUpperInvariant())
+            .OrderBy(s => s, StringComparer.Ordinal)
+            .ToArray() ?? [];
+        var savedSerials = _serials.Select(s => s.SerialNumber).OrderBy(s => s, StringComparer.Ordinal).ToArray();
+        if (!(isReturn && reqSerials.Length == 0) && !reqSerials.SequenceEqual(savedSerials, StringComparer.Ordinal))
+        {
+            return false;
+        }
+
+        if (requested.Lots is { Count: > 0 } reqLots)
+        {
+            if (reqLots.Any(lot => lot is null))
+                return false;
+
+            var normalizedReq = reqLots
+                .Select(l => (Code: (l.LotCode ?? string.Empty).Trim().ToUpperInvariant(), l.Quantity, l.ExpirationDate))
+                .OrderBy(l => l.Code, StringComparer.Ordinal)
+                .ToArray();
+            var savedLots = _lots
+                .Select(l => (Code: l.LotCode, l.Quantity, ExpirationDate: (DateOnly?)l.ExpirationDate))
+                .OrderBy(l => l.Code, StringComparer.Ordinal)
+                .ToArray();
+            if (normalizedReq.Length != savedLots.Length)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < normalizedReq.Length; i++)
+            {
+                if (normalizedReq[i].Code != savedLots[i].Code
+                    || normalizedReq[i].Quantity != savedLots[i].Quantity
+                    || (normalizedReq[i].ExpirationDate is { } exp && exp != savedLots[i].ExpirationDate))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        return isReturn || kind == InventoryMovementKind.Salida || _lots.Count == 0;
+    }
 
     public static InventoryMovementLineEntity Create(Guid tenantId, Guid movementId, int lineNumber, Guid productId, decimal quantity, StockChange change) =>
         new()

@@ -14,6 +14,8 @@ public sealed class SaleLineRequest(Guid productId, decimal quantity, decimal di
     public decimal Quantity { get; init; } = quantity;
 
     public decimal Discount { get; init; } = discount;
+
+    public IReadOnlyList<string>? SerialNumbers { get; init; }
 }
 
 public sealed class ConfirmSaleRequest(Guid customerId, DateOnly? saleDate,
@@ -160,7 +162,7 @@ public sealed class SalesApi(ErpApiClient api)
                 request.Date,
                 request.Reason,
                 RefundConfirmed = true,
-                Lines = request.Lines.Select(l => new { SaleLineId = l.LineId, l.Quantity }).ToList(),
+                Lines = request.Lines.Select(l => new { SaleLineId = l.LineId, l.Quantity, l.Lots, l.SerialNumbers }).ToList(),
             });
         return new DocumentCorrectionResult(result.StockMovementId, result.JournalEntryId, result.StockCost,
             result.CreditNote.Reference, result.CreditNote.Total);

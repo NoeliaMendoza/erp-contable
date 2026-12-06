@@ -3,17 +3,31 @@ using ERP.Modules.Purchases.Models;
 
 namespace ERP.Modules.Purchases.Dtos;
 
+public sealed record PurchaseLotRequest(
+    [property: JsonRequired] string LotCode,
+    [property: JsonRequired] decimal Quantity,
+    [property: JsonRequired] DateOnly ExpirationDate);
+
+public sealed record PurchaseLotResponse(string LotCode, DateOnly ExpirationDate, decimal Quantity);
+
+public sealed record PurchaseReturnLotRequest(
+    [property: JsonRequired] string LotCode,
+    [property: JsonRequired] decimal Quantity);
+
 public sealed record RegisterPurchaseLineRequest(
     [property: JsonRequired] Guid ProductId,
     [property: JsonRequired] decimal Quantity,
-    [property: JsonRequired] decimal UnitCost);
+    [property: JsonRequired] decimal UnitCost,
+    IReadOnlyList<PurchaseLotRequest>? Lots = null,
+    IReadOnlyList<string>? SerialNumbers = null);
 
 public sealed record RegisterPurchaseRequest(
     [property: JsonRequired] Guid SupplierId,
     DateOnly? PurchaseDate,
     [property: JsonRequired] IReadOnlyList<RegisterPurchaseLineRequest> Lines,
-    DateOnly? DueDate = null, PurchaseFiscalDocumentRequest? FiscalDocument = null);
-
+    DateOnly? DueDate = null,
+    Guid? WarehouseId = null,
+    PurchaseFiscalDocumentRequest? FiscalDocument = null);
 public sealed record PurchaseLineResponse(
     Guid Id,
     Guid ProductId,
@@ -22,7 +36,9 @@ public sealed record PurchaseLineResponse(
     string UnitCode,
     decimal Quantity,
     decimal UnitCost,
-    decimal LineCost);
+    decimal LineCost,
+    IReadOnlyList<PurchaseLotResponse>? Lots = null,
+    IReadOnlyList<string>? SerialNumbers = null);
 
 public sealed record PurchaseResponse(
     Guid Id,
@@ -47,7 +63,9 @@ public sealed record CancelPurchaseRequest(
 
 public sealed record PurchaseReturnLineRequest(
     [property: JsonRequired] Guid PurchaseLineId,
-    [property: JsonRequired] decimal Quantity);
+    [property: JsonRequired] decimal Quantity,
+    IReadOnlyList<PurchaseReturnLotRequest>? Lots = null,
+    IReadOnlyList<string>? SerialNumbers = null);
 
 public sealed record ReturnPurchaseRequest(
     [property: JsonRequired] Guid CorrectionId,

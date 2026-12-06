@@ -200,6 +200,9 @@ namespace ERP.Modules.Inventory.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_inventory_movement_lines");
 
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_inventory_movement_lines_tenant_id_id");
+
                     b.HasIndex("TenantId", "MovementId", "LineNumber")
                         .IsUnique()
                         .HasDatabaseName("ix_inventory_movement_lines_tenant_id_movement_id_line_number");
@@ -208,6 +211,135 @@ namespace ERP.Modules.Inventory.Data.Migrations
                         .HasDatabaseName("ix_inventory_movement_lines_tenant_id_product_id_sequence");
 
                     b.ToTable("inventory_movement_lines", "inventory");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.InventoryMovementLotDetail", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("ExpirationDate")
+                        .HasColumnType("date")
+                        .HasColumnName("expiration_date");
+
+                    b.Property<string>("LotCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("lot_code");
+
+                    b.Property<Guid>("LotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lot_id");
+
+                    b.Property<Guid>("MovementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("movement_id");
+
+                    b.Property<Guid>("MovementLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("movement_line_id");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("quantity");
+
+                    b.Property<decimal>("ReceiptUnitCost")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("receipt_unit_cost");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_inventory_movement_line_lots");
+
+                    b.HasIndex("TenantId", "LotId")
+                        .HasDatabaseName("ix_inventory_movement_line_lots_tenant_id_lot_id");
+
+                    b.HasIndex("TenantId", "MovementId")
+                        .HasDatabaseName("ix_inventory_movement_line_lots_tenant_id_movement_id");
+
+                    b.HasIndex("TenantId", "ProductId")
+                        .HasDatabaseName("ix_inventory_movement_line_lots_tenant_id_product_id");
+
+                    b.HasIndex("TenantId", "MovementLineId", "LotId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_inventory_movement_line_lots_tenant_id_movement_line_id_lot");
+
+                    b.ToTable("inventory_movement_line_lots", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_inventory_movement_line_lots_amounts", "quantity > 0 AND receipt_unit_cost >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.InventoryMovementSerialDetail", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("MovementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("movement_id");
+
+                    b.Property<Guid>("MovementLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("movement_line_id");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<decimal>("ReceiptUnitCost")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("receipt_unit_cost");
+
+                    b.Property<Guid>("SerialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("serial_id");
+
+                    b.Property<string>("SerialNumber")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("serial_number");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_inventory_movement_line_serials");
+
+                    b.HasIndex("TenantId", "MovementId")
+                        .HasDatabaseName("ix_inventory_movement_line_serials_tenant_id_movement_id");
+
+                    b.HasIndex("TenantId", "ProductId")
+                        .HasDatabaseName("ix_inventory_movement_line_serials_tenant_id_product_id");
+
+                    b.HasIndex("TenantId", "SerialId")
+                        .HasDatabaseName("ix_inventory_movement_line_serials_tenant_id_serial_id");
+
+                    b.HasIndex("TenantId", "MovementLineId", "SerialId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_inventory_movement_line_serials_tenant_id_movement_line_id_");
+
+                    b.ToTable("inventory_movement_line_serials", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_inventory_movement_line_serials_cost", "receipt_unit_cost >= 0");
+                        });
                 });
 
             modelBuilder.Entity("ERP.Modules.Inventory.Models.PhysicalCount", b =>
@@ -375,6 +507,14 @@ namespace ERP.Modules.Inventory.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
 
+                    b.Property<string>("TrackingMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("None")
+                        .HasColumnName("tracking_mode");
+
                     b.Property<bool>("TracksInventory")
                         .HasColumnType("boolean")
                         .HasColumnName("tracks_inventory");
@@ -418,7 +558,77 @@ namespace ERP.Modules.Inventory.Data.Migrations
                     b.HasIndex("TenantId", "UnitId")
                         .HasDatabaseName("ix_products_tenant_id_unit_id");
 
-                    b.ToTable("products", "inventory");
+                    b.ToTable("products", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_products_tracking_mode", "tracking_mode IN ('None', 'Lot', 'Serial') AND (tracking_mode = 'None' OR tracks_inventory)");
+                        });
+                });
+
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.ProductSerial", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<decimal>("ReceiptUnitCost")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("receipt_unit_cost");
+
+                    b.Property<string>("SerialNumber")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("serial_number");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("warehouse_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_product_serials");
+
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_product_serials_tenant_id_id");
+
+                    b.HasIndex("TenantId", "ProductId", "SerialNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_product_serials_tenant_id_product_id_serial_number");
+
+                    b.HasIndex("TenantId", "WarehouseId", "ProductId", "Status")
+                        .HasDatabaseName("ix_product_serials_tenant_id_warehouse_id_product_id_status");
+
+                    b.ToTable("product_serials", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_product_serials_cost", "receipt_unit_cost >= 0");
+
+                            t.HasCheckConstraint("ck_product_serials_number", "length(btrim(serial_number)) > 0");
+
+                            t.HasCheckConstraint("ck_product_serials_status", "status IN ('Available', 'Sold', 'ReturnedToSupplier')");
+                        });
                 });
 
             modelBuilder.Entity("ERP.Modules.Inventory.Models.ProductionOrder", b =>
@@ -855,6 +1065,77 @@ namespace ERP.Modules.Inventory.Data.Migrations
                     b.ToTable("stock_balances", "inventory");
                 });
 
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.StockLotBalance", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<DateOnly>("ExpirationDate")
+                        .HasColumnType("date")
+                        .HasColumnName("expiration_date");
+
+                    b.Property<string>("LotCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("lot_code");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<decimal>("QuantityOnHand")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("quantity_on_hand");
+
+                    b.Property<decimal>("ReceiptUnitCost")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("receipt_unit_cost");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("warehouse_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_stock_lot_balances");
+
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_stock_lot_balances_tenant_id_id");
+
+                    b.HasIndex("TenantId", "ProductId")
+                        .HasDatabaseName("ix_stock_lot_balances_tenant_id_product_id");
+
+                    b.HasIndex("TenantId", "WarehouseId", "ProductId", "ExpirationDate")
+                        .HasDatabaseName("ix_stock_lot_balances_tenant_id_warehouse_id_product_id_expira");
+
+                    b.HasIndex("TenantId", "WarehouseId", "ProductId", "LotCode")
+                        .IsUnique()
+                        .HasDatabaseName("ix_stock_lot_balances_tenant_id_warehouse_id_product_id_lot_co");
+
+                    b.ToTable("stock_lot_balances", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_stock_lot_balances_amounts", "quantity_on_hand >= 0 AND receipt_unit_cost >= 0");
+
+                            t.HasCheckConstraint("ck_stock_lot_balances_code", "length(btrim(lot_code)) > 0");
+                        });
+                });
+
             modelBuilder.Entity("ERP.Modules.Inventory.Models.Unit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1006,6 +1287,76 @@ namespace ERP.Modules.Inventory.Data.Migrations
                         .HasConstraintName("fk_inventory_movement_lines_products_tenant_id_product_id");
                 });
 
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.InventoryMovementLotDetail", b =>
+                {
+                    b.HasOne("ERP.Modules.Inventory.Models.StockLotBalance", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "LotId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_inventory_movement_line_lots_stock_lot_balances_tenant_id_l");
+
+                    b.HasOne("ERP.Modules.Inventory.Models.InventoryMovement", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "MovementId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_inventory_movement_line_lots_inventory_movements_tenant_id_");
+
+                    b.HasOne("ERP.Modules.Inventory.Models.InventoryMovementLineEntity", null)
+                        .WithMany("Lots")
+                        .HasForeignKey("TenantId", "MovementLineId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_inventory_movement_line_lots_inventory_movement_lines_tenan");
+
+                    b.HasOne("ERP.Modules.Inventory.Models.Product", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ProductId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_inventory_movement_line_lots_products_tenant_id_product_id");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.InventoryMovementSerialDetail", b =>
+                {
+                    b.HasOne("ERP.Modules.Inventory.Models.InventoryMovement", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "MovementId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_inventory_movement_line_serials_inventory_movements_tenant_");
+
+                    b.HasOne("ERP.Modules.Inventory.Models.InventoryMovementLineEntity", null)
+                        .WithMany("Serials")
+                        .HasForeignKey("TenantId", "MovementLineId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_inventory_movement_line_serials_inventory_movement_lines_te");
+
+                    b.HasOne("ERP.Modules.Inventory.Models.Product", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ProductId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_inventory_movement_line_serials_products_tenant_id_product_");
+
+                    b.HasOne("ERP.Modules.Inventory.Models.ProductSerial", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SerialId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_inventory_movement_line_serials_product_serials_tenant_id_s");
+                });
+
             modelBuilder.Entity("ERP.Modules.Inventory.Models.PhysicalCount", b =>
                 {
                     b.HasOne("ERP.Modules.Inventory.Models.InventoryMovement", null)
@@ -1048,6 +1399,25 @@ namespace ERP.Modules.Inventory.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_products_units_tenant_id_unit_id");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.ProductSerial", b =>
+                {
+                    b.HasOne("ERP.Modules.Inventory.Models.Product", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ProductId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_product_serials_products_tenant_id_product_id");
+
+                    b.HasOne("ERP.Modules.Inventory.Models.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "WarehouseId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_product_serials_warehouses_tenant_id_warehouse_id");
                 });
 
             modelBuilder.Entity("ERP.Modules.Inventory.Models.ProductionOrder", b =>
@@ -1176,9 +1546,35 @@ namespace ERP.Modules.Inventory.Data.Migrations
                         .HasConstraintName("fk_stock_balances_warehouses_tenant_id_warehouse_id");
                 });
 
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.StockLotBalance", b =>
+                {
+                    b.HasOne("ERP.Modules.Inventory.Models.Product", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ProductId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_lot_balances_products_tenant_id_product_id");
+
+                    b.HasOne("ERP.Modules.Inventory.Models.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "WarehouseId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_lot_balances_warehouses_tenant_id_warehouse_id");
+                });
+
             modelBuilder.Entity("ERP.Modules.Inventory.Models.InventoryMovement", b =>
                 {
                     b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.InventoryMovementLineEntity", b =>
+                {
+                    b.Navigation("Lots");
+
+                    b.Navigation("Serials");
                 });
 
             modelBuilder.Entity("ERP.Modules.Inventory.Models.ProductionOrder", b =>

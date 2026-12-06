@@ -10,6 +10,10 @@ public sealed record StockAdjustmentRequest(
     [property: JsonRequired] InventoryMovementKind Kind,
     [property: JsonRequired] DateOnly Date,
     [property: JsonRequired] decimal Quantity,
-    decimal? UnitCost, string? Reason, string? OffsetAccountCode);
+    decimal? UnitCost,
+    string? Reason,
+    string? OffsetAccountCode,
+    IReadOnlyList<InventoryLotAllocation>? Lots = null,
+    IReadOnlyList<string>? SerialNumbers = null);
 
 public sealed record StockAdjustmentResponse(Guid MovementId, Guid JournalEntryId, decimal TotalCost, bool AlreadyProcessed);
