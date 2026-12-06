@@ -42,4 +42,9 @@ public sealed class BranchesController(PlatformService service) : ApiControllerB
         var created = await service.CreateBranchAsync(request, ct);
         return CreatedAtAction(nameof(Get), new { id = created.Id }, created);
     }
+
+    [HttpPatch("{id:guid}/status")]
+    [RequirePermission(PlatformPermissions.BranchesManage)]
+    public Task<BranchResponse> SetStatus(Guid id, SetBranchStatusRequest request, CancellationToken ct) =>
+        service.SetBranchStatusAsync(id, request.IsActive, ct);
 }

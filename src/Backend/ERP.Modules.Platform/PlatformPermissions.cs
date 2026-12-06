@@ -11,11 +11,13 @@ public static class PlatformPermissions
     public const string TaxpayersManage = "platform.taxpayers.manage";
     public const string UsersManage = "platform.users.manage";
     public const string RolesManage = "platform.roles.manage";
+    public const string TenantManage = "platform.tenant.manage";
+    public const string AuditRead = "platform.audit.read";
 
     public static readonly IReadOnlyList<string> ReadOnly = [TenantRead, BranchesRead, TaxpayersRead];
 
     public static readonly IReadOnlyList<string> All =
-        [TenantRead, BranchesRead, BranchesManage, TaxpayersRead, TaxpayersManage, UsersManage, RolesManage];
+        [TenantRead, BranchesRead, BranchesManage, TaxpayersRead, TaxpayersManage, UsersManage, RolesManage, TenantManage, AuditRead];
 }
 
 public sealed class PlatformPermissionProvider : IPermissionProvider
@@ -29,5 +31,7 @@ public sealed class PlatformPermissionProvider : IPermissionProvider
         new(PlatformPermissions.TaxpayersManage, "platform", "Administrar contribuyentes, establecimientos y puntos de emisión"),
         new(PlatformPermissions.UsersManage, "platform", "Administrar usuarios y membresías de la empresa"),
         new(PlatformPermissions.RolesManage, "platform", "Administrar roles y permisos de la empresa"),
+        new(PlatformPermissions.TenantManage, "platform", "Editar datos generales de la empresa"),
+        new(PlatformPermissions.AuditRead, "platform", "Consultar la auditoría de la empresa"),
     ];
 }

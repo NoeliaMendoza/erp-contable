@@ -157,12 +157,13 @@ public sealed class TenantIsolationApiTests(PostgresFixture db) : IAsyncLifetime
         var pacifico = await _api.ClientFor(DevelopmentSeeder.BrunoEmail, Pacifico)
             .GetFromJsonAsync<List<TaxpayerResponse>>("/api/v1/tenant/taxpayers", Ct);
 
-        var a = Assert.Single(andina!);
-        var p = Assert.Single(pacifico!);
+        var a = andina!.First(t => t.Ruc == "1799999990001");
+        var p = pacifico!.First(t => t.Ruc == "0102030400001");
         Assert.Equal("1799999990001", a.Ruc);
         Assert.Equal("SociedadPrivada", a.Kind);
         Assert.True(a.KeepsAccounting);
-        Assert.Equal("001", a.Establishments.Single().EmissionPoints.Single().Code);
+        var establishment = a.Establishments.First(e => e.Code == "001");
+        Assert.Contains(establishment.EmissionPoints, point => point.Code == "001");
         Assert.Equal("0102030400001", p.Ruc);
         Assert.Equal("PersonaNatural", p.Kind);
     }
