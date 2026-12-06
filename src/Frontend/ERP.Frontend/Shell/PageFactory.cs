@@ -129,8 +129,5 @@ public sealed record FrontendModule(string FeatureCode, string Title, string Own
 
 public static class FrontendModules
 {
-    public static readonly IReadOnlyList<FrontendModule> Pending =
-    [
-        new("reporting", "Reportes", "Integrante 6", "Dashboard, reportes PDF/Excel y conciliaciones internas."),
-    ];
+    public static readonly IReadOnlyList<FrontendModule> Pending = [];
 }

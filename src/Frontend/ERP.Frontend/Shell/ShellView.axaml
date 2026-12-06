@@ -4,31 +4,144 @@
              xmlns:ui="using:ERP.Frontend.Shared.Controls"
              x:Class="ERP.Frontend.Shell.ShellView"
              x:DataType="vm:ShellViewModel">
-  <Grid ColumnDefinitions="240,*">
-    <Border Grid.Column="0" Background="{StaticResource ErpSidebarBrush}"
-            BorderBrush="{StaticResource ErpBorderBrush}" BorderThickness="0,0,1,0" Padding="12">
-      <DockPanel>
-        <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="8,8,8,20">
-          <ui:OrvixLogo Height="32" />
-          <TextBlock Classes="sidebar-muted" Text="{Binding TenantName}" />
+  <Grid Background="{StaticResource ErpSurfaceBrush}">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="{StaticResource ErpSidebarWidth}" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+
+    <Border Grid.Column="0"
+            Background="{StaticResource ErpSidebarBrush}"
+            BorderBrush="{StaticResource ErpBorderBrush}"
+            BorderThickness="0,0,1,0"
+            Padding="{StaticResource ErpSidebarPadding}">
+      <Grid RowDefinitions="Auto,*,Auto">
+        <StackPanel Grid.Row="0" Spacing="{StaticResource ErpSpacingMedium}">
+          <Grid ColumnDefinitions="Auto,*"
+                ColumnSpacing="{StaticResource ErpSpacingMedium}"
+                Margin="{StaticResource ErpSidebarHeaderMargin}">
+            <ui:OrvixLogo Height="{StaticResource ErpLogoHeight}"
+                          VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1"
+                        VerticalAlignment="Center"
+                        Spacing="{StaticResource ErpSpacingTiny}">
+              <TextBlock Classes="sidebar-brand" Text="orvix" />
+              <TextBlock Classes="sidebar-muted small" Text="ERP contable" />
+            </StackPanel>
+          </Grid>
+
+          <Border Classes="tenant-card">
+            <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
+              <TextBlock Classes="sidebar-overline" Text="EMPRESA ACTIVA" />
+              <TextBlock Classes="sidebar-tenant"
+                         Text="{Binding TenantName}"
+                         TextTrimming="CharacterEllipsis" />
+              <Button Classes="sidebar-action"
+                      Content="Cambiar de empresa"
+                      Command="{Binding ChangeTenantCommand}"
+                      HorizontalAlignment="Left"
+                      AutomationProperties.Name="Cambiar de empresa" />
+            </StackPanel>
+          </Border>
         </StackPanel>
-        <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="4">
-          <TextBlock Classes="sidebar-muted" Text="{Binding UserName}" />
-          <Button Content="Cambiar de empresa" Command="{Binding ChangeTenantCommand}" HorizontalAlignment="Stretch" />
-          <Button Content="Cerrar sesión" Command="{Binding SignOutCommand}" HorizontalAlignment="Stretch" />
-        </StackPanel>
-        <ListBox Classes="nav" ItemsSource="{Binding MenuItems}" SelectedItem="{Binding SelectedItem}"
-                 Background="Transparent" AutomationProperties.Name="Menú de módulos">
-          <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="vm:MenuEntry">
-              <TextBlock Classes="sidebar" Text="{Binding Title}" Padding="4,6" />
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
-      </DockPanel>
+
+        <ScrollViewer Grid.Row="1"
+                      Margin="{StaticResource ErpSidebarMenuMargin}"
+                      HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding MenuGroups}"
+                        AutomationProperties.Name="Menú de módulos">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:MenuGroup">
+                <Expander Classes="nav-group"
+                          IsExpanded="{Binding IsExpanded, Mode=TwoWay}"
+                          HorizontalContentAlignment="Stretch">
+                  <Expander.Header>
+                    <Border Classes="nav-group-header">
+                      <Grid ColumnDefinitions="Auto,*,Auto"
+                            ColumnSpacing="{StaticResource ErpSpacingSmall}">
+                        <TextBlock Classes="nav-group-glyph" Text="{Binding Glyph}" />
+                        <TextBlock Grid.Column="1"
+                                   Classes="nav-group-title"
+                                   Text="{Binding Title}" />
+                        <TextBlock Grid.Column="2"
+                                   Classes="nav-group-chevron"
+                                   Text="⌄" />
+                      </Grid>
+                    </Border>
+                  </Expander.Header>
+                  <ItemsControl ItemsSource="{Binding Items}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:MenuEntry">
+                        <Button Classes="nav-item"
+                                Classes.selected="{Binding IsSelected}"
+                                Command="{Binding NavigateCommand}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Stretch"
+                                AutomationProperties.Name="{Binding Title}">
+                          <Grid ColumnDefinitions="Auto,*"
+                                ColumnSpacing="{StaticResource ErpSpacingSmall}">
+                            <TextBlock Classes="nav-item-glyph" Text="{Binding Glyph}" />
+                            <TextBlock Grid.Column="1"
+                                       Classes="nav-item-text"
+                                       Text="{Binding Title}"
+                                       TextTrimming="CharacterEllipsis" />
+                          </Grid>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Expander>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+
+        <Border Grid.Row="2" Classes="user-card">
+          <Grid RowDefinitions="Auto,Auto,Auto"
+                RowSpacing="{StaticResource ErpSpacingSmall}">
+            <TextBlock Classes="sidebar-overline" Text="SESIÓN" />
+            <TextBlock Grid.Row="1"
+                       Classes="sidebar-user"
+                       Text="{Binding UserName}"
+                       TextTrimming="CharacterEllipsis" />
+            <Button Grid.Row="2"
+                    Classes="sidebar-action"
+                    Content="Cerrar sesión"
+                    Command="{Binding SignOutCommand}"
+                    HorizontalAlignment="Left"
+                    AutomationProperties.Name="Cerrar sesión" />
+          </Grid>
+        </Border>
+      </Grid>
     </Border>
-    <ScrollViewer Grid.Column="1">
-      <ContentControl Content="{Binding Content}" Margin="{StaticResource ErpPagePadding}" />
-    </ScrollViewer>
+
+    <Grid Grid.Column="1"
+          RowDefinitions="Auto,*"
+          Background="{StaticResource ErpSurfaceBrush}">
+      <Border Grid.Row="0"
+              Classes="workspace-header"
+              Padding="{StaticResource ErpWorkspaceHeaderPadding}">
+        <Grid ColumnDefinitions="*,Auto"
+              ColumnSpacing="{StaticResource ErpSpacingLarge}">
+          <StackPanel Spacing="{StaticResource ErpSpacingTiny}">
+            <TextBlock Classes="h2" Text="Espacio de trabajo" />
+            <TextBlock Classes="muted small"
+                       Text="Gestiona la información de tu empresa desde un solo lugar." />
+          </StackPanel>
+          <TextBlock Grid.Column="1"
+                     Classes="muted"
+                     Text="{Binding TenantName}"
+                     VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis" />
+        </Grid>
+      </Border>
+      <ScrollViewer Grid.Row="1"
+                    HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollBarVisibility="Auto">
+        <ContentControl Content="{Binding Content}"
+                        Margin="{StaticResource ErpPagePadding}" />
+      </ScrollViewer>
+    </Grid>
   </Grid>
 </UserControl>
