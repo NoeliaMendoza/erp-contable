@@ -22,6 +22,7 @@ public sealed class AtsSalesXmlSectionTests
         };
         var sales = AtsSalesXmlSection.Build([sale]);
         Assert.Empty(sales.Issues);
+        Assert.Equal("18", Assert.Single(sales.Details).Element.Element("tipoComprobante")?.Value);
         var period = new AtsXmlPeriod(new(informant, "EMPRESA FICTICIA ATS"), month, 100m,
             [new("001", 100m)], [], sales.Details);
         var generated = AtsXmlGenerator.Generate(period);

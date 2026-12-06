@@ -17,7 +17,7 @@ Estados: **Verificado (portal)** = consultado en el sitio oficial en la fecha in
 | 11 | Ficha técnica del ATS | [Ficha técnica oficial](https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/72d717c2-88ed-47b7-baba-50b87b7198b7/Ficha%20Tecnica%20Transaccional%20Simplificado%20ATS.pdf) | Actualización 2025-02-07 según el portal | 2026-12-05 | Verificado (portal y PDF). La aplicabilidad por tipo de comprobante está pendiente de revisión antes de habilitar la exportación | Reportes / ATS | Comparación con la ficha y el programa del período | Miasoled |
 | 11a | Catálogo ATS | [Catálogo oficial XLS](https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/e6a826af-b22c-40bb-8752-d711f293b8f9/Catalogo_ATS.xls) | Actualización 2026-08-06 según el portal. Copia aportada, SHA-256 `1BDD44CEDD0A2B27113C29D34A0D88DC886E05B7989560173A8670B25DBC9C7D` | 2026-12-05 | La hoja de retenciones contiene una vigencia que comienza el 2026-08-06. Tabla 2 verificada para los tipos del ERP. Queda pendiente incorporar las demás tablas y cotejar la huella contra una descarga directa | Reportes / ATS | `AtsIdentificationCatalogTests` | Miasoled |
 | 11b | XSD oficial del ATS | [Esquema oficial](https://descargas.sri.gob.ec/download/anexos/ats/ats.xsd) | Publicación 2020-12-02 según el portal. Copia `sri-ats.xsd`, SHA-256 `4756FE58C139AFF5073137CA3B2E66F7A6A55B096861C682B007D5F99B276A9A` | 2026-12-05 | Copia oficial fijada en el repositorio | Reportes / ATS | `AtsSchemaValidatorTests` | Miasoled |
-| 11c | Programa y ejemplo del ATS | [Anexos y guías del SRI](https://www.sri.gob.ec/web/intersri/formularios-e-instructivos1) | Programa ATS v1.19.0 del 2026-09-23 para septiembre de 2026 en adelante. Ejemplo XML publicado el 2016-09-07 | 2026-12-05 | Verificado (portal). Comparación con el programa del período pendiente | Reportes / ATS | Validar con el programa aplicable al período | Miasoled |
+| 11c | Programa y ejemplo del ATS | [Anexos y guías del SRI](https://www.sri.gob.ec/web/intersri/formularios-e-instructivos1) | Programa ATS v1.19.0 del 2026-09-23 para septiembre de 2026 en adelante. Ejemplo XML publicado el 2016-09-07 | 2026-12-05 | DIMM ATS 1.19.0 aceptó el ejemplo sintético de ventas del período 09-2026 | Reportes / ATS | Talón resumen de la validación local del 2026-12-05 | Miasoled |
 | 12 | Plan de cuentas / NIIF / Superintendencia de Compañías | Supercias | — | — | **Pendiente** | Contabilidad | — | Int. 2 |
 | 13 | Conservación de XML autorizados y RIDE | Normativa SRI | — | — | **Pendiente** | SRI | — | Int. 3 |
 | 14 | Facturador Electrónico Gratuito disponible para descarga hasta 31-dic-2026 (referencia de mercado) | Portal SRI | — | 2026-11-13 | Verificado (portal) | — | — | — |
@@ -40,13 +40,27 @@ El cotejo de campos con el ejemplo oficial de agosto de 2016 confirmó que tres 
 USD 1000 producen `totalVentas` y `ventasEstab` de USD 3000. El IVA de USD 140 figura por
 separado y no aumenta esos totales. El XSD descargado del portal coincide byte por byte con
 `sri-ats.xsd`. Se descargó el complemento oficial 1.19.0, distribuido como complemento
-de DIMM. La validación interactiva para un período de septiembre de 2026 en adelante queda pendiente.
+de DIMM y se usó para validar el caso sintético de ventas de septiembre de 2026.
 
 Para ese cotejo se incluye el [XML sintético de septiembre de 2026](ejemplos/ats-2026-09-sintetico.xml).
 Contiene una factura física con base gravada de USD 100, IVA de USD 15 y ventas del
 establecimiento 001 de USD 100. Una prueba reproduce el XML con el generador y lo valida
 contra el XSD fijado. Las identificaciones son datos de prueba con dígitos verificadores
 consistentes. El archivo se usa para importación local en DIMM, sin presentación al SRI.
+
+DIMM ATS 1.19.0 informó un error y cero advertencias en la primera prueba del ejemplo:
+`totalVentas` era USD 100 y el validador sumaba USD 0 cuando el detalle de ventas llevaba
+el código de factura `01`. La tabla 4 de la ficha técnica clasifica estas facturas físicas
+en el detalle de ventas con el código ATS `18`. El generador aplica ese código al XML y
+conserva el tipo `01` en la factura de origen.
+
+El 2026-12-05, DIMM ATS 1.19.0 aceptó el archivo corregido y generó el talón resumen.
+Para el período 09-2026, el talón mostró un registro de ventas con código `18`, base
+gravada de USD 100, IVA de USD 15 y retenciones recibidas de IVA y renta de USD 0.
+La huella SHA-256 del archivo corregido en el repositorio es
+`6ED0C32B2C7D3E1D945601BC37C44C9195711376DD1F8273FB78A0365ECD306D`.
+El cotejo local corresponde a una factura física sintética y no incluyó compras,
+retenciones positivas, devoluciones ni facturación electrónica.
 
 La vista previa `GET /api/v1/reporting/ats/preview?year=&month=` requiere `reporting.tax.read`.
 Devuelve el intervalo, los documentos fuente con sus observaciones y los bloqueos generales.

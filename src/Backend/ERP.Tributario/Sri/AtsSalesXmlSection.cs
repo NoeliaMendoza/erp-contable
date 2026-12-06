@@ -7,6 +7,9 @@ public sealed record AtsSalesXmlResult(IReadOnlyList<AtsXmlDetail> Details, IRea
 
 public static class AtsSalesXmlSection
 {
+    // Tabla 4 del ATS: documentos autorizados en ventas, excepto notas de crédito y débito.
+    private const string AuthorizedSalesDocumentCode = "18";
+
     public static AtsSalesXmlResult Build(IReadOnlyList<AtsSourceDocument> documents)
     {
         var issues = new Dictionary<Guid, AtsIssue>();
@@ -54,7 +57,7 @@ public static class AtsSalesXmlSection
                 new XElement("tpIdCliente", group.Key.CounterpartyAtsCode),
                 new XElement("idCliente", group.Key.CustomerNumber),
                 new XElement("parteRelVtas", relatedParty ? "SI" : "NO"),
-                new XElement("tipoComprobante", group.Key.DocumentType),
+                new XElement("tipoComprobante", AuthorizedSalesDocumentCode),
                 new XElement("tipoEmision", group.Key.EmissionType),
                 new XElement("numeroComprobantes", group.Count()),
                 Money("baseNoGraIva", group.Sum(row => row.Fiscal.NotSubjectBase)),
