@@ -9,18 +9,22 @@ public sealed record AtsPreviewIssue(string Code, string Severity, string Messag
 
 public sealed record AtsPreviewDocument(string Kind, Guid DocumentId, string? Number, DateOnly Date, decimal Total,
     decimal? Tax, IReadOnlyList<AtsPreviewIssue> Issues, string? CounterpartyAtsCode = null,
-    decimal? IncomeTaxWithheld = null, decimal? VatWithheld = null)
+    decimal? IncomeTaxWithheld = null, decimal? VatWithheld = null, Guid? OriginDocumentId = null)
 {
     public string KindLabel => Kind switch
     {
         "purchase" => "Compra",
         "sale" => "Venta",
         "saleReturn" => "Devolución de venta",
+        "saleCancellation" => "Anulación de venta",
+        "purchaseCorrection" => "Corrección de compra",
         "saleWithholding" => "Retención recibida en venta",
         _ => Kind,
     };
 
     public string Reference => Number ?? DocumentId.ToString("D");
+    public bool HasReportedTotal => Kind is not ("saleCancellation" or "purchaseCorrection");
+    public bool HasOrigin => OriginDocumentId.HasValue;
     public string TotalLabel => Kind switch
     {
         "purchase" => "Costo registrado",

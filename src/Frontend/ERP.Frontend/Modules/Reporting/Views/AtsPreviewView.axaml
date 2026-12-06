@@ -55,8 +55,8 @@
                     <TextBlock Text="{Binding Date, StringFormat='{}{0:dd/MM/yyyy}'}" />
                   </WrapPanel>
                   <WrapPanel>
-                    <TextBlock Text="{Binding TotalLabel}" Margin="0,0,8,0" />
-                    <TextBlock Text="{Binding Total, StringFormat='USD {0:N2}'}" Margin="0,0,12,0" />
+                    <TextBlock Text="{Binding TotalLabel}" Margin="0,0,8,0" IsVisible="{Binding HasReportedTotal}" />
+                    <TextBlock Text="{Binding Total, StringFormat='USD {0:N2}'}" Margin="0,0,12,0" IsVisible="{Binding HasReportedTotal}" />
                     <TextBlock Text="{Binding Tax, StringFormat='IVA: USD {0:N2}'}"
                                IsVisible="{Binding Tax, Converter={x:Static ObjectConverters.IsNotNull}}" />
                     <TextBlock Text="{Binding IncomeTaxWithheld, StringFormat='Retención de renta: USD {0:N2}'}" Margin="12,0,0,0"
@@ -64,6 +64,7 @@
                     <TextBlock Text="{Binding VatWithheld, StringFormat='Retención de IVA: USD {0:N2}'}" Margin="12,0,0,0"
                                IsVisible="{Binding VatWithheld, Converter={x:Static ObjectConverters.IsNotNull}}" />
                   </WrapPanel>
+                  <TextBlock Text="{Binding OriginDocumentId, StringFormat='Documento original: {0}'}" IsVisible="{Binding HasOrigin}" />
                   <TextBlock Text="{Binding CounterpartyAtsCode, StringFormat='Código ATS de identificación (referencia): {0}'}"
                              IsVisible="{Binding CounterpartyAtsCode, Converter={x:Static ObjectConverters.IsNotNull}}" />
                   <ItemsControl ItemsSource="{Binding Issues}">

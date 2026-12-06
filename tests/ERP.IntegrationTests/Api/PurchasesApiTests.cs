@@ -647,6 +647,13 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
         var movement = Assert.Single(kardex.Entries.Items, e => e.MovementId == correction.StockMovementId);
         Assert.Equal(4m, movement.QuantityOut);
         Assert.Equal(confirmed.StockMovementId, movement.SourceDocumentId);
+        var preview = (await andina.GetFromJsonAsync<AtsPreviewResponse>(
+            "/api/v1/reporting/ats/preview?year=2091&month=9&periodReviewed=true", Ct))!;
+        var source = Assert.Single(preview.Documents, row => row.DocumentId == correction.JournalEntryId);
+        Assert.Equal("purchaseCorrection", source.Kind);
+        Assert.Equal(purchase.Id, source.OriginDocumentId);
+        Assert.Contains(source.Issues, issue => issue.Code == "ats_correction_fiscal_support_missing");
+        Assert.False(preview.CanExport);
     }
 
     private static async Task<(PurchaseResponse Purchase, ProductResponse Product)> CreateDraftAsync(

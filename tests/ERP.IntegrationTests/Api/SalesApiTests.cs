@@ -260,6 +260,18 @@ public sealed class SalesApiTests(PostgresFixture db)
         Assert.Contains(reported.Issues, issue => issue.Code == "ats_sale_withholding_group_unavailable");
         var foreignApril = (await pacifico.GetFromJsonAsync<AtsPreviewResponse>(aprilUrl, Ct))!;
         Assert.DoesNotContain(foreignApril.Documents, row => row.DocumentId == withholding.Id);
+
+        using var canceled = await andina.PostAsJsonAsync($"/api/v1/sales/{sale.Id:D}/cancel",
+            new CancelSaleRequest(Guid.NewGuid(), date, "Anulación de prueba", RefundConfirmed: true), Ct);
+        canceled.EnsureSuccessStatusCode();
+        var corrected = (await andina.GetFromJsonAsync<AtsPreviewResponse>(previewUrl + "&periodReviewed=true", Ct))!;
+        var cancellation = Assert.Single(corrected.Documents, row => row.Kind == "saleCancellation" && row.OriginDocumentId == sale.Id);
+        Assert.Contains(cancellation.Issues, issue => issue.Code == "ats_correction_fiscal_support_missing");
+        Assert.False(corrected.CanExport);
+        var unrelated = (await pacifico.GetFromJsonAsync<AtsPreviewResponse>(previewUrl, Ct))!;
+        Assert.DoesNotContain(unrelated.Documents, row => row.DocumentId == cancellation.DocumentId);
+        using var blocked = await andina.PostAsJsonAsync(exportUrl, export, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, blocked.StatusCode);
     }
 
     private async Task<bool> HasAtsExportAsync(Guid tenantId, DateOnly month, string sha256)

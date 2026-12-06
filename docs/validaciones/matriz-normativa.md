@@ -36,6 +36,12 @@ pasó la validación estructural con la copia del XSD, sin diagnósticos. Su SHA
 `4EAB10E89468F2D5848BBD788441887CE926F678667BA5D0DA981B0E01B5E597`. Esta comparación no verifica las
 reglas del programa ATS para septiembre de 2026 en adelante.
 
+El cotejo de campos con el ejemplo oficial de agosto de 2016 confirmó que tres bases de
+USD 1000 producen `totalVentas` y `ventasEstab` de USD 3000. El IVA de USD 140 figura por
+separado y no aumenta esos totales. El XSD descargado del portal coincide byte por byte con
+`sri-ats.xsd`. Se descargó el complemento oficial 1.19.0, distribuido como complemento
+de DIMM. La validación interactiva para un período de septiembre de 2026 en adelante queda pendiente.
+
 La vista previa `GET /api/v1/reporting/ats/preview?year=&month=` requiere `reporting.tax.read`.
 Devuelve el intervalo, los documentos fuente con sus observaciones y los bloqueos generales.
 Las consultas usan el contexto de la empresa activa. El total de compras indica el costo registrado
@@ -83,6 +89,11 @@ si los documentos están completos y el XML pasa el XSD. `POST /api/v1/reporting
 validar y guarda período, versión normativa y huella SHA-256 en `platform.ats_exports` antes de
 entregar el archivo. La tabla registra la generación de la respuesta de exportación. La entrega
 al SRI y el cotejo con su programa quedan fuera de ese evento.
+
+La vista previa incluye los reversos totales de ventas y los reversos totales o parciales de
+compras detectados en Contabilidad. Enlaza el asiento de corrección con el documento original
+y bloquea la exportación cuando falta el comprobante fiscal que permite clasificar la operación.
+Las devoluciones parciales de venta se leen desde Ventas para evitar duplicarlas.
 
 El tipo de identificación de referencia en la vista previa se obtiene de la ficha actual del
 proveedor o cliente, usando la tabla 2 de **TABLAS REFERENCIALES**, filas 23–30. Para el XML se
