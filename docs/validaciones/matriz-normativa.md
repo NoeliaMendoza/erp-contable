@@ -63,6 +63,12 @@ el XML contra el XSD fijado antes de producir los bytes UTF-8. Las pruebas usan 
 comprueban el período vacío, un código obligatorio ausente y un total por establecimiento
 inconsistente. La descarga desde Orvix requiere conectar las fuentes fiscales al generador.
 
+La sección de ventas agrupa las facturas físicas con RUC o cédula por identificación del cliente,
+tipo de comprobante y emisión. Suma las bases, el IVA y las retenciones recibidas que se pueden
+asociar a una factura elegible del mismo mes. En la vista previa, una retención sin factura elegible
+del mes conserva su fecha y muestra un error vinculado al registro. Su clasificación para el XML
+queda pendiente de cotejo con el programa oficial.
+
 El tipo de identificación de referencia en la vista previa se obtiene de la ficha actual del
 proveedor o cliente, usando la tabla 2 de **TABLAS REFERENCIALES**, filas 23–30. Para el XML se
 requiere verificar el tipo y número contra el comprobante fiscal. La tabla diferencia los códigos

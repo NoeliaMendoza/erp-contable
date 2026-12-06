@@ -19,7 +19,11 @@ public sealed class AtsPreviewService(IEnumerable<IAtsDocumentSource> sources)
         foreach (var source in sources)
             documents.AddRange(await source.ListAsync(from, through, ct));
 
-        var ordered = documents.OrderBy(row => row.Date).ThenBy(row => row.Kind, StringComparer.Ordinal)
+        var salesSection = AtsSalesXmlSection.Build(documents);
+        var ordered = documents.Select(row => salesSection.Issues.TryGetValue(row.DocumentId, out var issue)
+                ? row with { Issues = [.. row.Issues, issue] }
+                : row)
+            .OrderBy(row => row.Date).ThenBy(row => row.Kind, StringComparer.Ordinal)
             .ThenBy(row => row.DocumentId).ToArray();
         var issues = new List<AtsIssue>
         {

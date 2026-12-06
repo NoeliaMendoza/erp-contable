@@ -27,9 +27,12 @@ public static class AtsSchemaValidator
             var path = ancestors.Length == 0
                 ? null
                 : "/" + string.Join('/', ancestors.Reverse().Select(node => node.Name.LocalName));
-            var origin = ancestors.Select(node => node.Annotation<AtsXmlDocumentOrigin>()).FirstOrDefault(source => source is not null);
-            issues.Add(new AtsSchemaIssue(args.Message, hasLocation ? location!.LineNumber : null,
-                hasLocation ? location!.LinePosition : null, path, origin));
+            var origins = ancestors.SelectMany(node => node.Annotations<AtsXmlDocumentOrigin>()).Distinct().ToArray();
+            foreach (var origin in origins.Cast<AtsXmlDocumentOrigin?>().DefaultIfEmpty())
+            {
+                issues.Add(new AtsSchemaIssue(args.Message, hasLocation ? location!.LineNumber : null,
+                    hasLocation ? location!.LinePosition : null, path, origin));
+            }
         });
         return issues;
     }

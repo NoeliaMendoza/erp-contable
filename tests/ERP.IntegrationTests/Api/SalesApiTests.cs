@@ -232,6 +232,7 @@ public sealed class SalesApiTests(PostgresFixture db)
         var reported = Assert.Single(april.Documents, row => row.DocumentId == withholding.Id);
         Assert.Equal(sale.Id, reported.OriginDocumentId);
         Assert.Equal(0.50m, reported.IncomeTaxWithheld);
+        Assert.Contains(reported.Issues, issue => issue.Code == "ats_sale_withholding_group_unavailable");
         var foreignApril = (await pacifico.GetFromJsonAsync<AtsPreviewResponse>(aprilUrl, Ct))!;
         Assert.DoesNotContain(foreignApril.Documents, row => row.DocumentId == withholding.Id);
     }

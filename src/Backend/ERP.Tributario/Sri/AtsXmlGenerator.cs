@@ -7,7 +7,10 @@ namespace ERP.Tributario.Sri;
 
 public sealed record AtsXmlInformant(string Ruc, string LegalName);
 
-public sealed record AtsXmlDetail(XElement Element, AtsXmlDocumentOrigin? Origin = null);
+public sealed record AtsXmlDetail(XElement Element, AtsXmlDocumentOrigin? Origin = null)
+{
+    public IReadOnlyList<AtsXmlDocumentOrigin> RelatedOrigins { get; init; } = [];
+}
 
 public sealed record AtsEstablishmentSales(string Code, decimal Total);
 
@@ -82,6 +85,8 @@ public static class AtsXmlGenerator
             var copy = new XElement(detail.Element);
             if (detail.Origin is { } origin)
                 copy.AddAnnotation(origin);
+            foreach (var related in detail.RelatedOrigins)
+                copy.AddAnnotation(related);
             return copy;
         }));
 

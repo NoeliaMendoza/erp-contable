@@ -63,7 +63,12 @@ public sealed class SaleAtsDocumentSource(SalesDbContext db) : IAtsDocumentSourc
                     issues.Add(new AtsIssue("ats_sale_identification_type_missing", "error", "El cliente no tiene un tipo de identificación aplicable al ATS."));
                 if (sale.Subtotal + sale.TaxTotal != sale.Total)
                     issues.Add(new AtsIssue("ats_sale_totals_inconsistent", "error", "El subtotal más los impuestos no coincide con el total registrado."));
-                documents.Add(new AtsSourceDocument("sale", sale.Id, sale.Number, sale.SaleDate, sale.Total, sale.TaxTotal, issues, code));
+                documents.Add(new AtsSourceDocument("sale", sale.Id, sale.Number, sale.SaleDate, sale.Total, sale.TaxTotal, issues, code)
+                {
+                    SaleFiscalData = fiscal is null ? null : new AtsSaleFiscalData(fiscal.CustomerIdentificationNumber,
+                        fiscal.DocumentType, fiscal.EmissionType, fiscal.Establishment, fiscal.RelatedParty, fiscal.NotSubjectBase,
+                        fiscal.ZeroRateBase, fiscal.TaxedBase, fiscal.Vat, fiscal.PaymentMethodCodes),
+                });
             }
 
             documents.AddRange(returns.Select(row => new AtsSourceDocument("saleReturn", row.Id, null, row.ReturnDate, row.Total,
