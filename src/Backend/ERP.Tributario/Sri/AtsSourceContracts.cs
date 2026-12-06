@@ -10,6 +10,9 @@ public sealed record AtsSourceDocument(string Kind, Guid DocumentId, string? Num
 {
     [JsonIgnore]
     public AtsSaleFiscalData? SaleFiscalData { get; init; }
+
+    [JsonIgnore]
+    public AtsXmlDetail? PurchaseXmlDetail { get; init; }
 }
 
 public sealed record AtsSaleFiscalData(string CustomerNumber, string DocumentType, string EmissionType, string Establishment,

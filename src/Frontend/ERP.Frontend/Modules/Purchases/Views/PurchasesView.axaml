@@ -175,6 +175,22 @@
                 </Grid>
                 <views:PurchaseWithholdingView DataContext="{Binding FiscalForm.IncomeWithholding}" />
                 <views:PurchaseWithholdingView DataContext="{Binding FiscalForm.VatWithholding}" />
+                <CheckBox Content="Declarar clasificación de la compra para el ATS"
+                          IsChecked="{Binding FiscalForm.IncludeAtsClassification}" />
+                <StackPanel Spacing="8" IsVisible="{Binding FiscalForm.IncludeAtsClassification}">
+                  <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                    <controls:FormField Label="Proveedor es parte relacionada">
+                      <ComboBox ItemsSource="{Binding FiscalForm.YesNoOptions}" SelectedItem="{Binding FiscalForm.RelatedParty}"
+                                AutomationProperties.Name="Proveedor es parte relacionada" />
+                    </controls:FormField>
+                    <controls:FormField Grid.Column="1" Label="Pago a un proveedor residente">
+                      <ComboBox ItemsSource="{Binding FiscalForm.YesNoOptions}" SelectedItem="{Binding FiscalForm.ResidentPayment}"
+                                AutomationProperties.Name="Pago a un proveedor residente" />
+                    </controls:FormField>
+                  </Grid>
+                  <CheckBox Content="Confirmo que registré todas las retenciones aplicables de esta compra"
+                            IsChecked="{Binding FiscalForm.WithholdingsComplete}" />
+                </StackPanel>
               </StackPanel>
             </StackPanel>
 

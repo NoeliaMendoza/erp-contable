@@ -39,7 +39,9 @@ public sealed record PurchaseFiscalRequest(string DocumentType, string SupportCo
     string Establishment, string EmissionPoint, string Sequential, string Authorization,
     decimal NotSubjectBase, decimal ZeroRateBase, decimal TaxedBase, decimal ExemptBase, decimal Ice, decimal Vat, decimal DocumentTotal,
     IReadOnlyList<string>? PaymentMethodCodes = null, PurchaseWithholdingInput? IncomeWithholding = null,
-    PurchaseWithholdingInput? VatWithholding = null);
+    PurchaseWithholdingInput? VatWithholding = null, PurchaseAtsClassificationInput? AtsClassification = null);
+
+public sealed record PurchaseAtsClassificationInput(bool RelatedParty, bool ResidentPayment, bool WithholdingsComplete);
 
 public sealed record PurchaseWithholdingInput(DateOnly IssueDate, string Establishment, string EmissionPoint,
     string Sequential, string Authorization, IReadOnlyList<PurchaseWithholdingLineInput> Lines);

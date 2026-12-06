@@ -175,22 +175,44 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
         Assert.Equal("ats_income_withholding_total_mismatch",
             (await incorrectWithholding.Content.ReadFromJsonAsync<JsonObject>(Ct))?["code"]?.GetValue<string>());
 
+        var vatWithholding = new PurchaseVatWithholdingRequest(purchaseDate, "001", "002", "000000004", "1234567890",
+            [new("1", 1.50m, 30m, 0.45m)]);
+        using var excessiveVat = await andina.PostAsJsonAsync("/api/v1/purchases", request with
+        {
+            FiscalDocument = fiscal with { VatWithholding = vatWithholding with { Lines = [new("1", 2m, 30m, 0.60m)] } },
+        }, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, excessiveVat.StatusCode);
+        Assert.Equal("ats_vat_withholding_exceeds_invoice_vat",
+            (await excessiveVat.Content.ReadFromJsonAsync<JsonObject>(Ct))?["code"]?.GetValue<string>());
+
         using var registered = await andina.PostAsJsonAsync("/api/v1/purchases", request with
         {
-            FiscalDocument = fiscal with { PaymentMethodCodes = ["01", "20"], IncomeWithholding = withholding },
+            FiscalDocument = fiscal with
+            {
+                PaymentMethodCodes = ["01", "20"],
+                IncomeWithholding = withholding,
+                VatWithholding = vatWithholding,
+                AtsClassification = new(RelatedParty: false, ResidentPayment: true, WithholdingsComplete: true),
+            },
         }, Ct);
         registered.EnsureSuccessStatusCode();
         var fiscalPurchase = (await registered.Content.ReadFromJsonAsync<PurchaseResponse>(Ct))!;
         await ConfirmAsync(andina, $"/api/v1/purchases/{fiscalPurchase.Id:D}/confirm");
         var saved = (await andina.GetFromJsonAsync<PurchaseResponse>($"/api/v1/purchases/{fiscalPurchase.Id:D}", Ct))!;
         Assert.Equal(11.5m, saved.FiscalDocument!.DocumentTotal);
+        Assert.False(saved.FiscalDocument.RelatedParty);
+        Assert.True(saved.FiscalDocument.ResidentPayment);
+        Assert.True(saved.FiscalDocument.WithholdingsComplete);
         Assert.Equal(["01", "20"], saved.FiscalDocument.PaymentMethodCodes);
         Assert.Equal(0.20m, Assert.Single(saved.FiscalDocument.IncomeWithholding!.Lines).Amount);
+        Assert.Equal(0.45m, Assert.Single(saved.FiscalDocument.VatWithholding!.Lines).Amount);
         Assert.Equal(10m, saved.TotalCost);
         var fiscalPreview = (await andina.GetFromJsonAsync<AtsPreviewResponse>(atsUrl, Ct))!;
         var fiscalSource = Assert.Single(fiscalPreview.Documents, row => row.DocumentId == fiscalPurchase.Id);
         Assert.Equal(1.5m, fiscalSource.Tax);
         Assert.Equal(0.20m, fiscalSource.IncomeTaxWithheld);
+        Assert.Equal(0.45m, fiscalSource.VatWithheld);
+        Assert.Contains(fiscalSource.Issues, issue => issue.Code == "ats_purchase_xml_unsupported");
         Assert.DoesNotContain(fiscalSource.Issues, issue => issue.Code == "ats_purchase_support_missing"
             || issue.Code == "ats_purchase_document_type_missing" || issue.Code == "ats_purchase_tax_breakdown_missing");
         using var foreignFiscal = await pacifico.GetAsync($"/api/v1/purchases/{fiscalPurchase.Id:D}", Ct);

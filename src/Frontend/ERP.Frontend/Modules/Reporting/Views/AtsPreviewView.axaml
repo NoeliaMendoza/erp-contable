@@ -54,6 +54,8 @@
                                IsVisible="{Binding Tax, Converter={x:Static ObjectConverters.IsNotNull}}" />
                     <TextBlock Text="{Binding IncomeTaxWithheld, StringFormat='Retención de renta: USD {0:N2}'}" Margin="12,0,0,0"
                                IsVisible="{Binding IncomeTaxWithheld, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <TextBlock Text="{Binding VatWithheld, StringFormat='Retención de IVA: USD {0:N2}'}" Margin="12,0,0,0"
+                               IsVisible="{Binding VatWithheld, Converter={x:Static ObjectConverters.IsNotNull}}" />
                   </WrapPanel>
                   <TextBlock Text="{Binding CounterpartyAtsCode, StringFormat='Código ATS de identificación (referencia): {0}'}"
                              IsVisible="{Binding CounterpartyAtsCode, Converter={x:Static ObjectConverters.IsNotNull}}" />

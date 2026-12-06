@@ -69,6 +69,13 @@ asociar a una factura elegible del mismo mes. En la vista previa, una retención
 del mes conserva su fecha y muestra un error vinculado al registro. Su clasificación para el XML
 queda pendiente de cotejo con el programa oficial.
 
+La sección de compras admite inicialmente facturas de proveedores residentes con RUC.
+`fiscalDocument.atsClassification` recoge la declaración de parte relacionada, pago a residente
+y registro completo de las retenciones aplicables. Para renta e IVA, esta sección admite un
+comprobante de retención compartido emitido en el mes de la compra. Los casos de otro mes o
+comprobantes distintos se identifican en la vista previa. El formulario de Compras captura la
+clasificación de forma explícita.
+
 El tipo de identificación de referencia en la vista previa se obtiene de la ficha actual del
 proveedor o cliente, usando la tabla 2 de **TABLAS REFERENCIALES**, filas 23–30. Para el XML se
 requiere verificar el tipo y número contra el comprobante fiscal. La tabla diferencia los códigos

@@ -18,7 +18,25 @@ public sealed record PurchaseFiscalDocumentRequest(
     [property: JsonRequired] decimal Vat,
     [property: JsonRequired] decimal DocumentTotal,
     IReadOnlyList<string>? PaymentMethodCodes = null,
-    PurchaseIncomeWithholdingRequest? IncomeWithholding = null);
+    PurchaseIncomeWithholdingRequest? IncomeWithholding = null, PurchaseVatWithholdingRequest? VatWithholding = null,
+    PurchaseAtsClassification? AtsClassification = null);
+
+public sealed record PurchaseAtsClassification([property: JsonRequired] bool RelatedParty,
+    [property: JsonRequired] bool ResidentPayment, [property: JsonRequired] bool WithholdingsComplete);
+
+public sealed record PurchaseVatWithholdingRequest(
+    [property: JsonRequired] DateOnly IssueDate,
+    [property: JsonRequired] string Establishment,
+    [property: JsonRequired] string EmissionPoint,
+    [property: JsonRequired] string Sequential,
+    [property: JsonRequired] string Authorization,
+    [property: JsonRequired] IReadOnlyList<PurchaseVatWithholdingLineRequest> Lines);
+
+public sealed record PurchaseVatWithholdingLineRequest(
+    [property: JsonRequired] string Code,
+    [property: JsonRequired] decimal Basis,
+    [property: JsonRequired] decimal Rate,
+    [property: JsonRequired] decimal Amount);
 
 public sealed record PurchaseIncomeWithholdingRequest(
     [property: JsonRequired] DateOnly IssueDate,

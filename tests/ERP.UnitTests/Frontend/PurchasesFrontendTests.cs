@@ -96,6 +96,10 @@ public sealed class PurchasesFrontendTests
             form.Vat = 4.5m;
             form.DocumentTotal = 34.5m;
             form.PaymentMethodCodes = "01, 20";
+            form.IncludeAtsClassification = true;
+            form.RelatedParty = "No";
+            form.ResidentPayment = "Sí";
+            form.WithholdingsComplete = true;
             if (withhold)
             {
                 var air = form.IncomeWithholding;
@@ -165,6 +169,10 @@ public sealed class PurchasesFrontendTests
             Assert.Equal("000000012", fiscalBody.GetProperty("sequential").GetString());
             Assert.Equal(4.5m, fiscalBody.GetProperty("vat").GetDecimal());
             Assert.Equal(34.5m, fiscalBody.GetProperty("documentTotal").GetDecimal());
+            var classification = fiscalBody.GetProperty("atsClassification");
+            Assert.False(classification.GetProperty("relatedParty").GetBoolean());
+            Assert.True(classification.GetProperty("residentPayment").GetBoolean());
+            Assert.True(classification.GetProperty("withholdingsComplete").GetBoolean());
             Assert.Equal(["01", "20"], fiscalBody.GetProperty("paymentMethodCodes").EnumerateArray().Select(item => item.GetString()));
             var incomeWithholding = fiscalBody.GetProperty("incomeWithholding");
             if (withhold)

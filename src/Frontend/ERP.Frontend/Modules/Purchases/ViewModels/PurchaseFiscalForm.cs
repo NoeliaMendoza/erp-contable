@@ -22,6 +22,11 @@ public sealed partial class PurchaseFiscalForm : ObservableObject
     [ObservableProperty] public partial decimal? Vat { get; set; }
     [ObservableProperty] public partial decimal? DocumentTotal { get; set; }
     [ObservableProperty] public partial string? PaymentMethodCodes { get; set; }
+    public IReadOnlyList<string> YesNoOptions { get; } = ["Sí", "No"];
+    [ObservableProperty] public partial bool IncludeAtsClassification { get; set; }
+    [ObservableProperty] public partial string? RelatedParty { get; set; }
+    [ObservableProperty] public partial string? ResidentPayment { get; set; }
+    [ObservableProperty] public partial bool WithholdingsComplete { get; set; }
 
     internal PurchaseFiscalRequest? Read(PurchaseWithholdingInput? incomeWithholding, PurchaseWithholdingInput? vatWithholding)
     {
@@ -32,10 +37,16 @@ public sealed partial class PurchaseFiscalForm : ObservableObject
             || ExemptBase is not { } exempt || Ice is not { } ice || Vat is not { } vat || DocumentTotal is not { } total)
             return null;
 
+        if (IncludeAtsClassification && (RelatedParty is null || ResidentPayment is null))
+            return null;
+
+        var classification = IncludeAtsClassification
+            ? new PurchaseAtsClassificationInput(RelatedParty == YesNoOptions[0], ResidentPayment == YesNoOptions[0], WithholdingsComplete)
+            : null;
         return new PurchaseFiscalRequest(DocumentType.Trim(), SupportCode.Trim(), DateOnly.FromDateTime(date),
             Establishment.Trim(), EmissionPoint.Trim(), Sequential.Trim(), Authorization.Trim(),
             notSubject, zeroRate, taxed, exempt, ice, vat, total,
             string.IsNullOrWhiteSpace(PaymentMethodCodes) ? [] : PaymentMethodCodes.Split(',', StringSplitOptions.TrimEntries),
-            incomeWithholding, vatWithholding);
+            incomeWithholding, vatWithholding, classification);
     }
 }
