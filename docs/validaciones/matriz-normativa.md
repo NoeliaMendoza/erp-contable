@@ -42,6 +42,12 @@ separado y no aumenta esos totales. El XSD descargado del portal coincide byte p
 `sri-ats.xsd`. Se descargó el complemento oficial 1.19.0, distribuido como complemento
 de DIMM. La validación interactiva para un período de septiembre de 2026 en adelante queda pendiente.
 
+Para ese cotejo se incluye el [XML sintético de septiembre de 2026](ejemplos/ats-2026-09-sintetico.xml).
+Contiene una factura física con base gravada de USD 100, IVA de USD 15 y ventas del
+establecimiento 001 de USD 100. Una prueba reproduce el XML con el generador y lo valida
+contra el XSD fijado. Las identificaciones son datos de prueba con dígitos verificadores
+consistentes. El archivo se usa para importación local en DIMM, sin presentación al SRI.
+
 La vista previa `GET /api/v1/reporting/ats/preview?year=&month=` requiere `reporting.tax.read`.
 Devuelve el intervalo, los documentos fuente con sus observaciones y los bloqueos generales.
 Las consultas usan el contexto de la empresa activa. El total de compras indica el costo registrado

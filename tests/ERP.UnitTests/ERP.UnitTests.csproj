@@ -6,6 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
+    <None Include="../../docs/validaciones/ejemplos/ats-2026-09-sintetico.xml"
+          Link="Fixtures/ats-2026-09-sintetico.xml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Backend\ERP.Tributario\ERP.Tributario.csproj" />
