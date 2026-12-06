@@ -515,6 +515,43 @@ public sealed class SalesFrontendTests
             request.RequestUri!.PathAndQuery.StartsWith("/api/v1/sales?", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task Retenciones_recibidas_valida_guarda_y_muestra_un_reintento_una_sola_vez()
+    {
+        var (vm, requests) = CreateViewModel(["sales.invoices.read", "sales.invoices.issue"], out _);
+        await WaitForIdleAsync(vm);
+        var sale = Assert.Single(vm.Sales);
+        await vm.OpenWithholdingsCommand.ExecuteAsync(sale);
+        Assert.Equal(sale, vm.WithholdingSale);
+        Assert.Empty(vm.ReceivedWithholdings);
+        var path = $"/api/v1/sales/{sale.Id:D}/received-withholdings";
+
+        await vm.RegisterWithholdingCommand.ExecuteAsync(null);
+        Assert.NotNull(vm.ErrorMessage);
+        Assert.DoesNotContain(requests, req => req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == path);
+
+        vm.WithholdingDate = new DateTime(2026, 12, 5);
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            vm.WithholdingAuthorization = "1234567890";
+            vm.WithholdingIncomeTax = 0.50m;
+            await vm.RegisterWithholdingCommand.ExecuteAsync(null);
+            Assert.Null(vm.ErrorMessage);
+            Assert.Equal("Retención guardada.", vm.WithholdingMessage);
+        }
+
+        Assert.Equal(0.50m, Assert.Single(vm.ReceivedWithholdings).IncomeTax);
+        var posts = requests.Where(req => req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == path).ToArray();
+        Assert.Equal(2, posts.Length);
+        var payload = await posts[0].Content!.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var json = JsonDocument.Parse(payload);
+        Assert.Equal("2026-12-05", json.RootElement.GetProperty("withholdingDate").GetString());
+        Assert.Equal("1234567890", json.RootElement.GetProperty("authorization").GetString());
+        Assert.Equal(0.50m, json.RootElement.GetProperty("incomeTax").GetDecimal());
+        vm.CloseWithholdingsCommand.Execute(null);
+        Assert.Null(vm.WithholdingSale);
+    }
+
     private static (SalesViewModel ViewModel, List<HttpRequestMessage> Requests) CreateViewModel(
         IReadOnlyList<string> permissions,
         out SessionState session,
@@ -533,6 +570,12 @@ public sealed class SalesFrontendTests
             }
 
             var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/received-withholdings", StringComparison.Ordinal))
+            {
+                var item = new ReceivedWithholdingItem(CustomerId, Guid.Parse(path.Split('/')[4]), new DateOnly(2026, 12, 5),
+                    "1234567890", 0.50m, 0m);
+                return Json(HttpStatusCode.OK, request.Method == HttpMethod.Get ? "[]" : JsonSerializer.Serialize(item));
+            }
             if (request.Method == HttpMethod.Post && path == "/api/v1/sales/confirm")
             {
                 return failConfirmation

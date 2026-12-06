@@ -44,6 +44,14 @@ public sealed record SaleFiscalInput(string DocumentType, string EmissionType, s
     string Sequential, string Authorization, bool RelatedParty, decimal NotSubjectBase, decimal ZeroRateBase, decimal TaxedBase,
     decimal Vat, IReadOnlyList<string> PaymentMethodCodes);
 
+public sealed record ReceivedWithholdingInput(DateOnly WithholdingDate, string Authorization, decimal IncomeTax, decimal Vat);
+
+public sealed record ReceivedWithholdingItem(Guid Id, Guid SaleId, DateOnly WithholdingDate, string Authorization,
+    decimal IncomeTax, decimal Vat)
+{
+    public string Display => $"{WithholdingDate:dd/MM/yyyy} · Autorización {Authorization} · Renta USD {IncomeTax:N2} · IVA USD {Vat:N2}";
+}
+
 public sealed record SaleLineResponse(Guid Id, Guid ProductId, string Sku, string Name, decimal Quantity,
     decimal UnitPrice, decimal Discount, decimal TaxRate, decimal TaxAmount, decimal LineTotal)
 {
@@ -57,6 +65,7 @@ public sealed record SaleResponse(Guid Id, string Number, string CustomerName, G
     IReadOnlyList<SaleLineResponse> Lines, bool IsCredit = false, DateOnly? DueDate = null)
 {
     public bool CanBeCorrected => Status == "Confirmed" && ElectronicStatus == "NotRequested";
+    public bool IsConfirmed => Status == "Confirmed";
     public string PaymentLabel => IsCredit ? $"Crédito · vence {DueDate:dd/MM/yyyy}" : "Contado";
 
     public string ElectronicStatusLabel => ElectronicStatus switch
@@ -165,6 +174,13 @@ public sealed class SalesApi(ErpApiClient api)
 
     public Task<SaleResponse> GetAsync(Guid id, CancellationToken ct = default) =>
         api.GetAsync<SaleResponse>($"api/v1/sales/{id}", ct);
+
+    public Task<List<ReceivedWithholdingItem>> ListReceivedWithholdingsAsync(Guid saleId, CancellationToken ct = default) =>
+        api.GetAsync<List<ReceivedWithholdingItem>>($"api/v1/sales/{saleId:D}/received-withholdings", ct);
+
+    public Task<ReceivedWithholdingItem> RegisterReceivedWithholdingAsync(Guid saleId, ReceivedWithholdingInput input,
+        CancellationToken ct = default) =>
+        api.SendJsonAsync<ReceivedWithholdingItem>(HttpMethod.Post, $"api/v1/sales/{saleId:D}/received-withholdings", input, ct);
 
     public Task<PagedResult<SaleResponse>> ListSalesAsync(int page, int pageSize, string? search,
         CancellationToken ct = default) => ListSalesAsync(page, pageSize, search, null, null, ct);

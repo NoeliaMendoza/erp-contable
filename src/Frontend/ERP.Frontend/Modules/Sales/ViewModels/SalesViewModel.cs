@@ -56,6 +56,13 @@ public sealed partial class SalesViewModel : ViewModelBase
     [ObservableProperty] public partial CustomerStatement? Statement { get; set; }
     [ObservableProperty] public partial string SearchText { get; set; } = string.Empty;
     [ObservableProperty] public partial string? SelectedStatus { get; set; }
+    [ObservableProperty] public partial SaleResponse? WithholdingSale { get; private set; }
+    [ObservableProperty] public partial DateTime? WithholdingDate { get; set; }
+    [ObservableProperty] public partial string? WithholdingAuthorization { get; set; }
+    [ObservableProperty] public partial decimal? WithholdingIncomeTax { get; set; } = 0m;
+    [ObservableProperty] public partial decimal? WithholdingVat { get; set; } = 0m;
+    [ObservableProperty] public partial string? WithholdingMessage { get; private set; }
+    public ObservableCollection<ReceivedWithholdingItem> ReceivedWithholdings { get; } = [];
     public IReadOnlyList<string> SaleStatuses { get; } = ["Todos", "Confirmed", "Draft"];
 
     [ObservableProperty]
@@ -268,6 +275,57 @@ public sealed partial class SalesViewModel : ViewModelBase
                 sale.Lines.Select(l => new CorrectionLineInput(l.Id, l.Name, l.Quantity)).ToList());
         }
     }
+
+    [RelayCommand]
+    private Task OpenWithholdingsAsync(SaleResponse? sale) => RunAsync(async () =>
+    {
+        if (!CanRead || sale is not { IsConfirmed: true })
+            return;
+
+        CloseWithholdings();
+        var items = await _api.ListReceivedWithholdingsAsync(sale.Id);
+        foreach (var item in items)
+            ReceivedWithholdings.Add(item);
+        WithholdingDate = DateTime.Today;
+        WithholdingAuthorization = null;
+        WithholdingIncomeTax = 0m;
+        WithholdingVat = 0m;
+        WithholdingSale = sale;
+    });
+
+    [RelayCommand]
+    private void CloseWithholdings()
+    {
+        WithholdingSale = null;
+        WithholdingMessage = null;
+        ReceivedWithholdings.Clear();
+    }
+
+    [RelayCommand]
+    private Task RegisterWithholdingAsync() => RunAsync(async () =>
+    {
+        if (!CanConfirm || WithholdingSale is not { } sale)
+            return;
+
+        WithholdingMessage = null;
+        var authorization = WithholdingAuthorization?.Trim() ?? string.Empty;
+        if (WithholdingDate is not { } date || authorization.Length is < 10 or > 49 || !authorization.All(char.IsAsciiDigit)
+            || WithholdingIncomeTax is not { } incomeTax || WithholdingVat is not { } vat
+            || incomeTax < 0m || vat < 0m || incomeTax + vat == 0m)
+        {
+            ErrorMessage = "Indique la fecha, la autorización y al menos un importe positivo de retención.";
+            return;
+        }
+
+        var item = await _api.RegisterReceivedWithholdingAsync(sale.Id,
+            new ReceivedWithholdingInput(DateOnly.FromDateTime(date), authorization, incomeTax, vat));
+        if (!ReceivedWithholdings.Any(row => row.Id == item.Id))
+            ReceivedWithholdings.Add(item);
+        WithholdingAuthorization = null;
+        WithholdingIncomeTax = 0m;
+        WithholdingVat = 0m;
+        WithholdingMessage = "Retención guardada.";
+    });
 
     [RelayCommand]
     private Task LoadSalesAsync() => RunAsync(LoadSalesCoreAsync);
