@@ -141,7 +141,7 @@ public sealed partial class ShellViewModel : ViewModelBase
         }
 
         var reporting = AddGroup("Reportes", "◫");
-         if (session.EnabledFeatures.Contains("reporting") && session.Can("reporting.tax.read"))
+        if (session.EnabledFeatures.Contains("reporting") && session.Can("reporting.tax.read"))
         {
             AddEntry(reporting, "Anexo ATS", "◫", pages.AtsPreview);
         }
