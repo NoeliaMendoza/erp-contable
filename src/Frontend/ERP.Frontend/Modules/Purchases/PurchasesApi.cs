@@ -1,3 +1,4 @@
+using ERP.Frontend.Modules.Ui.ViewModels;
 using ERP.Frontend.Shared.Api;
 
 namespace ERP.Frontend.Modules.Purchases;
@@ -29,19 +30,23 @@ public sealed record SaveSupplier(
 
 public sealed record ChangeSupplierStatus(bool IsActive);
 
-public sealed record PurchaseLineRequest(Guid ProductId, decimal Quantity, decimal UnitCost);
+public sealed record PurchaseLotRequest(string LotCode, decimal Quantity, DateOnly ExpirationDate);
+
+public sealed record PurchaseLineRequest(Guid ProductId, decimal Quantity, decimal UnitCost,
+    IReadOnlyList<PurchaseLotRequest>? Lots = null, IReadOnlyList<string>? SerialNumbers = null);
 
 public sealed record RegisterPurchaseRequest(Guid SupplierId, DateOnly? PurchaseDate,
-    IReadOnlyList<PurchaseLineRequest> Lines);
+    IReadOnlyList<PurchaseLineRequest> Lines, DateOnly? DueDate = null, Guid? WarehouseId = null);
 
 public sealed record PurchaseLineItem(Guid Id, Guid ProductId, string Code, string Name, string UnitCode,
     decimal Quantity, decimal UnitCost, decimal LineCost);
 
 public sealed record PurchaseItem(Guid Id, string Number, Guid SupplierId, string SupplierName,
     DateOnly PurchaseDate, Guid WarehouseId, string Status, decimal TotalCost,
-    Guid? StockMovementId, Guid? JournalEntryId, IReadOnlyList<PurchaseLineItem> Lines)
+    Guid? StockMovementId, Guid? JournalEntryId, IReadOnlyList<PurchaseLineItem> Lines, DateOnly? DueDate = null)
 {
     public bool IsDraft => Status == "Draft";
+    public bool IsConfirmed => Status == "Confirmed";
 
     public string StatusLabel => Status switch
     {
@@ -51,14 +56,79 @@ public sealed record PurchaseItem(Guid Id, string Number, Guid SupplierId, strin
     };
 }
 
+public sealed record PayableDocument(Guid Id, string Number, Guid SupplierId, string SupplierName,
+    DateOnly PurchaseDate, DateOnly DueDate, decimal TotalCost, decimal Balance);
+
+public sealed record SupplierBalance(Guid SupplierId, string SupplierName, decimal Balance, int PendingDocuments);
+
+public sealed record RegisterPurchasePayment(Guid IdempotencyKey, decimal Amount, DateOnly? PaymentDate,
+    string? Method = null, Guid? BankAccountId = null, string? Reference = null);
+
+public sealed record PurchasePayment(Guid Id, Guid PurchaseId, DateOnly PaymentDate,
+    decimal Amount, decimal BalanceAfter, Guid JournalEntryId,
+    string Method = "Cash", Guid? BankAccountId = null, string? Reference = null);
+
+public sealed record PurchaseBankAccount(Guid Id, string Name, string LastFour, bool IsActive)
+{
+    public string Label => $"{Name} · •••• {LastFour}{(IsActive ? string.Empty : " (inactiva)")}";
+}
+
+public sealed record PayablesAging(decimal Current, decimal Days1To30, decimal Days31To60, decimal Days61To90, decimal Over90);
+
+public sealed record SupplierStatementDocument(Guid Id, string Number, DateOnly PurchaseDate, DateOnly DueDate,
+    decimal TotalCost, decimal Paid, decimal Balance);
+
+public sealed record SupplierStatement(Guid SupplierId, string SupplierName, DateOnly AsOf,
+    decimal TotalCredit, decimal TotalPaid, decimal Outstanding, PayablesAging Aging, PagedResult<SupplierStatementDocument> Documents);
+
 /// <summary>Cliente del módulo Compras sobre el cliente HTTP autenticado y tenant-aware compartido.</summary>
 public sealed class PurchasesApi(ErpApiClient api)
 {
+    public async Task<DocumentCorrectionResult> CorrectAsync(Guid id, DocumentCorrectionRequest request)
+    {
+        var result = await api.SendJsonAsync<PurchaseCorrectionResult>(HttpMethod.Post,
+            $"api/v1/purchases/{id:D}/{(request.IsFull ? "cancel" : "returns")}", new
+            {
+                request.CorrectionId,
+                request.Date,
+                request.Reason,
+                SupplierCreditNoteReference = request.SupplierReference,
+                RefundConfirmed = true,
+                Lines = request.Lines.Select(l => new { PurchaseLineId = l.LineId, l.Quantity, l.Lots, l.SerialNumbers }).ToList(),
+            });
+        return new DocumentCorrectionResult(result.StockMovementId, result.JournalEntryId, result.TotalCost);
+    }
+
+    private sealed record PurchaseCorrectionResult(Guid StockMovementId, Guid JournalEntryId, decimal TotalCost);
+
     public Task<PurchaseItem> RegisterPurchaseAsync(RegisterPurchaseRequest request, CancellationToken ct = default) =>
         api.SendJsonAsync<PurchaseItem>(HttpMethod.Post, "api/v1/purchases", request, ct);
 
     public Task<PurchaseItem> ConfirmPurchaseAsync(Guid id, CancellationToken ct = default) =>
         api.SendJsonAsync<PurchaseItem>(HttpMethod.Post, $"api/v1/purchases/{id:D}/confirm", new { }, ct);
+
+    public Task<PagedResult<PayableDocument>> ListPayableDocumentsAsync(int page, int pageSize, Guid? supplierId,
+        CancellationToken ct = default)
+    {
+        var supplier = supplierId is { } id ? $"&supplierId={id:D}" : string.Empty;
+        return api.GetAsync<PagedResult<PayableDocument>>($"api/v1/purchase-payables/documents?page={page}&pageSize={pageSize}{supplier}", ct);
+    }
+
+    public Task<PagedResult<SupplierBalance>> ListSupplierBalancesAsync(int page, int pageSize, bool includeSettled = false,
+        CancellationToken ct = default) =>
+        api.GetAsync<PagedResult<SupplierBalance>>($"api/v1/purchase-payables/suppliers?page={page}&pageSize={pageSize}&includeSettled={includeSettled.ToString().ToLowerInvariant()}", ct);
+
+    public Task<SupplierStatement> GetSupplierStatementAsync(Guid id, DateOnly? asOf, int page, int pageSize, CancellationToken ct = default)
+    {
+        var cutoff = asOf is { } date ? $"&asOf={date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}" : string.Empty;
+        return api.GetAsync<SupplierStatement>($"api/v1/purchase-payables/suppliers/{id:D}/statement?page={page}&pageSize={pageSize}{cutoff}", ct);
+    }
+
+    public Task<IReadOnlyList<PurchaseBankAccount>> ListPaymentBanksAsync(CancellationToken ct = default) =>
+        api.GetAsync<IReadOnlyList<PurchaseBankAccount>>("api/v1/purchase-bank-accounts", ct);
+
+    public Task<PurchasePayment> RegisterPaymentAsync(Guid purchaseId, RegisterPurchasePayment request, CancellationToken ct = default) =>
+        api.SendJsonAsync<PurchasePayment>(HttpMethod.Post, $"api/v1/purchase-payables/documents/{purchaseId:D}/payments", request, ct);
 
     public Task<PagedResult<PurchaseItem>> ListPurchasesAsync(int page, int pageSize, string? search,
         string? status, CancellationToken ct = default)

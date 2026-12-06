@@ -73,11 +73,25 @@ public sealed class ProductService(InventoryDbContext db, ITenantContext tenant,
     public Task<ProductResponse> UpdateAsync(Guid id, SaveProductRequest request, CancellationToken cancellationToken) =>
         db.InTenantTransactionAsync(async ct =>
         {
+            var tenantId = tenant.RequireTenantId();
+            await db.Database.ExecuteSqlAsync(
+                $"SELECT id FROM inventory.products WHERE tenant_id = {tenantId} AND id = {id} FOR UPDATE", ct);
             var product = await FindAsync(id, ct);
+            var data = ToData(request) with
+            {
+                TrackingMode = request.TrackingMode is null ? product.TrackingMode : ParseTrackingMode(request.TrackingMode),
+            };
+            if (product.TrackingMode != data.TrackingMode
+                && await db.InventoryMovementLines.AsNoTracking().AnyAsync(l => l.ProductId == id, ct))
+            {
+                throw new ConflictException("product_tracking_mode_locked",
+                    "No se puede cambiar el modo de trazabilidad de un artículo que ya registra movimientos.");
+            }
+
             var unit = await RequireAssignableUnitAsync(request.UnitId, product.UnitId, ct);
             var category = await RequireAssignableCategoryAsync(request.CategoryId, product.CategoryId, ct);
             await EnsureCodesAvailableAsync(Product.NormalizeSku(request.Sku), Product.NormalizeBarcode(request.Barcode), id, ct);
-            product.Update(ToData(request), clock.GetUtcNow(), tenant.UserId);
+            product.Update(data, clock.GetUtcNow(), tenant.UserId);
             await SaveAsync(product, ct);
             return ToResponse(product, unit, category);
         }, cancellationToken);
@@ -178,7 +192,12 @@ public sealed class ProductService(InventoryDbContext db, ITenantContext tenant,
 
     private static ProductData ToData(SaveProductRequest r) =>
         new(r.Sku, r.Name, ParseKind(r.Kind), r.UnitId, r.Price, ParseVat(r.VatTreatment),
-            r.CategoryId, r.Barcode, r.Description, r.Cost, r.TracksInventory, r.MinStock);
+            r.CategoryId, r.Barcode, r.Description, r.Cost, r.TracksInventory, r.MinStock, ParseTrackingMode(r.TrackingMode));
+
+    private static InventoryTrackingMode ParseTrackingMode(string? value) =>
+        TrackingModeParser.TryParse(value, out var parsed)
+            ? parsed
+            : throw new DomainException("product_tracking_invalid", "El modo de trazabilidad debe ser None, Lot o Serial.");
 
     private static ProductKind ParseKind(string kind) =>
         KindParser.TryParse(kind, out var parsed)
@@ -201,9 +220,9 @@ public sealed class ProductService(InventoryDbContext db, ITenantContext tenant,
             p.Id, p.Sku, p.Name, p.Kind.ToString(), p.UnitId, u.Code, u.Name, p.Price, p.IsActive,
             p.VatTreatment.ToString(), p.CategoryId,
             db.Categories.Where(c => c.Id == p.CategoryId).Select(c => c.Name).FirstOrDefault(),
-            p.Barcode, p.Description, p.Cost, p.TracksInventory, p.MinStock));
+            p.Barcode, p.Description, p.Cost, p.TracksInventory, p.MinStock, p.TrackingMode.ToString()));
 
     private static ProductResponse ToResponse(Product p, Unit u, Category? c) =>
         new(p.Id, p.Sku, p.Name, p.Kind.ToString(), p.UnitId, u.Code, u.Name, p.Price, p.IsActive,
-            p.VatTreatment.ToString(), p.CategoryId, c?.Name, p.Barcode, p.Description, p.Cost, p.TracksInventory, p.MinStock);
+            p.VatTreatment.ToString(), p.CategoryId, c?.Name, p.Barcode, p.Description, p.Cost, p.TracksInventory, p.MinStock, p.TrackingMode.ToString());
 }

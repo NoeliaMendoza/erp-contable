@@ -20,9 +20,19 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Warehouse> Warehouses => Set<Warehouse>();
 
+    public DbSet<PhysicalCount> PhysicalCounts => Set<PhysicalCount>();
+    public DbSet<ProductionRecipe> ProductionRecipes => Set<ProductionRecipe>();
+    public DbSet<ProductionRecipeComponent> ProductionRecipeComponents => Set<ProductionRecipeComponent>();
+    public DbSet<ProductionOrder> ProductionOrders => Set<ProductionOrder>();
+    public DbSet<ProductionOrderMaterial> ProductionOrderMaterials => Set<ProductionOrderMaterial>();
+
     public DbSet<StockBalance> StockBalances => Set<StockBalance>();
+    public DbSet<StockLotBalance> StockLotBalances => Set<StockLotBalance>();
+    public DbSet<ProductSerial> ProductSerials => Set<ProductSerial>();
     public DbSet<InventoryMovement> InventoryMovements => Set<InventoryMovement>();
     public DbSet<InventoryMovementLineEntity> InventoryMovementLines => Set<InventoryMovementLineEntity>();
+    public DbSet<InventoryMovementLotDetail> InventoryMovementLineLots => Set<InventoryMovementLotDetail>();
+    public DbSet<InventoryMovementSerialDetail> InventoryMovementLineSerials => Set<InventoryMovementSerialDetail>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -56,6 +66,35 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             b.HasIndex(x => x.TenantId).IsUnique().HasFilter("is_default").HasDatabaseName("ux_warehouses_tenant_id_default");
             b.Property(x => x.Code).HasMaxLength(Warehouse.CodeMaxLength).IsRequired();
             b.Property(x => x.Name).HasMaxLength(Warehouse.NameMaxLength).IsRequired();
+        });
+
+        modelBuilder.Entity<PhysicalCount>(b =>
+        {
+            b.ToTable("physical_counts", t =>
+            {
+                t.HasCheckConstraint(
+                    "ck_physical_counts_amounts",
+                    "recorded >= 0 AND counted >= 0 AND unit_cost >= 0 AND balance_sequence >= 0 AND (adjustment_cost IS NULL OR adjustment_cost >= 0)");
+                t.HasCheckConstraint(
+                    "ck_physical_counts_applied_links",
+                    "(applied_at IS NULL AND adjustment_cost IS NULL AND adjustment_id IS NULL AND movement_id IS NULL AND journal_entry_id IS NULL) "
+                    + "OR (applied_at IS NOT NULL AND ((recorded = counted AND adjustment_cost = 0 AND adjustment_id IS NULL AND movement_id IS NULL AND journal_entry_id IS NULL) "
+                    + "OR (recorded <> counted AND adjustment_cost > 0 AND adjustment_id IS NOT NULL AND movement_id IS NOT NULL AND journal_entry_id IS NOT NULL)))");
+            });
+            b.HasKey(x => new { x.TenantId, x.Id });
+            b.HasIndex(x => new { x.TenantId, x.WarehouseId, x.ProductId, x.CreatedAt });
+            b.Property(x => x.Recorded).HasPrecision(18, StockBalance.QuantityScale);
+            b.Property(x => x.Counted).HasPrecision(18, StockBalance.QuantityScale);
+            b.Property(x => x.UnitCost).HasPrecision(18, StockBalance.CostScale);
+            b.Property(x => x.AppliedUnitCost).HasPrecision(18, StockBalance.CostScale);
+            b.Property(x => x.AdjustmentCost).HasPrecision(18, StockBalance.AmountScale);
+            b.Ignore(x => x.Difference);
+            b.HasOne<Product>().WithMany().HasForeignKey(x => new { x.TenantId, x.ProductId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<Warehouse>().WithMany().HasForeignKey(x => new { x.TenantId, x.WarehouseId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<InventoryMovement>().WithMany().HasForeignKey(x => new { x.TenantId, x.MovementId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<StockBalance>(b =>
@@ -93,6 +132,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
         {
             b.ToTable("inventory_movement_lines");
             b.HasKey(x => x.Id);
+            b.HasAlternateKey(x => new { x.TenantId, x.Id });
             b.HasIndex(x => new { x.TenantId, x.MovementId, x.LineNumber }).IsUnique();
             b.HasIndex(x => new { x.TenantId, x.ProductId, x.Sequence });
             b.Property(x => x.Quantity).HasPrecision(18, StockBalance.QuantityScale);
@@ -137,6 +177,8 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
+        ProductionMapping.Configure(modelBuilder);
+        TraceabilityMapping.Configure(modelBuilder);
         base.OnModelCreating(modelBuilder);
     }
 }

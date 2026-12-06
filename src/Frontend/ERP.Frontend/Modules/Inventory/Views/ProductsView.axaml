@@ -11,7 +11,7 @@
       <TextBlock Classes="h1" Text="Productos y servicios" />
     </DockPanel>
     <TextBlock Classes="muted" TextWrapping="Wrap"
-               Text="Catálogo de artículos. Las existencias (stock) aún no se calculan: llegarán con los movimientos de inventario." />
+               Text="Catálogo de artículos con sus atributos comerciales y tributarios. Las existencias, valorización y toma física se gestionan por bodega en Existencias." />
 
     <controls:FeedbackBar IsBusy="{Binding IsBusy}"
                           ErrorMessage="{Binding ErrorMessage}"
@@ -122,8 +122,18 @@
               <TextBox Text="{Binding MinStockText}" PlaceholderText="10" AutomationProperties.Name="Stock mínimo" />
             </controls:FormField.FieldContent>
           </controls:FormField>
-          <TextBlock Grid.Column="2" Classes="muted small" TextWrapping="Wrap" VerticalAlignment="Bottom" Margin="0,0,0,6"
-                     Text="Desmarque si no lleva existencias (por ejemplo, productos por encargo). Los servicios nunca controlan inventario." />
+          <controls:FormField Grid.Column="2" Label="Trazabilidad" IsEnabled="{Binding TracksInventory}">
+            <controls:FormField.FieldContent>
+              <ComboBox ItemsSource="{Binding TrackingModes}" SelectedItem="{Binding SelectedTrackingMode}"
+                        AutomationProperties.Name="Trazabilidad">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:TrackingModeOption">
+                    <TextBlock Text="{Binding Label}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </controls:FormField.FieldContent>
+          </controls:FormField>
         </Grid>
 
         <!-- Descripción y guardar -->
@@ -196,11 +206,7 @@
                 <TextBlock Grid.Column="0" FontWeight="SemiBold" Text="{Binding Sku}" VerticalAlignment="Center" />
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
                   <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Classes="muted small" TextTrimming="CharacterEllipsis">
-                    <Run Text="{Binding CategoryLabel}" />
-                    <Run Text=" · " />
-                    <Run Text="{Binding VatLabel}" />
-                  </TextBlock>
+                  <TextBlock Classes="muted small" Text="{Binding SubtitleLabel}" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
                 <TextBlock Grid.Column="2" Text="{Binding KindLabel}" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="3" Text="{Binding UnitCode}" VerticalAlignment="Center" />

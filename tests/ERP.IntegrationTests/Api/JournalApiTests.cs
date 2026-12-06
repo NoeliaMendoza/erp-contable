@@ -62,6 +62,31 @@ public sealed class JournalApiTests(PostgresFixture db) : IAsyncLifetime
     private Task<PagedResult<JournalEntryResponse>?> ListAsync(HttpClient client, string query = "") =>
         client.GetFromJsonAsync<PagedResult<JournalEntryResponse>>("/api/v1/journal-entries" + query, Ct);
 
+    private async Task<(List<JournalEntryResponse> Items, int PagesFetched)> ListAllAsync(
+        HttpClient client,
+        string filterQuery = "",
+        int pageSize = 100)
+    {
+        var items = new List<JournalEntryResponse>();
+        var page = 1;
+        var pagesFetched = 0;
+
+        while (true)
+        {
+            var prefix = string.IsNullOrEmpty(filterQuery) ? string.Empty : filterQuery + "&";
+            var current = (await ListAsync(client, $"?{prefix}page={page}&pageSize={pageSize}"))!;
+            pagesFetched++;
+            items.AddRange(current.Items);
+
+            if (items.Count >= current.TotalCount || current.Items.Count == 0)
+            {
+                return (items, pagesFetched);
+            }
+
+            page++;
+        }
+    }
+
     [Fact]
     public async Task El_filtro_de_fechas_usa_la_fecha_contable_y_ordena_del_mas_reciente_al_mas_antiguo()
     {
@@ -72,20 +97,29 @@ public sealed class JournalApiTests(PostgresFixture db) : IAsyncLifetime
         var medio = await PostAsync(DevelopmentSeeder.TenantAndinaId, debit, credit, new DateOnly(2026, 2, 10), marca + " medio");
         var nuevo = await PostAsync(DevelopmentSeeder.TenantAndinaId, debit, credit, new DateOnly(2026, 3, 10), marca + " nuevo");
 
-        var rango = await ListAsync(_ana, "?from=2026-02-01&to=2026-03-01&pageSize=100");
-        Assert.DoesNotContain(antiguo, rango!.Items.Select(e => e.Id));
-        Assert.DoesNotContain(nuevo, rango.Items.Select(e => e.Id));
-        Assert.Contains(medio, rango.Items.Select(e => e.Id));
+        var (rango, _) = await ListAllAsync(_ana, "from=2026-02-01&to=2026-03-01");
+        Assert.DoesNotContain(antiguo, rango.Select(e => e.Id));
+        Assert.DoesNotContain(nuevo, rango.Select(e => e.Id));
+        Assert.Contains(medio, rango.Select(e => e.Id));
 
-        var desde = await ListAsync(_ana, "?from=2026-02-10&pageSize=100");
-        Assert.DoesNotContain(antiguo, desde!.Items.Select(e => e.Id));
-        var hasta = await ListAsync(_ana, "?to=2026-02-10&pageSize=100");
-        Assert.DoesNotContain(nuevo, hasta!.Items.Select(e => e.Id));
+        var (desde, _) = await ListAllAsync(_ana, "from=2026-02-10");
+        Assert.DoesNotContain(antiguo, desde.Select(e => e.Id));
+        var (hasta, _) = await ListAllAsync(_ana, "to=2026-02-10");
+        Assert.DoesNotContain(nuevo, hasta.Select(e => e.Id));
 
-        // Los tres asientos de esta prueba deben aparecer del más reciente al más antiguo.
-        var todos = (await ListAsync(_ana, "?pageSize=100"))!.Items
+        // Los tres asientos de esta prueba deben aparecer del más reciente al más antiguo
+        // incluso cuando las filas compartidas superan una sola página.
+        var (todosItems, _) = await ListAllAsync(_ana);
+        var todos = todosItems
             .Where(e => e.Description.StartsWith(marca, StringComparison.Ordinal)).Select(e => e.Id).ToArray();
         Assert.Equal([nuevo, medio, antiguo], todos);
+
+        // Verifica explícitamente el recorrido con más de una página de datos.
+        var (multipaginaItems, paginasRecorridas) = await ListAllAsync(_ana, "from=2026-01-10&to=2026-03-10", pageSize: 2);
+        Assert.True(paginasRecorridas >= 2);
+        var ordenMultipagina = multipaginaItems
+            .Where(e => e.Description.StartsWith(marca, StringComparison.Ordinal)).Select(e => e.Id).ToArray();
+        Assert.Equal([nuevo, medio, antiguo], ordenMultipagina);
     }
 
     [Fact]

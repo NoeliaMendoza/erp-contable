@@ -1,5 +1,6 @@
 using ERP.BuildingBlocks.Security;
 using ERP.Infrastructure.Persistence;
+using ERP.Modules.Accounting.Contracts;
 using ERP.Modules.Purchases.Data;
 using ERP.Modules.Purchases.Services;
 using ERP.Modules.Purchases.Validators;
@@ -24,6 +25,10 @@ public static class PurchasesModule
         services.AddModuleDbContext<PurchasesDbContext>(configuration, PurchasesDbContext.Schema);
         services.AddScoped<SupplierService>();
         services.AddScoped<PurchaseService>();
+        services.AddScoped<PurchasePayablesService>();
+        services.AddScoped<PurchaseBankAccountService>();
+        services.AddScoped<IBankAccountDirectory>(sp => sp.GetRequiredService<PurchaseBankAccountService>());
+        services.AddScoped<PurchaseBankReconciliationService>();
         services.AddValidatorsFromAssemblyContaining<SaveSupplierRequestValidator>();
         services.AddSingleton<IPermissionProvider, PurchasesPermissionProvider>();
         return services;

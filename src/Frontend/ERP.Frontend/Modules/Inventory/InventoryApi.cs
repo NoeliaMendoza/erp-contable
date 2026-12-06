@@ -34,13 +34,24 @@ public sealed record ProductItem(
     string? Description,
     decimal? Cost,
     bool TracksInventory,
-    decimal? MinStock)
+    decimal? MinStock,
+    string TrackingMode = "None")
 {
     public string KindLabel => Kind == "Service" ? "Servicio" : "Producto";
+
+    public bool TracksLots => TrackingMode == "Lot";
+
+    public bool TracksSerials => TrackingMode == "Serial";
 
     public string VatLabel => VatOption.LabelFor(VatTreatment);
 
     public string CategoryLabel => CategoryName ?? "—";
+
+    public bool HasBarcode => !string.IsNullOrWhiteSpace(Barcode);
+
+    public string SubtitleLabel => HasBarcode
+        ? $"{CategoryLabel} · {VatLabel} · Cód. barras: {Barcode}"
+        : $"{CategoryLabel} · {VatLabel}";
 
     public string Status => IsActive ? "Activo" : "Inactivo";
 }
@@ -61,7 +72,8 @@ public sealed record SaveProduct(
     string? Description,
     decimal? Cost,
     bool TracksInventory,
-    decimal? MinStock);
+    decimal? MinStock,
+    string TrackingMode = "None");
 
 /// <summary>
 /// Tratamiento de IVA. El porcentaje NO se muestra ni se guarda aquí: Ventas lo resuelve con la tarifa vigente
@@ -102,7 +114,8 @@ public sealed record StockItem(
     decimal AverageCost,
     decimal TotalValue,
     decimal? MinStock,
-    bool BelowMinimum)
+    bool BelowMinimum,
+    string? Barcode = null)
 {
     private static readonly CultureInfo EcuadorCulture = CultureInfo.GetCultureInfo("es-EC");
 
@@ -112,10 +125,123 @@ public sealed record StockItem(
 
     public string TotalValueLabel => $"USD {TotalValue.ToString("N2", EcuadorCulture)}";
 
+    public bool HasBarcode => !string.IsNullOrWhiteSpace(Barcode);
+
+    public string BarcodeLabel => HasBarcode ? $"Cód. barras: {Barcode}" : string.Empty;
+
     public string Alert => BelowMinimum ? "Bajo el mínimo" : string.Empty;
 }
 
-public sealed record StockReport(WarehouseItem Warehouse, PagedResult<StockItem> Items);
+public sealed record StockReport(WarehouseItem Warehouse, PagedResult<StockItem> Items, decimal? TotalValue = null);
+
+public enum StockAdjustmentDirection
+{
+    Entrada = 1,
+    Salida = 2,
+}
+
+public sealed record SaveStockAdjustment(Guid AdjustmentId, Guid WarehouseId, Guid ProductId,
+    StockAdjustmentDirection Kind, DateOnly Date, decimal Quantity, decimal? UnitCost, string Reason, string OffsetAccountCode);
+
+public sealed record SavePhysicalCount(Guid CountId, Guid WarehouseId, Guid ProductId, decimal Counted);
+
+public sealed record ApplyPhysicalCount(DateOnly? Date, string? OffsetAccountCode, decimal? UnitCost);
+
+public sealed record PhysicalCountItem(
+    Guid Id,
+    decimal Recorded,
+    decimal Counted,
+    decimal Difference,
+    decimal UnitCost,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? AppliedAt,
+    Guid? AdjustmentId,
+    Guid? MovementId,
+    Guid? JournalEntryId,
+    Guid WarehouseId = default,
+    Guid ProductId = default,
+    string ProductSku = "",
+    string ProductName = "",
+    string UnitCode = "",
+    decimal? AdjustmentCost = null,
+    decimal? AppliedUnitCost = null)
+{
+    private static readonly CultureInfo EcuadorCulture = CultureInfo.GetCultureInfo("es-EC");
+
+    public bool Pending => AppliedAt is null;
+
+    public bool HasSurplus => Difference > 0m;
+
+    public bool HasShortage => Difference < 0m;
+
+    public bool HasDifference => Difference != 0m;
+
+    public bool HasMovement => MovementId is not null;
+
+    public string CreatedAtLabel => CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm", EcuadorCulture);
+
+    public string RecordedLabel => FormatQuantity(Recorded, UnitCode);
+
+    public string CountedLabel => FormatQuantity(Counted, UnitCode);
+
+    public string DifferenceLabel => Difference switch
+    {
+        > 0m => $"+{Difference.ToString("0.####", EcuadorCulture)}",
+        < 0m => Difference.ToString("0.####", EcuadorCulture),
+        _ => "0",
+    };
+
+    public string DifferenceKindLabel => Difference switch
+    {
+        > 0m => "Sobrante (entrada)",
+        < 0m => "Faltante (salida)",
+        _ => "Sin diferencia",
+    };
+
+    public decimal EstimatedCost => decimal.Round(Math.Abs(Difference) * UnitCost, 2, MidpointRounding.AwayFromZero);
+
+    public string CostLabel => AdjustmentCost is { } applied
+        ? $"USD {applied.ToString("N2", EcuadorCulture)}"
+        : HasDifference
+            ? $"Est. USD {EstimatedCost.ToString("N2", EcuadorCulture)}"
+            : "USD 0,00";
+
+    public string UnitCostLabel => AppliedUnitCost is { } applied
+        ? $"Costo unitario registrado USD {UnitCost.ToString("N4", EcuadorCulture)} · aplicado USD {applied.ToString("N4", EcuadorCulture)}"
+        : $"Costo unitario registrado USD {UnitCost.ToString("N4", EcuadorCulture)}";
+
+    public string StatusLabel => Pending
+        ? "Pendiente de revisión"
+        : HasDifference
+            ? "Ajuste aplicado"
+            : "Confirmado sin diferencia";
+
+    public string TraceabilityLabel => MovementId is { } mov && AdjustmentId is { } adj && JournalEntryId is { } je
+        ? $"Ajuste {adj:D} · Mov. {mov:D} · Asiento {je:D}"
+        : Pending
+            ? "Revise la diferencia antes de confirmar"
+            : "Verificado sin movimiento";
+
+    public string Summary =>
+        $"{CreatedAtLabel} · registrado {Recorded.ToString("0.####", EcuadorCulture)} · contado {Counted.ToString("0.####", EcuadorCulture)} · diferencia {DifferenceLabel} · {StatusLabel}";
+
+    private static string FormatQuantity(decimal value, string unitCode) =>
+        string.IsNullOrWhiteSpace(unitCode)
+            ? value.ToString("0.####", EcuadorCulture)
+            : $"{value.ToString("0.####", EcuadorCulture)} {unitCode}";
+}
+
+public sealed record StockAdjustmentResult(Guid MovementId, Guid JournalEntryId, decimal TotalCost, bool AlreadyProcessed);
+
+public sealed record KardexLot(string LotCode, DateOnly ExpirationDate, decimal Quantity, decimal ReceiptUnitCost);
+
+public sealed record KardexSerial(string SerialNumber, decimal ReceiptUnitCost);
+
+public sealed record AvailableSerials(IReadOnlyList<KardexSerial> Serials);
+
+public sealed record FefoAllocation(string LotCode, DateOnly ExpirationDate, decimal AllocatedQuantity);
+
+public sealed record FefoProposal(decimal AllocatedQuantity, IReadOnlyList<FefoAllocation> Allocations);
 
 public sealed record KardexEntry(
     Guid MovementId,
@@ -131,10 +257,15 @@ public sealed record KardexEntry(
     decimal? UnitCost,
     decimal LineCost,
     decimal? QuantityAfter,
-    decimal? AverageCostAfter)
+    decimal? AverageCostAfter,
+    IReadOnlyList<KardexLot>? Lots = null,
+    IReadOnlyList<KardexSerial>? Serials = null)
 {
     public string Source => SourceModule switch
     {
+        "inventory" when SourceDocumentType == "adjustment" => "Ajuste",
+        "purchases" when SourceDocumentType == "stock-return" => "Devolución de compra",
+        "sales" when SourceDocumentType == "stock-return" => "Devolución de venta",
         "purchases" => "Compra",
         "sales" => "Venta",
         _ => SourceModule,
@@ -147,6 +278,12 @@ public sealed record KardexEntry(
     public string BalanceLabel => QuantityAfter is { } q ? $"{q:0.####}" : "—";
 
     public string AverageLabel => AverageCostAfter is { } c ? $"{c:0.0000}" : "—";
+
+    public bool HasTraceability => Lots is { Count: > 0 } || Serials is { Count: > 0 };
+
+    public string Traceability => string.Join(" · ", (Lots ?? [])
+        .Select(lot => $"{lot.LotCode} × {lot.Quantity:0.####} · vence {lot.ExpirationDate:dd/MM/yyyy} · costo USD {lot.ReceiptUnitCost:0.0000}")
+        .Concat((Serials ?? []).Select(serial => $"Serie {serial.SerialNumber} · costo USD {serial.ReceiptUnitCost:0.0000}")));
 }
 
 public sealed record Kardex(
@@ -202,6 +339,40 @@ public sealed class InventoryApi(ErpApiClient api)
     public Task<List<WarehouseItem>> ListWarehousesAsync(CancellationToken ct = default) =>
         api.GetAsync<List<WarehouseItem>>("api/v1/warehouses", ct);
 
+    public Task<PagedResult<PhysicalCountItem>> GetPhysicalCountsAsync(
+        Guid warehouseId,
+        Guid? productId,
+        int page,
+        int pageSize = 10,
+        bool? pending = null,
+        CancellationToken ct = default)
+    {
+        var query = $"api/v1/stock/physical-counts?warehouseId={warehouseId:D}&page={page}&pageSize={pageSize}";
+        if (productId is { } pid)
+        {
+            query += $"&productId={pid:D}";
+        }
+
+        if (pending is not null)
+        {
+            query += "&pending=" + (pending.Value ? "true" : "false");
+        }
+
+        return api.GetAsync<PagedResult<PhysicalCountItem>>(query, ct);
+    }
+
+    public Task<PhysicalCountItem> GetPhysicalCountAsync(Guid id, CancellationToken ct = default) =>
+        api.GetAsync<PhysicalCountItem>($"api/v1/stock/physical-counts/{id:D}", ct);
+
+    public Task<PhysicalCountItem> RegisterPhysicalCountAsync(SavePhysicalCount request, CancellationToken ct = default) =>
+        api.SendJsonAsync<PhysicalCountItem>(HttpMethod.Post, "api/v1/stock/physical-counts", request, ct);
+
+    public Task<PhysicalCountItem> ApplyPhysicalCountAsync(Guid id, ApplyPhysicalCount request, CancellationToken ct = default) =>
+        api.SendJsonAsync<PhysicalCountItem>(HttpMethod.Post, $"api/v1/stock/physical-counts/{id:D}/apply", request, ct);
+
+    public Task<StockAdjustmentResult> RegisterAdjustmentAsync(SaveStockAdjustment request, CancellationToken ct = default) =>
+        api.SendJsonAsync<StockAdjustmentResult>(HttpMethod.Post, "api/v1/stock/adjustments", request, ct);
+
     public Task<StockReport> GetStockAsync(Guid? warehouseId, int page, int pageSize, string? search,
         bool? belowMinimum = null, CancellationToken ct = default)
     {
@@ -214,8 +385,26 @@ public sealed class InventoryApi(ErpApiClient api)
         return api.GetAsync<StockReport>(query, ct);
     }
 
-    public Task<Kardex> GetKardexAsync(Guid productId, Guid? warehouseId, int page, int pageSize, CancellationToken ct = default) =>
-        api.GetAsync<Kardex>($"api/v1/products/{productId:D}/kardex?page={page}&pageSize={pageSize}{WarehouseQuery(warehouseId)}", ct);
+    public Task<Kardex> GetKardexAsync(Guid productId, Guid? warehouseId, int page, int pageSize, Guid? movementId = null,
+        CancellationToken ct = default)
+    {
+        var query = $"api/v1/products/{productId:D}/kardex?page={page}&pageSize={pageSize}{WarehouseQuery(warehouseId)}";
+        if (movementId is { } id)
+        {
+            query += $"&movementId={id:D}";
+        }
+
+        return api.GetAsync<Kardex>(query, ct);
+    }
+
+    public Task<AvailableSerials> GetAvailableSerialsAsync(Guid productId, Guid warehouseId) =>
+        api.GetAsync<AvailableSerials>($"api/v1/products/{productId:D}/serials?warehouseId={warehouseId:D}&status=Available");
+
+    public Task<FefoProposal> ProposeFefoAsync(Guid productId, Guid warehouseId, decimal quantity)
+    {
+        var formattedQuantity = quantity.ToString(CultureInfo.InvariantCulture);
+        return api.GetAsync<FefoProposal>($"api/v1/products/{productId:D}/fefo?warehouseId={warehouseId:D}&quantity={formattedQuantity}");
+    }
 
     private static string WarehouseQuery(Guid? warehouseId) => warehouseId is { } id ? $"&warehouseId={id:D}" : string.Empty;
 

@@ -13,27 +13,61 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options, ITe
     public const string Schema = "sales";
     public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<SaleLine> SaleLines => Set<SaleLine>();
+    public DbSet<SaleReturn> SaleReturns => Set<SaleReturn>();
+    public DbSet<SaleReturnLine> SaleReturnLines => Set<SaleReturnLine>();
+    public DbSet<SalesInvoiceSequence> InvoiceSequences => Set<SalesInvoiceSequence>();
     public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<SaleCollection> SaleCollections => Set<SaleCollection>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
         modelBuilder.Entity<Sale>(b =>
         {
-            b.ToTable("sales");
+            b.ToTable("sales", table => table.HasCheckConstraint("ck_sales_credit_due_date",
+                "(is_credit = TRUE AND due_date IS NOT NULL) OR (is_credit = FALSE AND due_date IS NULL)"));
             b.HasAlternateKey(x => new { x.TenantId, x.Id });
             b.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
             b.Property(x => x.Number).HasMaxLength(30).IsRequired();
             b.Property(x => x.CustomerName).HasMaxLength(200).IsRequired();
             b.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            b.HasIndex(x => new { x.TenantId, x.CustomerId, x.DueDate });
+            b.Property(x => x.AccessKey).HasMaxLength(49);
+            b.Property(x => x.EstablishmentCode).HasMaxLength(3);
+            b.Property(x => x.EmissionPointCode).HasMaxLength(3);
+            b.Property(x => x.InvoiceSchemaVersion).HasMaxLength(10);
+            b.HasIndex(x => new { x.TenantId, x.AccessKey }).IsUnique();
             b.Property(x => x.Subtotal).HasPrecision(18, 2);
             b.Property(x => x.TaxTotal).HasPrecision(18, 2);
             b.Property(x => x.Total).HasPrecision(18, 2);
+        });
+        modelBuilder.Entity<SaleCollection>(b =>
+        {
+            b.ToTable("sale_collections", table =>
+            {
+                table.HasCheckConstraint("ck_sale_collections_amount", "amount > 0 AND balance_after >= 0");
+                table.HasCheckConstraint("ck_sale_collections_reference", "length(btrim(reference)) > 0");
+            });
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
+            b.HasIndex(x => new { x.TenantId, x.JournalEntryId }).IsUnique();
+            b.Property(x => x.Amount).HasPrecision(18, 2);
+            b.Property(x => x.BalanceAfter).HasPrecision(18, 2);
+            b.Property(x => x.Reference).HasMaxLength(SaleCollection.ReferenceMaxLength).IsRequired();
+            b.HasOne<Sale>().WithMany().HasForeignKey(x => new { x.TenantId, x.SaleId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<SalesInvoiceSequence>(b =>
+        {
+            b.ToTable("invoice_sequences", t => t.HasCheckConstraint("ck_invoice_sequences_number", "last_number >= 0 AND last_number <= 999999999"));
+            b.HasKey(x => new { x.TenantId, x.EstablishmentId, x.EmissionPointId, x.DocumentTypeCode });
+            b.Property(x => x.DocumentTypeCode).HasMaxLength(2).IsRequired();
         });
         modelBuilder.Entity<SaleLine>(b =>
         {
             b.ToTable("sale_lines");
             b.HasKey(x => x.Id);
+            b.HasAlternateKey(x => new { x.TenantId, x.SaleId, x.Id });
             b.Property(x => x.Sku).HasMaxLength(40).IsRequired();
             b.Property(x => x.Name).HasMaxLength(200).IsRequired();
             b.Property(x => x.Quantity).HasPrecision(18, 4);
@@ -45,12 +79,42 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options, ITe
             b.HasOne<Sale>().WithMany(s => s.Lines).HasForeignKey(x => new { x.TenantId, x.SaleId })
                 .HasPrincipalKey(s => new { s.TenantId, s.Id }).OnDelete(DeleteBehavior.Cascade);
         });
+        modelBuilder.Entity<SaleReturn>(b =>
+        {
+            b.ToTable("sale_returns", t =>
+            {
+                t.HasCheckConstraint("ck_sale_returns_reason", "length(btrim(reason)) > 0");
+                t.HasCheckConstraint("ck_sale_returns_stock_cost", "stock_cost >= 0");
+            });
+            b.HasKey(x => new { x.TenantId, x.Id });
+            b.HasAlternateKey(x => new { x.TenantId, x.SaleId, x.Id });
+            b.Property(x => x.Reason).HasMaxLength(200).IsRequired();
+            b.Property(x => x.StockCost).HasPrecision(18, 2);
+            b.HasOne<Sale>().WithMany().HasForeignKey(x => new { x.TenantId, x.SaleId })
+                .HasPrincipalKey(s => new { s.TenantId, s.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<SaleReturnLine>(b =>
+        {
+            b.ToTable("sale_return_lines", t =>
+            {
+                t.HasCheckConstraint("ck_sale_return_lines_amounts", "quantity > 0 AND subtotal >= 0 AND tax >= 0 AND discount >= 0");
+            });
+            b.HasKey(x => new { x.TenantId, x.SaleReturnId, x.SaleLineId });
+            b.Property(x => x.Quantity).HasPrecision(18, 4);
+            b.Property(x => x.Subtotal).HasPrecision(18, 2);
+            b.Property(x => x.Tax).HasPrecision(18, 2);
+            b.Property(x => x.Discount).HasPrecision(18, 2);
+            b.HasOne<SaleReturn>().WithMany(s => s.Lines).HasForeignKey(x => new { x.TenantId, x.SaleId, x.SaleReturnId })
+                .HasPrincipalKey(s => new { s.TenantId, s.SaleId, s.Id }).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<SaleLine>().WithMany().HasForeignKey(x => new { x.TenantId, x.SaleId, x.SaleLineId })
+                .HasPrincipalKey(s => new { s.TenantId, s.SaleId, s.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
         modelBuilder.Entity<Customer>(b =>
         {
             b.ToTable("customers");
             b.HasAlternateKey(x => new { x.TenantId, x.Id });
             b.HasIndex(x => new { x.TenantId, x.IdentificationType, x.IdentificationNumber }).IsUnique();
-            b.Property(x => x.IdentificationType).HasConversion<string>().HasMaxLength(20);
+            b.Property(x => x.IdentificationType).HasMaxLength(2).IsRequired();
             b.Property(x => x.IdentificationNumber).HasMaxLength(Customer.IdentificationNumberMaxLength).IsRequired();
             b.Property(x => x.Name).HasMaxLength(Customer.NameMaxLength).IsRequired();
             b.Property(x => x.Email).HasMaxLength(Customer.EmailMaxLength);

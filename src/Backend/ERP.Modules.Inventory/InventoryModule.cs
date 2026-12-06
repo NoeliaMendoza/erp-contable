@@ -29,10 +29,15 @@ public static class InventoryModule
         services.AddScoped<CategoryService>();
         services.AddScoped<WarehouseService>();
         services.AddScoped<StockReportService>();
+        services.AddScoped<StockAdjustmentService>();
+        services.AddScoped<PhysicalCountService>();
+        services.AddScoped<ProductionRecipeService>();
+        services.AddScoped<ProductionOrderService>();
         services.AddScoped<IProductCatalog, ProductCatalog>();
         services.AddScoped<InventoryStockService>();
         services.AddScoped<IStockQueryService>(sp => sp.GetRequiredService<InventoryStockService>());
         services.AddScoped<IInventoryMovementService>(sp => sp.GetRequiredService<InventoryStockService>());
+        services.AddScoped<IInventoryReturnService>(sp => sp.GetRequiredService<InventoryStockService>());
         services.AddValidatorsFromAssemblyContaining<SaveUnitRequestValidator>();
         services.AddSingleton<IPermissionProvider, InventoryPermissionProvider>();
         return services;
@@ -41,6 +46,10 @@ public static class InventoryModule
 
 public static class InventoryPermissions
 {
+    public const string ProductionRead = "inventory.production.read";
+    public const string ProductionWrite = "inventory.production.write";
+    public const string ProductionComplete = "inventory.production.complete";
+    public const string ProductionCancel = "inventory.production.cancel";
     public const string UnitsRead = "inventory.units.read";
     public const string UnitsWrite = "inventory.units.write";
     public const string ProductsRead = "inventory.products.read";
@@ -50,7 +59,7 @@ public static class InventoryPermissions
 
     public const string WarehousesManage = "inventory.warehouses.manage";
 
-    /// <summary>Reservado: los movimientos solo los registran Compras y Ventas por contrato, sin endpoint propio.</summary>
+    /// <summary>Permite registrar ajustes de inventario con asiento contable.</summary>
     public const string MovementsRegister = "inventory.movements.register";
 
     /// <summary>Bodegas, existencias y kardex (lectura).</summary>
@@ -61,6 +70,10 @@ public sealed class InventoryPermissionProvider : IPermissionProvider
 {
     public IEnumerable<PermissionDefinition> GetPermissions() =>
     [
+        new(InventoryPermissions.ProductionRead, InventoryModule.Module, "Consultar recetas, órdenes y costos de producción"),
+        new(InventoryPermissions.ProductionWrite, InventoryModule.Module, "Versionar recetas y crear órdenes de producción"),
+        new(InventoryPermissions.ProductionComplete, InventoryModule.Module, "Terminar producción con inventario y asiento"),
+        new(InventoryPermissions.ProductionCancel, InventoryModule.Module, "Anular producción con movimientos inversos"),
         new(InventoryPermissions.UnitsRead, InventoryModule.Module, "Consultar unidades de medida"),
         new(InventoryPermissions.UnitsWrite, InventoryModule.Module, "Crear, editar y desactivar unidades de medida"),
         new(InventoryPermissions.ProductsRead, InventoryModule.Module, "Consultar productos y servicios"),

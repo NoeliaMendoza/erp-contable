@@ -32,7 +32,8 @@ public sealed record ProductResponse(
     string? Description,
     decimal? Cost,
     bool TracksInventory,
-    decimal? MinStock);
+    decimal? MinStock,
+    string TrackingMode = "None");
 
 /// <param name="Kind">"Product" (producto) o "Service" (servicio).</param>
 /// <param name="Price">Precio de venta en USD, máximo 4 decimales, no negativo.</param>
@@ -54,7 +55,8 @@ public sealed record SaveProductRequest(
     string? Description = null,
     decimal? Cost = null,
     bool? TracksInventory = null,
-    decimal? MinStock = null);
+    decimal? MinStock = null,
+    string? TrackingMode = null);
 
 /// <summary>Activar o desactivar (baja lógica). No existe borrado físico. Obligatorio: sin él no se asume false.</summary>
 public sealed record ChangeStatusRequest([property: JsonRequired] bool IsActive);
@@ -81,10 +83,16 @@ public sealed record StockItemResponse(
     decimal AverageCost,
     decimal TotalValue,
     decimal? MinStock,
-    bool BelowMinimum);
+    bool BelowMinimum,
+    string? Barcode = null,
+    string TrackingMode = "None");
 
 /// <summary>Existencias de una bodega con el valor total del inventario mostrado.</summary>
-public sealed record StockReportResponse(WarehouseResponse Warehouse, PagedResult<StockItemResponse> Items);
+public sealed record StockReportResponse(WarehouseResponse Warehouse, PagedResult<StockItemResponse> Items, decimal TotalValue);
+
+public sealed record KardexLotEntryResponse(string LotCode, DateOnly ExpirationDate, decimal Quantity, decimal ReceiptUnitCost);
+
+public sealed record KardexSerialEntryResponse(string SerialNumber, decimal ReceiptUnitCost);
 
 /// <summary>Fila del kardex: una línea de movimiento con el saldo que dejó.</summary>
 /// <param name="Kind">"Entrada" o "Salida".</param>
@@ -103,7 +111,9 @@ public sealed record KardexEntryResponse(
     decimal? UnitCost,
     decimal LineCost,
     decimal? QuantityAfter,
-    decimal? AverageCostAfter);
+    decimal? AverageCostAfter,
+    IReadOnlyList<KardexLotEntryResponse>? Lots = null,
+    IReadOnlyList<KardexSerialEntryResponse>? Serials = null);
 
 /// <summary>Kardex de un artículo en una bodega, del movimiento más antiguo al más reciente.</summary>
 public sealed record KardexResponse(
@@ -115,3 +125,66 @@ public sealed record KardexResponse(
     decimal QuantityOnHand,
     decimal AverageCost,
     PagedResult<KardexEntryResponse> Entries);
+
+// ── Trazabilidad por lotes y series (INV-06) ───────────────────────────────────────────────────
+
+public sealed record StockLotResponse(
+    Guid Id,
+    Guid WarehouseId,
+    Guid ProductId,
+    string LotCode,
+    DateOnly ExpirationDate,
+    decimal QuantityOnHand,
+    bool IsExpired,
+    decimal ReceiptUnitCost,
+    decimal WarehouseAverageCost,
+    decimal TotalValue);
+
+public sealed record ProductLotsResponse(
+    Guid ProductId,
+    string Sku,
+    string Name,
+    string UnitCode,
+    string TrackingMode,
+    WarehouseResponse Warehouse,
+    DateOnly AsOfDate,
+    decimal WarehouseAverageCost,
+    IReadOnlyList<StockLotResponse> Lots);
+
+public sealed record FefoLotProposalItemResponse(
+    Guid LotId,
+    string LotCode,
+    DateOnly ExpirationDate,
+    decimal AvailableQuantity,
+    decimal AllocatedQuantity,
+    decimal ReceiptUnitCost,
+    decimal WarehouseAverageCost);
+
+public sealed record FefoProposalResponse(
+    Guid ProductId,
+    Guid WarehouseId,
+    DateOnly Date,
+    decimal RequestedQuantity,
+    decimal AllocatedQuantity,
+    decimal WarehouseAverageCost,
+    IReadOnlyList<FefoLotProposalItemResponse> Allocations);
+
+public sealed record ProductSerialResponse(
+    Guid Id,
+    Guid ProductId,
+    Guid WarehouseId,
+    string WarehouseCode,
+    string WarehouseName,
+    string SerialNumber,
+    string Status,
+    decimal ReceiptUnitCost,
+    decimal WarehouseAverageCost);
+
+public sealed record ProductSerialsResponse(
+    Guid ProductId,
+    string Sku,
+    string Name,
+    string UnitCode,
+    string TrackingMode,
+    WarehouseResponse? Warehouse,
+    IReadOnlyList<ProductSerialResponse> Serials);

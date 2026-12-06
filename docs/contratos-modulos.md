@@ -74,8 +74,17 @@ se mantiene para cambios posteriores. En el estado actual:
   [modulos/acc04-diseno.md](modulos/acc04-diseno.md) §11.2).
 - **`IAccountingPeriodService`** publicado en `ERP.Modules.Accounting.Contracts` (`FindByDateAsync`,
   `RequireOpenForPostingAsync`, `ListAsync`).
-- **Pendiente fuera de este bloque:** adopción de `IPostingAccountMap` en Ventas y Compras, asientos manuales
-  y balance de comprobación (segundo bloque de #36), y reversos (`ReverseAsync`, #34).
+- **`ITrialBalanceService`** publicado en `ERP.Modules.Accounting.Contracts` (`GetAsync(TrialBalanceQuery, CancellationToken)`):
+  entrega complementaria de #36 para consulta del balance de comprobación (saldo inicial, movimientos del intervalo,
+  saldo final, totales y conciliación con el libro diario) y reutilización en los estados financieros de #55.
+- **`IGeneralLedgerService` y `IFinancialStatementsService`** publicados en `ERP.Modules.Accounting.Contracts` (#55, sobre la
+  base ya integrada del PR #80): libro mayor paginado por cuenta y rango inclusivo, estado de resultados
+  y estado de situación financiera calculados desde `ITrialBalanceService`.
+- **Asientos manuales, balance de comprobación, mayor y estados iniciales** (#36 complementario + #55 para revisión de Noe):
+  API `/api/v1/accounting/{trial-balance,manual-entries,ledger,statements/income-statement,statements/balance-sheet}` y pantallas
+  en el escritorio; reutilizan `IAccountingPostingService.PostAsync` y `ITrialBalanceService`, manteniendo inmutable `/api/v1/journal-entries`.
+- **Pendiente fuera de Contabilidad:** adopción de `IPostingAccountMap` en Ventas y Compras por sus responsables. PR #78 ya
+  incorporó ajustes de inventario, reversos y devoluciones.
 El estado de cada decisión y la revisión requerida por Noe, Compras y Ventas constan en [modulos/acuerdo02-propuesta.md](modulos/acuerdo02-propuesta.md).
 
 ### Entrada y resultado
@@ -403,6 +412,37 @@ existente, cada empresa debe tener cargados sus períodos mensuales (pantalla «
 `POST /api/v1/accounting/periods/generate-year`): nunca se crean automáticamente al contabilizar ni se
 presume abierto un período faltante. No se concede automáticamente `accounting.entries.read` al rol «Consulta».
 
+### Balance de comprobación y asientos manuales (entrega complementaria de #36)
+
+Aunque #36 figura cerrada en el repositorio, esta entrega complementa su alcance para revisión de Noe sin modificar
+tablas ni migraciones existentes (`accounting.accounts`, `accounting.journal_entries`, `accounting.journal_entry_lines`,
+`accounting.accounting_periods`):
+
+| Endpoint / Contrato | Permiso | Comportamiento |
+|---|---|---|
+| `GET /api/v1/accounting/trial-balance?from=&to=&account=&includeZero=` | `accounting.entries.read` | Rango inclusivo `[from, to]`. Calcula **saldo inicial** (`< from`), **movimientos del intervalo** (`[from, to]`) y **saldo final** (`<= to`), totales de columnas y conciliación contra todos los asientos contabilizados (automáticos, manuales, ajustes, devoluciones y reversos totales/parciales). Rango invertido devuelve `422 trial_balance_date_range_invalid`; una sola fecha sin su pareja devuelve `400`. |
+| `ITrialBalanceService.GetAsync(TrialBalanceQuery, CancellationToken)` | Servidor a servidor | Publicado en `ERP.Modules.Accounting.Contracts`; reutilizable directamente por los futuros estados financieros de #55. Incluye `NaturalClosingBalance`, `Totals` filtrados y `Reconciliation.LedgerTotals` globales. |
+| `POST /api/v1/accounting/manual-entries` | `accounting.entries.post` | Contabiliza asientos manuales vía `IAccountingPostingService.PostAsync`. Exige `operationId` (estable ante reintentos), `accountingDate`, `description` y `lines` (`accountCode`, `debit`, `credit`, `memo`). Devuelve `201 Created` si es nuevo y `200 OK` (`alreadyProcessed: true`) en reintento idéntico incluso tras el cierre del período, o `409 posting_idempotency_conflict` si cambia el contenido. |
+
+Reglas de seguridad y trazabilidad para asientos manuales:
+- El servidor impone `TenantId` desde el contexto activo de la sesión, el origen fijo `SourceModule = "accounting"`,
+  `SourceDocumentType = "manual"`, `SourceDocumentId = operationId` e `IdempotencyKey = "accounting:manual:{operationId:D}"`.
+  Los campos ajenos (`tenantId`, `sourceModule`, `sourceDocumentType`) se ignoran o nunca forman parte del contrato, por lo
+  que no se puede elegir empresa ni suplantar documentos de Ventas, Compras o Inventario.
+- `/api/v1/journal-entries` permanece estrictamente de solo lectura (`GET` y `GET /{id}`); `POST/PUT/DELETE` sobre
+  `/api/v1/journal-entries` siguen respondiendo `405 Method Not Allowed`. Los asientos contabilizados nunca se editan ni borran.
+
+### Libro mayor y estados financieros iniciales (ACC-05, #55)
+
+Implementado sobre `feature/accounting-mayor-estados` (partiendo de la base integrada del PR `#80`), sin
+migraciones ni cambios en tablas existentes; reglas contables y ejemplos en [modulos/acc05-mayor-estados.md](modulos/acc05-mayor-estados.md):
+
+| Endpoint / Contrato | Permiso | Comportamiento |
+|---|---|---|
+| `GET /api/v1/accounting/ledger?accountId=&from=&to=&page=&pageSize=` / `IGeneralLedgerService` | `accounting.entries.read` | Saldo anterior (`< from`), movimientos en orden cronológico determinista (`accounting_date, posted_at_utc, journal_entry_id, line_number`) con `RunningBalance` continuo entre páginas y saldo final (`<= to`). Incluye cuentas inactivas con histórico, reversos/devoluciones y excluye borradores; no duplica hijas en padres. `404` si la cuenta no existe o es ajena; `422 general_ledger_date_range_invalid` si `from > to`. |
+| `GET /api/v1/accounting/statements/income-statement?from=&to=` / `IFinancialStatementsService` | `accounting.entries.read` | Calculado desde `ITrialBalanceService` clasificando por `AccountKind` (`Income`: Haber - Debe; `Expense`: Debe - Haber), reflejando cuentas de naturaleza contraria y utilidad/pérdida. `422 income_statement_date_range_invalid` si `from > to`. |
+| `GET /api/v1/accounting/statements/balance-sheet?asOf=` / `IFinancialStatementsService` | `accounting.entries.read` | Una sola consulta a `ITrialBalanceService` con inicio del año fiscal (`1 de enero` del año de `asOf`). Separa `EquityAccountsTotal`, `PriorPeriodsNetResult` (no cerrados `< 1 de enero`) y `CurrentPeriodNetResult` (`[1 de enero, asOf]`) sin duplicarlos, cumpliendo `TotalAssets = TotalLiabilities + TotalEquity`. |
+
 ### Configuración de cuentas y transacción del documento
 
 `posting_account_not_configured` (422) lo lanza hoy **Ventas** (#51) al faltar una función en su mapeo provisional,
@@ -462,12 +502,15 @@ nunca borrarlo ni modificar sus líneas. Fecha, motivo, permiso y período deben
 No se habilita esa operación hasta acordar la corrección del documento y sus efectos sobre inventario;
 un reverso contable por sí solo no anula una venta ni devuelve stock.
 
-ACC-03 y ACC-04 (bloque de períodos y contratos) ya cuentan con pruebas de integración contra PostgreSQL real para:
-recorrido 30/20/12 con IVA 15% y con IVA cero, reintento idéntico y con contenido distinto (incluso tras cerrar
-el período), concurrencia, cierre concurrente con espera acotada y cancelable, aislamiento entre empresas, cuentas
-no disponibles, inmutabilidad de asientos y **rollback completo de documento, stock y asiento en Compras y Ventas**
-ante período inexistente o cerrado (#35 + #36). Siguen pendientes: la adopción de `IPostingAccountMap` por Ventas
-(#51) y Compras (#47), los asientos manuales y balance de comprobación (#36, segundo bloque) y los reversos (#34).
+ACC-03 y ACC-04 (períodos, balance de comprobación y asientos manuales) ya cuentan con pruebas de integración contra
+PostgreSQL real para: recorrido 30/20/12 con IVA 15% y con IVA cero, reintento idéntico y con contenido distinto (incluso
+tras cerrar el período), concurrencia, cierre concurrente con espera acotada y cancelable, aislamiento entre empresas,
+cuentas no disponibles, inmutabilidad de asientos, **rollback completo de documento, stock y asiento en Compras y Ventas**
+ante período inexistente o cerrado (#35 + #36), **balance de comprobación** (fechas límite inclusivas, saldo inicial,
+movimientos, saldo final, períodos sin movimientos, reversos y devoluciones, filtro por cuenta, conciliación y totales) y
+**asientos manuales** (`accounting.entries.post`, identidad estable, control de empresa/origen, validaciones y permisos).
+Quedan fuera de Contabilidad la adopción de `IPostingAccountMap` por Ventas (#51) y Compras (#47) y los estados
+financieros completos (#55).
 
 ## Customers/Identification (Sales)
 
@@ -475,15 +518,16 @@ ACUERDO con Compras (Torres): el catálogo compartido de tipos de identificació
 
 | Valor API | Texto visible | Número máximo | Normalización |
 |---|---|---|---|
-| `Ruc` | RUC | 13 caracteres | Trim; solo dígitos; la estructura ecuatoriana se valida como advertencia |
-| `Cedula` | Cédula | 10 caracteres | Trim; solo dígitos; el validador ecuatoriano se usa como advertencia |
-| `Pasaporte` | Pasaporte | 20 caracteres | Trim; MAYÚSCULAS |
-| `ConsumidorFinal` | Consumidor final | 20 caracteres | Trim; MAYÚSCULAS |
+| `04` | RUC | 13 caracteres | Código SRI; normalización y validación por `EcuadorIdentificationCatalog` |
+| `05` | Cédula | 10 caracteres | Código SRI; normalización y validación por `EcuadorIdentificationCatalog` |
+| `06` | Pasaporte | 20 caracteres | Código SRI; compacta y normaliza a MAYÚSCULAS |
+| `07` | Consumidor final | 13 caracteres | Código SRI; debe ser `9999999999999` |
+| `08` | Identificación del exterior | longitud abierta | Código SRI; compacta espacios y guiones |
 
-El cliente usa el mismo catálogo que los proveedores futuros. `EcuadorIdValidator` nunca rechaza
-un documento por sí solo en esta entrega: su resultado se puede mostrar como advertencia y el
-registro persiste. RUC, cédula, pasaporte y consumidor final son texto; no se usan identificadores
-numéricos ni algoritmos locales como barreras de alta.
+Clientes y Proveedores persisten los códigos del catálogo compartido `EcuadorIdentificationCatalog`.
+La migración convierte los valores antiguos `Ruc`, `Cedula`, `Pasaporte` y `ConsumidorFinal` a
+`04`, `05`, `06` y `07`, respectivamente. RUC y cédula se validan con el catálogo tributario común;
+no se mantiene un enum de identificación propio de Ventas.
 
 Reglas comunes:
 
@@ -634,7 +678,117 @@ el commit y, dentro de una sola transacción:
 Las validaciones de catálogo, precio y stock fallan antes de confirmar el documento. Una respuesta incierta
 (por ejemplo, se cortó la conexión) se reconcilia repitiendo con la **misma clave**; nunca se crea un segundo documento.
 
-PUR-02 guarda primero un borrador. Al confirmar la recepción, Compras abre la transacción y los contextos de
+Compras guarda primero un borrador. En `POST /api/v1/purchases`, un `dueDate` informado registra una compra
+a crédito. El vencimiento debe ser igual o posterior a `purchaseDate`. Omitirlo conserva el flujo al contado.
+La recepción de una compra a crédito debita Inventario y acredita Cuentas por pagar con los códigos resueltos
+por `IPostingAccountMap` para la empresa activa. Compras conserva el código de la cuenta por pagar del asiento
+original para aplicar los pagos al mismo pasivo si el mapeo cambia después.
+
+`GET /api/v1/purchase-payables/documents` lista compras a crédito confirmadas con saldo pendiente, ordenadas
+por vencimiento. Se puede filtrar por `supplierId`. `GET /api/v1/purchase-payables/suppliers` agrupa el saldo y el
+número de documentos pendientes por proveedor. `includeSettled=true` incluye los proveedores con compras a
+crédito ya liquidadas. Ambos listados son paginados y requieren permiso de consulta de compras.
+
+`GET /api/v1/purchase-payables/suppliers/{supplierId}/statement` devuelve el total a crédito, total pagado,
+saldo, antigüedad y documentos paginados del proveedor de la empresa activa. Incluye documentos liquidados.
+`asOf` fija el corte inclusivo de las fechas de compra y pago. Si se omite, se usa la fecha de Ecuador.
+La antigüedad distribuye el saldo por días transcurridos desde el vencimiento, con tramos vigente,
+1–30, 31–60, 61–90 y más de 90 días. Un proveedor de otra empresa devuelve 404.
+
+`POST /api/v1/purchase-payables/documents/{id}/payments` requiere permiso de registro de pagos. Recibe
+`idempotencyKey` (UUID), `amount` (USD positivo, hasta dos decimales) y `paymentDate` opcional. El pago
+debita la cuenta por pagar del asiento original y acredita la cuenta de origen según el medio. Pago y asiento se
+confirman en la misma transacción. Un monto superior al saldo devuelve 422. La misma clave con los mismos
+datos devuelve el pago y el saldo posterior originales. Si se reutiliza con datos distintos, devuelve 409.
+
+El registro de pagos admite `method` con los valores `Cash` y `BankTransfer`. Omitirlo mantiene el pago en
+efectivo y usa la cuenta `Cash`. Una transferencia requiere `bankAccountId` y `reference`, y acredita el
+código contable configurado para esa cuenta bancaria activa de la empresa. Contabilidad valida el código
+al registrar el asiento. Medio, banco y referencia se comparan en los reintentos.
+
+`GET /api/v1/purchase-bank-accounts` lista las cuentas bancarias activas para seleccionar el origen del pago.
+Con el permiso `treasury.banks.manage`, `POST` en esa ruta registra nombre, últimos cuatro dígitos y código
+contable. `PATCH /api/v1/purchase-bank-accounts/{id}/status` cambia su estado y conserva el historial de pagos.
+
+`POST /api/v1/purchase-bank-accounts/{id}/statements/preview` recibe el contenido de un CSV en `csv` y
+requiere `treasury.banks.manage`. El encabezado es `date,reference,amount,description`. Se usa fecha
+`AAAA-MM-DD`, punto decimal y montos negativos para egresos o positivos para ingresos. La vista previa
+devuelve filas aceptadas y observaciones por registro, contando el encabezado como el primero. Detecta
+duplicados dentro del archivo y respecto a importaciones anteriores de la misma cuenta, por fecha,
+referencia sin distinguir mayúsculas y monto. El límite es 1000 movimientos y 256 000 caracteres.
+La vista previa se limita a una cuenta activa de la empresa y no guarda movimientos.
+
+`POST /api/v1/purchase-bank-accounts/{id}/statements/import` recibe el mismo CSV y vuelve a validarlo.
+Las filas inválidas impiden la importación y devuelven 422. Los duplicados se omiten y la respuesta indica
+cuántas filas se importaron y cuántas se omitieron. Las importaciones simultáneas de una cuenta se serializan
+y el índice único protege el extracto ante reintentos. Importar registra movimientos del extracto para
+su conciliación posterior.
+
+Cada fila nueva requiere un período contable abierto para su fecha. Si alguna no lo tiene,
+la importación completa se rechaza con 422. Los duplicados se omiten antes de esa validación,
+de modo que un reintento de un extracto ya importado funciona después del cierre.
+
+La conciliación bancaria usa `/api/v1/purchase-bank-accounts/{bankId}/reconciliation` y requiere
+`treasury.banks.manage`. `GET /api/v1/purchase-bank-accounts/reconciliation` permite seleccionar también
+cuentas inactivas que conservan movimientos históricos. `GET /movements` lista movimientos pendientes y `?reconciled=true` muestra
+los asociados. `GET /payments` lista transferencias registradas para esa cuenta que siguen pendientes.
+Con `?movementId={id}`, devuelve sugerencias para un egreso pendiente de esa cuenta. Filtra por importe
+exacto y fechas a un máximo de siete días de distancia. Prioriza la referencia coincidente sin distinguir
+mayúsculas y después la fecha más cercana. Consultar sugerencias no crea asociaciones.
+Los dos listados son paginados. `POST /movements/{movementId}/match` recibe `paymentId` y registra
+una asociación uno a uno. El movimiento debe ser un egreso de la misma cuenta y por el importe exacto
+del pago. Las fechas y referencias se muestran para revisión manual. Un reintento con la misma pareja
+devuelve el vínculo original. Reutilizar un movimiento o pago en otra asociación devuelve 409.
+La conciliación utiliza el asiento que ya generó el pago.
+
+Ventas registra cobros bancarios de ventas a crédito confirmadas con
+`POST /api/v1/sales/{saleId}/collections` y permiso `sales.receivables.collect`.
+Recibe `idempotencyKey`, `date`, `amount`, `bankAccountId` y `reference`. Valida el saldo,
+la cuenta bancaria activa de la empresa y el período contable. El asiento debita la cuenta del
+banco y acredita la cuenta por cobrar del asiento original de la venta. El cobro y el asiento
+se confirman en la misma transacción. El estado de cuenta resta cobros y devoluciones.
+La cancelación y la devolución de una venta con cobros requieren un flujo de reintegro.
+Contabilidad identifica el asiento con origen `sales/collection` y el UUID del cobro.
+
+`GET /movements/{movementId}/collection-candidates` sugiere cobros de la misma cuenta bancaria por
+importe exacto y hasta siete días de diferencia. Prioriza referencia y fecha.
+`POST /movements/{movementId}/match-collection` recibe `collectionId` y concilia el ingreso con la línea
+bancaria del asiento del cobro. Ambas operaciones se limitan a la empresa activa y requieren `treasury.banks.manage`.
+El vínculo al asiento permite identificar el cobro en `collectionId` sin almacenar una segunda asociación.
+Una asociación nueva exige períodos abiertos para la fecha del movimiento y la fecha del pago.
+El reintento de la pareja original sigue devolviendo el vínculo después del cierre.
+`POST /movements/{movementId}/discard` recibe `reason` de 1 a 250 caracteres y descarta una partida
+pendiente de un período abierto. Guarda el motivo, usuario y fecha del descarte. Repetir el mismo
+motivo devuelve el descarte original. Descartar una partida conciliada o conciliar una descartada
+devuelve 409. `GET /movements?discarded=true` lista las partidas descartadas. Sus importes siguen
+formando parte del movimiento neto del extracto y el resumen las cuenta por separado.
+
+`GET /movements/{movementId}/journal-candidates` consulta líneas contabilizadas de la cuenta del banco
+con importe exacto (Debe menos Haber) y fecha a un máximo de siete días. Prioriza la referencia en
+la descripción o el concepto de la línea y después la fecha más cercana. Excluye los asientos de
+pagos de Compras, que se consultan como transferencias. Devuelve el identificador de asiento y el
+número de línea de cada candidato, además de los datos del documento origen. La consulta no crea vínculos.
+
+`POST /movements/{movementId}/match-journal-line` recibe `journalEntryId` y `lineNumber`. Verifica
+la cuenta contable, el importe con signo y los períodos de ambas fechas. La selección manual puede
+usar fechas fuera del margen de sugerencias. Solo puede asociarse una línea por partida y cada línea
+puede usarse una vez por empresa. Repetir la misma asociación devuelve el vínculo original. Un
+conflicto con otra conciliación o un descarte devuelve 409. La asociación no genera asientos.
+La migración `PurchaseBankJournalReconciliation` agrega las columnas del vínculo y su índice único.
+Para revertirla conservando la integridad de la base, primero deben resolverse los vínculos con
+líneas de asiento que se hayan registrado. La restricción anterior impide revertir si aún existen.
+
+`GET /api/v1/treasury/account-balances?asOf=AAAA-MM-DD` lista las cuentas bancarias habilitadas
+con cuenta contable activa e imputable y la cuenta vigente de Caja, si está configurada y no figura ya
+como banco. Los saldos acumulados se expresan como Debe menos Haber. El endpoint requiere `treasury.banks.manage`.
+`GET /summary?from=AAAA-MM-DD&to=AAAA-MM-DD` bajo la ruta de conciliación devuelve el saldo contable
+inicial y final, el movimiento neto contable, el movimiento neto del extracto y los conteos de
+partidas conciliadas y pendientes del intervalo inclusivo. La diferencia es el movimiento neto
+del extracto menos el movimiento neto contable. El CSV no contiene un saldo bancario de apertura.
+`GET /movements` admite el mismo par de fechas opcional para filtrar tanto pendientes como conciliados.
+Una sola fecha o un intervalo invertido devuelve 422.
+
+Al confirmar la recepción, Compras abre la transacción y los contextos de
 Inventario y Contabilidad se incorporan a ella. Si falla la recepción o el asiento, el documento queda como borrador.
 El reintento de una compra confirmada devuelve los identificadores originales. Ventas también abre una transacción
 compartida al confirmar; el rollback conjunto de documento, stock y asiento está cubierto por prueba de integración
@@ -741,6 +895,30 @@ por nombre ni se usan códigos universales.
 En `POST /api/v1/customers`, `identificationType`, `identificationNumber` y `name` son obligatorios; los datos
 de contacto son opcionales. Las pantallas del escritorio deben usar un cliente registrado y activo para confirmar.
 
+### Ventas: secuenciales y factura simulada (SAL-03 · #37)
+
+`POST /api/v1/sales/confirm` acepta opcionalmente `establishmentId`, `emissionPointId` y
+`simulateElectronicInvoice` (por defecto `false` para mantener compatibilidad). Si se solicita la simulación,
+Ventas consulta el proveedor interno `IElectronicInvoiceIssuerProvider` de `Platform.Contracts`; la empresa,
+RUC y datos del emisor siempre salen del contexto y perfil del servidor. Los IDs permiten elegir una serie
+habilitada; no se acepta RUC ni `tenantId` del cuerpo. Cuando hay más de una serie elegible, el cliente debe
+indicar establecimiento y punto de emisión.
+
+La respuesta `SaleResponse` agrega `invoiceSequential`, `accessKey`, `establishmentCode` y
+`emissionPointCode`. Las transiciones son locales y simuladas (`SimulatedGenerated` → `SimulatedSigned` →
+`SimulatedAuthorized`); no se firma criptográficamente ni se transmite al SRI. El XML validado se conserva
+internamente y no se expone en el DTO. El estado final no acredita firma ni autorización tributaria.
+El contador se particiona por empresa, establecimiento, punto de emisión y tipo de comprobante `01`, y se
+incrementa con bloqueo dentro de la transacción compartida de confirmación. El XSD oficial 2.1.0 y su fuente
+están registrados en [la matriz normativa](validaciones/matriz-normativa.md).
+
+Clientes envía `identificationType` con los códigos SRI `04` RUC, `05` cédula, `06` pasaporte, `07`
+consumidor final y `08` identificación del exterior. La migración convierte los valores enum anteriores;
+el código `08` no tiene valor enum legado equivalente para revertir. Aplicar con
+`dotnet ef database update --project src/Backend/ERP.Modules.Sales --startup-project src/Backend/ERP.DbMigrator --context SalesDbContext`;
+revertir con `dotnet ef database update 20261202145917_SaleReturns --project src/Backend/ERP.Modules.Sales --startup-project src/Backend/ERP.DbMigrator --context SalesDbContext`.
+El `Down` rechaza la reversión mientras existan clientes con identificación `08`.
+
 ## ACUERDO-04 (#34) — anulaciones y devoluciones
 
 **Estado: propuesta para revisión de Mendoza, Casas, Torres y Romero.** Este apartado define el comportamiento
@@ -755,9 +933,9 @@ su propio módulo. Cada operación de corrección es un nuevo registro asociado 
 fecha, motivo y resultado. El documento, movimiento y asiento originales permanecen consultables e inmutables.
 
 La implementación de extremo a extremo requiere PLAT-03 (#35), períodos y cuentas por empresa de ACC-04 (#36),
-INV-04 (#39) y el comportamiento de comprobantes de SAL-03 (#37). `ReverseAsync` está declarado, pero su ejecución
-está pendiente. Los períodos de ACC-04 aún deben conectarse a la persistencia. La confirmación de Ventas aún debe
-adoptar la transacción compartida. No se debe habilitar la operación completa hasta verificar estas dependencias.
+INV-04 (#39) y el comportamiento de comprobantes de SAL-03 (#37). PLAT-03 ya conecta la confirmación de Ventas
+con la transacción compartida. El reverso total y los ajustes de inventario verifican el período al contabilizar.
+Queda por conectar las correcciones comerciales y parciales antes de habilitar la operación completa.
 
 ### Anulación total y devolución parcial
 
@@ -829,9 +1007,11 @@ salida para revisión autorizada. No se inventan valores históricos.
 
 Para una anulación total sin correcciones previas, el servicio contable debe crear un asiento nuevo que intercambie
 debe y haber de las líneas originales, conserve la referencia al asiento y documento de origen y use una clave
-de idempotencia propia. `ReverseAsync` es el punto de partida previsto por ACUERDO-02. Su firma actual recibe
-el identificador del asiento, la fecha del reverso, el motivo y la clave de idempotencia. Su implementación
-está pendiente y debe verificar autorización, período y participación en la transacción compartida.
+de idempotencia propia. `ReverseAsync` recibe el identificador del asiento, la fecha del reverso, el motivo y
+la clave de idempotencia. El reverso usa las mismas cuentas históricas, intercambia debe y haber y apunta al
+asiento original mediante `accounting/reversal`. Se limita a un reverso total por asiento y exige que su fecha
+no sea anterior a la original y tenga un período abierto. Un reintento idéntico recupera el resultado aunque
+el período se haya cerrado. El módulo llamador autoriza la corrección comercial y coordina la transacción.
 
 Una devolución parcial con componentes contables no nulos requiere un asiento compensatorio por sus importes
 históricos y costo devuelto. Para el caso en que todos los componentes sean cero se aplica la propuesta anterior.
@@ -903,3 +1083,66 @@ Mendoza revisa costos y kardex. Casas revisa ventas y comprobantes simulados. To
 al proveedor. Romero revisa períodos, asientos, redondeo y valoración residual. Cada responsable debe confirmar
 los casos que afecten a su módulo. El acuerdo se considera aceptado cuando el equipo documente esas revisiones y
 resuelva las decisiones pendientes. INV-04 y los módulos consumidores podrán entonces implementar lo acordado.
+
+## Centros de costos y presupuesto (PRES-01, #66)
+
+`PostingLine` añade `Guid? CostCenterId = null` al final del contrato. Los consumidores existentes
+pueden seguir sin enviar centro. Solo se admite en cuentas `Income`/`Expense` de la empresa activa,
+con centro activo; no se admite en bancos, IVA, inventario ni orígenes de inventario. El centro forma
+parte de la idempotencia, y las correcciones copian el centro histórico sin exigir que siga activo.
+No hay edición posterior de líneas contabilizadas. Las líneas antiguas permanecen «sin centro».
+
+`IBudgetExecutionService.GetAsync(BudgetExecutionQuery)` permite a Reportes consultar presupuesto,
+ejecución y variación por año, mes, cuenta y centro (incluido «sin centro»), sin acceder a tablas
+de Accounting. Los importes son finales: ingresos = haber - debe; costos/gastos = debe - haber;
+variación = real - presupuesto. Se conservan signos de cuentas correctoras y se publican ingresos,
+gastos y resultado separados, con resumen mensual y conciliación global asignado + sin centro.
+
+El presupuesto se guarda por empresa/año/mes/cuenta/centro. La regla conservadora confirmada por
+Joel bloquea altas y modificaciones en meses cerrados o con cualquier ejecución contabilizada.
+Los bloqueos mensuales compartidos de contabilización y exclusivos de presupuesto evitan carreras;
+la escritura de presupuesto requiere READ COMMITTED para leer los commits posteriores a la espera.
+Permisos propios: `accounting.cost-centers.read/.write` y `accounting.budgets.read/.write`.
+Ver [reglas, API y migración](modulos/pres01-centros-presupuesto.md).
+
+## Producción (PROD-01, #71)
+
+La API `/api/v1/production` publica recetas versionadas, órdenes con disponibilidad/faltantes,
+cierre único con consumos e indirectos reales y anulación enlazada. Andy consume estos contratos en #75;
+permisos `inventory.production.read`, `.write`, `.complete` y `.cancel` del módulo Inventory.
+Los cuerpos y respuestas están en `ERP.Modules.Inventory/Dtos/ProductionDtos.cs`; ejemplos y reglas en
+[prod01-produccion.md](modulos/prod01-produccion.md).
+
+`IProductionAccountingService` (Accounting.Contracts) valida cuentas explícitas por versión de receta y
+capitaliza el costo real. No cambia las funciones cerradas de `IPostingAccountMap`. La cuenta de indirectos
+es un gasto ya devengado; la capitalización no genera pagos ni obligaciones nuevos.
+El cierre comparte una sola transacción de Inventory con Accounting mediante #35 y comprueba el período
+antes de mover stock. Las entradas/salidas privadas de Producción reutilizan costo promedio, bloqueos e
+idempotencia de Inventory; el contrato público de Compras/Ventas conserva sus orígenes anteriores.
+
+Orígenes: `production / consumption` y `production / finished`, documento `order.id`; asiento
+`production / order`. Las anulaciones enlazan ambos movimientos originales y usan `ReverseAsync`.
+Las versiones y órdenes no se borran. Los reintentos preservan `id`/`operationId` y el contenido original,
+y se resuelven antes de validar nuevamente período, cuentas o receta activa. Cambiar contenido devuelve 409.
+
+## Trazabilidad de lotes y series (INV-06, #68)
+
+El catálogo expone `TrackingMode` con los valores `None`, `Lot` y `Serial`. Las migraciones asignan
+`None` a los artículos existentes. Se puede configurar el modo de un artículo con control de inventario
+antes de registrar su primer movimiento. Compras puede enviar la bodega de recepción y, por línea,
+lotes con cantidad y vencimiento o un número de serie por unidad. La serie es única por empresa y artículo.
+
+En ventas, si se omiten los lotes, Inventario confirma en orden de vencimiento y luego por código de
+lote. El vencimiento se compara con la fecha del movimiento. Si Ventas envía lotes explícitos, Inventario
+verifica vigencia y saldo de cada lote en la bodega. Los artículos serializados requieren series explícitas
+en el despacho. Las devoluciones referencian la línea comercial y conservan la asignación del movimiento
+original. Las anulaciones revierten la asignación completa si sigue disponible.
+
+INV-03 sigue siendo la base de valoración contable por artículo y bodega. El costo de recepción de una
+serie y el costo medio de recepción de un lote son datos de trazabilidad. El reporte de lotes valoriza
+las existencias con el promedio vigente del artículo en la bodega. El kardex conserva el costo aplicado
+y el detalle trazable de cada movimiento. Las devoluciones usan el costo histórico del movimiento, con
+el redondeo acumulado de ACUERDO-04.
+
+Consultas bajo `/api/v1/products/{productId}`: `lots`, `serials` y `fefo`. La propuesta FEFO puede
+cambiar hasta que se confirma la operación y se bloquean sus saldos.

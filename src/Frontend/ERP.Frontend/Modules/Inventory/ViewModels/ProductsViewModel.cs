@@ -19,6 +19,7 @@ public sealed record KindOption(string? Value, string Label)
 
 /// <summary>Opción de categoría para selectores: Id null = "sin categoría" (formulario) o "todas" (filtro).</summary>
 public sealed record CategoryOption(Guid? Id, string Label);
+public sealed record TrackingModeOption(string Value, string Label);
 
 /// <summary>
 /// Catálogo de productos y servicios: listado con filtros, búsqueda (también por código de barras), paginación
@@ -54,6 +55,12 @@ public sealed partial class ProductsViewModel : ViewModelBase
     public IReadOnlyList<KindOption> FormKinds => KindOption.FormKinds;
 
     public IReadOnlyList<VatOption> VatOptions => VatOption.All;
+
+    public IReadOnlyList<TrackingModeOption> TrackingModes { get; } =
+        [new("None", "Sin trazabilidad"), new("Lot", "Lote y caducidad"), new("Serial", "Número de serie")];
+
+    [ObservableProperty]
+    public partial TrackingModeOption? SelectedTrackingMode { get; set; }
 
     public ObservableCollection<ProductItem> Products { get; } = [];
 
@@ -330,6 +337,7 @@ public sealed partial class ProductsViewModel : ViewModelBase
         Description = product.Description;
         TracksInventory = product.TracksInventory;
         MinStockText = product.MinStock?.ToString(CultureInfo.CurrentCulture);
+        SelectedTrackingMode = TrackingModes.FirstOrDefault(mode => mode.Value == product.TrackingMode) ?? TrackingModes[0];
         ClearMessages();
     }
 
@@ -349,6 +357,7 @@ public sealed partial class ProductsViewModel : ViewModelBase
         Description = null;
         TracksInventory = true;
         MinStockText = null;
+        SelectedTrackingMode = TrackingModes[0];
         ClearMessages();
     }
 
@@ -460,7 +469,7 @@ public sealed partial class ProductsViewModel : ViewModelBase
             Sku, Name, FormKind.Value!, FormUnit!.Id, price, FormVat!.Value, FormCategory?.Id,
             string.IsNullOrWhiteSpace(Barcode) ? null : Barcode,
             string.IsNullOrWhiteSpace(Description) ? null : Description,
-            cost, tracks, minStock);
+            cost, tracks, minStock, tracks ? SelectedTrackingMode?.Value ?? "None" : "None");
         return true;
     }
 

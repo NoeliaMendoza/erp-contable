@@ -37,6 +37,11 @@ public sealed class RowLevelSecurityTests(PostgresFixture db)
     [InlineData("inventory.units")]
     [InlineData("inventory.products")]
     [InlineData("inventory.categories")]
+    [InlineData("inventory.warehouses")]
+    [InlineData("inventory.stock_balances")]
+    [InlineData("inventory.inventory_movements")]
+    [InlineData("inventory.inventory_movement_lines")]
+    [InlineData("inventory.physical_counts")]
     [InlineData("purchases.suppliers")]
     public async Task Sin_contexto_de_tenant_no_se_ve_ninguna_fila(string table)
     {
@@ -177,6 +182,60 @@ public sealed class RowLevelSecurityTests(PostgresFixture db)
             Assert.Equal(PostgresErrorCodes.CheckViolation, ex.SqlState);
             await ExecuteAsync(conn, tx, "ROLLBACK TO SAVEPOINT s");
         }
+    }
+
+    [Fact]
+    public async Task Rls_y_restricciones_de_conteos_fisicos_aislan_empresas_e_impiden_borrado()
+    {
+        await using var conn = await OpenAsync(db.AppConnectionString);
+        await using var tx = await conn.BeginTransactionAsync(Ct);
+        await SetTenantAsync(conn, tx, A);
+
+        var productOfA = await ScalarAsync<Guid>(conn, tx, "SELECT id FROM inventory.products WHERE kind = 'Product' LIMIT 1");
+        var warehouseOfA = await ScalarAsync<Guid>(conn, tx, $"""
+            INSERT INTO inventory.warehouses (id, tenant_id, code, name, is_default, is_active, created_at_utc)
+            VALUES (gen_random_uuid(), '{A}', 'RLS-' || substr(md5(random()::text), 1, 6), 'Bodega RLS', false, true, now())
+            RETURNING id
+            """);
+        var countId = Guid.NewGuid();
+        await ExecuteAsync(conn, tx, $"""
+            INSERT INTO inventory.physical_counts
+                (id, tenant_id, warehouse_id, product_id, recorded, counted, unit_cost, balance_sequence, created_at)
+            VALUES ('{countId}', '{A}', '{warehouseOfA}', '{productOfA}', 5, 7, 3, 0, now())
+            """);
+
+        // Otra empresa no ve ni modifica el conteo, ni puede enlazar bodega/producto de A.
+        await SetTenantAsync(conn, tx, B);
+        Assert.Equal(0L, await ScalarAsync<long>(conn, tx, $"SELECT count(*) FROM inventory.physical_counts WHERE id = '{countId}'"));
+        Assert.Equal(0, await ExecuteAsync(conn, tx, $"UPDATE inventory.physical_counts SET counted = 0 WHERE id = '{countId}'"));
+
+        await ExecuteAsync(conn, tx, "SAVEPOINT fk_b");
+        var fkEx = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(conn, tx, $"""
+            INSERT INTO inventory.physical_counts
+                (id, tenant_id, warehouse_id, product_id, recorded, counted, unit_cost, balance_sequence, created_at)
+            VALUES (gen_random_uuid(), '{B}', '{warehouseOfA}', '{productOfA}', 0, 1, 0, 0, now())
+            """));
+        Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, fkEx.SqlState);
+        await ExecuteAsync(conn, tx, "ROLLBACK TO SAVEPOINT fk_b");
+
+        // Ni siquiera el propio tenant puede borrar físicamente ni guardar vínculos incompletos.
+        await SetTenantAsync(conn, tx, A);
+        await ExecuteAsync(conn, tx, "SAVEPOINT del_a");
+        var deleteEx = await Assert.ThrowsAsync<PostgresException>(() =>
+            ExecuteAsync(conn, tx, $"DELETE FROM inventory.physical_counts WHERE id = '{countId}'"));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, deleteEx.SqlState);
+        await ExecuteAsync(conn, tx, "ROLLBACK TO SAVEPOINT del_a");
+
+        await ExecuteAsync(conn, tx, "SAVEPOINT ck_a");
+        var checkEx = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(conn, tx, $"""
+            UPDATE inventory.physical_counts
+            SET applied_at = now(), adjustment_cost = 6
+            WHERE id = '{countId}'
+            """));
+        Assert.Equal(PostgresErrorCodes.CheckViolation, checkEx.SqlState);
+        await ExecuteAsync(conn, tx, "ROLLBACK TO SAVEPOINT ck_a");
+
+        await tx.RollbackAsync(Ct);
     }
 
     [Fact]

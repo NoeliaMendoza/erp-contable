@@ -81,6 +81,45 @@ public sealed class StockBalance : ITenantOwned
 
     public static decimal RoundAmount(decimal amount) => decimal.Round(amount, AmountScale, MidpointRounding.AwayFromZero);
 
+    internal StockChange ReceiveProduction(decimal quantity, decimal totalCost)
+    {
+        ProductionRules.Quantity(quantity);
+        ProductionRules.Money(totalCost);
+        var quantityAfter = ProductionRules.Quantity(QuantityOnHand + quantity);
+        var valueAfter = RoundAmount(QuantityOnHand * AverageCost) + totalCost;
+        var average = decimal.Round(valueAfter / quantityAfter, CostScale, MidpointRounding.AwayFromZero);
+        if (totalCost <= 0m || RoundAmount(quantityAfter * average) != valueAfter)
+        { throw new DomainException("production_valuation_precision", "El costo no puede conservarse con cuatro decimales de promedio; revise cantidades y costos antes de producir."); }
+        AverageCost = average; QuantityOnHand = quantityAfter; LastSequence++;
+        return new StockChange(decimal.Round(totalCost / quantity, CostScale, MidpointRounding.AwayFromZero), totalCost, QuantityOnHand, AverageCost, LastSequence);
+    }
+
+    internal StockChange ApplyReturn(decimal quantity, decimal historicalUnitCost, decimal allocatedCost, bool isEntry, bool preserveValue = false)
+    {
+        EnsureQuantity(quantity);
+        EnsureUnitCost(historicalUnitCost);
+        if (!isEntry && quantity > Available)
+        {
+            throw new DomainException("inventory_insufficient_stock", "No hay existencia suficiente para devolver la compra.");
+        }
+
+        var quantityAfter = QuantityOnHand + (isEntry ? quantity : -quantity);
+        var valueAfter = RoundAmount(QuantityOnHand * AverageCost) + (isEntry ? allocatedCost : -allocatedCost);
+        if (valueAfter < 0m || (quantityAfter == 0m && valueAfter != 0m))
+        {
+            throw new DomainException("inventory_return_valuation_requires_review",
+                "La devolución dejaría una valoración negativa o valor residual sin existencias.");
+        }
+
+        var averageAfter = quantityAfter == 0m ? 0m : decimal.Round(valueAfter / quantityAfter, CostScale, MidpointRounding.AwayFromZero);
+        if (preserveValue && RoundAmount(quantityAfter * averageAfter) != valueAfter)
+        { throw new DomainException("production_valuation_precision", "La anulación no puede conservar el valor con cuatro decimales de promedio; revise la valoración antes de anular."); }
+        AverageCost = averageAfter;
+        QuantityOnHand = quantityAfter;
+        LastSequence++;
+        return new StockChange(historicalUnitCost, allocatedCost, QuantityOnHand, AverageCost, LastSequence);
+    }
+
     public static bool IsValidQuantity(decimal quantity) => quantity > 0m && decimal.Round(quantity, QuantityScale) == quantity;
 
     public static bool IsValidUnitCost(decimal unitCost) => unitCost >= 0m && decimal.Round(unitCost, CostScale) == unitCost;
@@ -178,7 +217,8 @@ public sealed class InventoryMovement : ITenantOwned
             var saved = ordered[i];
             var requested = request.Lines[i];
             if (saved.ProductId != requested.ProductId || saved.Quantity != requested.Quantity
-                || (Kind == InventoryMovementKind.Entrada && saved.UnitCost != requested.UnitCost))
+                || (Kind == InventoryMovementKind.Entrada && saved.UnitCost != requested.UnitCost)
+                || !saved.HasSameTraceabilityAs(requested, Kind, SourceDocumentType == "stock-return"))
             {
                 return false;
             }
@@ -191,6 +231,9 @@ public sealed class InventoryMovement : ITenantOwned
 /// <summary>Línea del movimiento con el costo aplicado y el saldo que dejó: es la fila del kardex.</summary>
 public sealed class InventoryMovementLineEntity : ITenantOwned
 {
+    private readonly List<InventoryMovementLotDetail> _lots = [];
+    private readonly List<InventoryMovementSerialDetail> _serials = [];
+
     private InventoryMovementLineEntity()
     {
     }
@@ -222,6 +265,60 @@ public sealed class InventoryMovementLineEntity : ITenantOwned
 
     /// <summary>Orden del movimiento dentro del saldo (artículo y bodega).</summary>
     public long Sequence { get; private set; }
+
+    public IReadOnlyList<InventoryMovementLotDetail> Lots => _lots;
+
+    public IReadOnlyList<InventoryMovementSerialDetail> Serials => _serials;
+
+    public void AddLotDetail(InventoryMovementLotDetail detail) => _lots.Add(detail);
+
+    public void AddSerialDetail(InventoryMovementSerialDetail detail) => _serials.Add(detail);
+
+    internal bool HasSameTraceabilityAs(InventoryMovementLine requested, InventoryMovementKind kind, bool isReturn)
+    {
+        var reqSerials = requested.SerialNumbers?
+            .Select(s => (s ?? string.Empty).Trim().ToUpperInvariant())
+            .OrderBy(s => s, StringComparer.Ordinal)
+            .ToArray() ?? [];
+        var savedSerials = _serials.Select(s => s.SerialNumber).OrderBy(s => s, StringComparer.Ordinal).ToArray();
+        if (!(isReturn && reqSerials.Length == 0) && !reqSerials.SequenceEqual(savedSerials, StringComparer.Ordinal))
+        {
+            return false;
+        }
+
+        if (requested.Lots is { Count: > 0 } reqLots)
+        {
+            if (reqLots.Any(lot => lot is null))
+                return false;
+
+            var normalizedReq = reqLots
+                .Select(l => (Code: (l.LotCode ?? string.Empty).Trim().ToUpperInvariant(), l.Quantity, l.ExpirationDate))
+                .OrderBy(l => l.Code, StringComparer.Ordinal)
+                .ToArray();
+            var savedLots = _lots
+                .Select(l => (Code: l.LotCode, l.Quantity, ExpirationDate: (DateOnly?)l.ExpirationDate))
+                .OrderBy(l => l.Code, StringComparer.Ordinal)
+                .ToArray();
+            if (normalizedReq.Length != savedLots.Length)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < normalizedReq.Length; i++)
+            {
+                if (normalizedReq[i].Code != savedLots[i].Code
+                    || normalizedReq[i].Quantity != savedLots[i].Quantity
+                    || (normalizedReq[i].ExpirationDate is { } exp && exp != savedLots[i].ExpirationDate))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        return isReturn || kind == InventoryMovementKind.Salida || _lots.Count == 0;
+    }
 
     public static InventoryMovementLineEntity Create(Guid tenantId, Guid movementId, int lineNumber, Guid productId, decimal quantity, StockChange change) =>
         new()

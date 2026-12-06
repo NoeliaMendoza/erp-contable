@@ -3,6 +3,7 @@
              xmlns:vm="using:ERP.Frontend.Modules.Purchases.ViewModels"
              xmlns:pur="using:ERP.Frontend.Modules.Purchases"
              xmlns:inv="using:ERP.Frontend.Modules.Inventory"
+             xmlns:ui="using:ERP.Frontend.Modules.Ui.Views"
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
              x:Class="ERP.Frontend.Modules.Purchases.Views.PurchasesView"
              x:DataType="vm:PurchasesViewModel">
@@ -14,8 +15,9 @@
         <DockPanel>
           <Button DockPanel.Dock="Right" Content="Actualizar" Command="{Binding LoadCommand}"
                   IsVisible="{Binding CanRead}" />
-          <TextBlock Classes="h1" Text="Compras al contado" />
+          <TextBlock Classes="h1" Text="Compras" />
         </DockPanel>
+        <ui:DocumentCorrectionView DataContext="{Binding Corrections}" />
 
         <Border Classes="card" IsVisible="{Binding CanRegister}" IsEnabled="{Binding !IsBusy}">
           <StackPanel Spacing="10">
@@ -48,6 +50,19 @@
               </StackPanel>
             </Grid>
 
+            <controls:FormField Label="Bodega de recepción" IsVisible="{Binding CanSelectWarehouse}">
+              <controls:FormField.FieldContent>
+                <ComboBox ItemsSource="{Binding Warehouses}" SelectedItem="{Binding SelectedWarehouse}"
+                          PlaceholderText="Bodega principal" AutomationProperties.Name="Bodega de recepción">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="inv:WarehouseItem">
+                      <TextBlock Text="{Binding Name}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+
             <controls:FormField Label="Artículo">
               <controls:FormField.FieldContent>
                 <ComboBox ItemsSource="{Binding Products}" SelectedItem="{Binding SelectedProduct}"
@@ -61,12 +76,33 @@
               </controls:FormField.FieldContent>
             </controls:FormField>
 
+            <StackPanel Orientation="Horizontal" Spacing="16" IsVisible="{Binding SelectedProduct.TracksLots, FallbackValue=False}">
+              <TextBox Text="{Binding LotCode}" PlaceholderText="Código de lote" AutomationProperties.Name="Código de lote" />
+              <CalendarDatePicker SelectedDate="{Binding LotExpiration}"
+                                  AutomationProperties.Name="Vencimiento del lote" />
+            </StackPanel>
+            <TextBox IsVisible="{Binding SelectedProduct.TracksSerials, FallbackValue=False}" Text="{Binding SerialNumbersText}"
+                     PlaceholderText="Un número de serie por línea" AcceptsReturn="True" AutomationProperties.Name="Series recibidas" />
+
+            <StackPanel Orientation="Horizontal" Spacing="16">
+              <CheckBox Content="Compra a crédito" IsChecked="{Binding IsCredit}" VerticalAlignment="Center" />
+              <controls:FormField Label="Vencimiento" IsVisible="{Binding IsCredit}">
+                <controls:FormField.FieldContent>
+                  <CalendarDatePicker SelectedDate="{Binding DueDate}" AutomationProperties.Name="Vencimiento" />
+                </controls:FormField.FieldContent>
+              </controls:FormField>
+            </StackPanel>
+
             <ItemsControl ItemsSource="{Binding Lines}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:PurchaseDraftLine">
                   <Border Classes="list-row" Margin="0,2">
                     <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="12">
-                      <TextBlock Grid.Column="0" Text="{Binding Product.Name}" VerticalAlignment="Center" />
+                      <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Product.Name}" />
+                        <TextBlock Text="{Binding LotSummary}" IsVisible="{Binding Product.TracksLots}"
+                                   Classes="muted small" TextWrapping="Wrap" />
+                      </StackPanel>
                       <TextBlock Grid.Column="1" Text="{Binding Quantity, StringFormat='{}{0:0.####}'}" VerticalAlignment="Center" />
                       <TextBlock Grid.Column="2" Text="{Binding LineCost, StringFormat='USD {0:0.00}'}" VerticalAlignment="Center" />
                       <Button Grid.Column="3" Content="Quitar" Command="{Binding $parent[ItemsControl].((vm:PurchasesViewModel)DataContext).RemoveLineCommand}"
@@ -101,13 +137,16 @@
                       <TextBlock Classes="h2" Text="{Binding Number}" />
                       <TextBlock Text="{Binding SupplierName}" />
                       <TextBlock Text="{Binding PurchaseDate}" />
+                      <TextBlock Text="{Binding DueDate, StringFormat='Vence el {0:dd/MM/yyyy}'}"
+                                 IsVisible="{Binding DueDate, Converter={x:Static ObjectConverters.IsNotNull}}" />
                       <TextBlock Text="{Binding StatusLabel}" />
                     </StackPanel>
                     <TextBlock Grid.Column="1" Text="{Binding Lines.Count, StringFormat='Artículos: {0}'}"
                                VerticalAlignment="Center" />
                     <TextBlock Grid.Column="2" Classes="h2" Text="{Binding TotalCost, StringFormat='USD {0:0.00}'}"
                                VerticalAlignment="Center" />
-                    <Button Grid.Column="3" Classes="primary" Content="Confirmar recepción" VerticalAlignment="Center"
+                    <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                    <Button Classes="primary" Content="Confirmar recepción"
                             Click="ShowReceptionConfirmation"
                             IsEnabled="{Binding !$parent[UserControl].((vm:PurchasesViewModel)DataContext).IsBusy}">
                       <Button.IsVisible>
@@ -117,6 +156,16 @@
                         </MultiBinding>
                       </Button.IsVisible>
                     </Button>
+                    <Button Content="Corregir" CommandParameter="{Binding}"
+                            Command="{Binding $parent[UserControl].((vm:PurchasesViewModel)DataContext).OpenCorrectionCommand}">
+                      <Button.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                          <Binding Path="IsConfirmed" />
+                          <Binding Path="$parent[UserControl].((vm:PurchasesViewModel)DataContext).CanRegister" />
+                        </MultiBinding>
+                      </Button.IsVisible>
+                    </Button>
+                    </StackPanel>
                   </Grid>
                   <Expander Header="Detalle de artículos" HorizontalAlignment="Stretch">
                     <ItemsControl ItemsSource="{Binding Lines}">
