@@ -72,7 +72,10 @@ public sealed partial class FixedAssetsViewModel : ViewModelBase
     {
         if (AcquisitionDate is not { } date || !decimal.TryParse(AcquisitionCost, NumberStyles.Number, CultureInfo.InvariantCulture, out var cost)
             || !decimal.TryParse(ResidualValue, NumberStyles.Number, CultureInfo.InvariantCulture, out var residual))
-            throw new InvalidOperationException("Revise la fecha, el costo y el valor residual del activo.");
+        {
+            ErrorMessage = "Revise la fecha, el costo y el valor residual del activo.";
+            return;
+        }
         Guid? center = Guid.TryParse(CostCenterId, out var id) ? id : null;
         await _api.CreateAsync(new
         {
