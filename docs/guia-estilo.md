@@ -73,7 +73,7 @@ Dependencias entre módulos solo vía `*.Contracts` 🔒 (`DependencyRulesTests`
 ## 7. Interfaz (Avalonia)
 
 - Colores, tamaños y espaciados **solo** desde `ERP.Frontend.Shared/Styles/ErpTheme.axaml` 🔒 (prueba `Las_vistas_usan_el_tema_comun...`).
-- Clases disponibles: `h1`, `h2`, `muted`, `error`, `small`, `kpi`, `sidebar*` (TextBlock); `card`, `kpi-lavender`, `kpi-sky`, `kpi-mint` (Border); `primary` (Button); `nav` (ListBox del menú).
+- Clases disponibles: `h1`, `h2`, `muted`, `error`, `small`, `kpi`, `sidebar*`, `nav-*` (TextBlock); `card`, `kpi-lavender`, `kpi-sky`, `kpi-mint`, `tenant-card`, `user-card`, `workspace-header` (Border); `primary`, `nav-item`, `sidebar-action` (Button); `nav-group` (Expander).
 - Logo: control `ui:OrvixLogo` (`ERP.Frontend.Shared.Controls`), escalado con `Height`; `ShowWordmark="False"` muestra solo el monograma. Archivos para documentos: `docs/assets/orvix-logo.svg` y `docs/assets/orvix-icon.svg`.
 
 ### Paleta de Orvix
@@ -99,6 +99,19 @@ Dependencias entre módulos solo vía `*.Contracts` 🔒 (`DependencyRulesTests`
 - Textos en español, con tildes; botones con verbo: "Crear", "Guardar", "Cancelar".
 - Toda acción debe poder hacerse con teclado; `AutomationProperties.Name` en campos sin etiqueta.
 - Un componente que se repite en dos módulos se mueve a `ERP.Frontend.Shared` (lo coordina el Integrante 6).
+
+### Shell y navegación por áreas
+
+El Shell organiza las páginas existentes por áreas funcionales: Inicio, Plataforma, Inventario,
+Ventas, Compras, Tesorería, Reportes y Contabilidad. Las entradas siguen dependiendo de los
+permisos y de las capacidades habilitadas de la empresa; agruparlas visualmente no cambia la
+autorización ni crea módulos nuevos. Cada grupo puede abrirse o cerrarse y la entrada activa
+usa el acento de Orvix. El selector de empresa y el usuario permanecen visibles para conservar
+el contexto de trabajo.
+
+Las pantallas nuevas deben reutilizar esta navegación y registrar solo páginas respaldadas por
+un ViewModel y una API existente. Si un servicio todavía no está disponible, se muestra un
+estado vacío o provisional; no se agregan datos ficticios a la aplicación real.
 
 ### Componentes visuales compartidos
 

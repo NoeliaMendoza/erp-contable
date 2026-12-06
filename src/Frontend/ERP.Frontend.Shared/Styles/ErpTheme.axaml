@@ -42,11 +42,28 @@
     <SolidColorBrush x:Key="ErpSidebarBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="ErpSidebarTextBrush" Color="#1B1F23" />
     <SolidColorBrush x:Key="ErpSidebarMutedTextBrush" Color="#6B7280" />
+    <SolidColorBrush x:Key="ErpSidebarGroupBrush" Color="#F5F8F8" />
+    <SolidColorBrush x:Key="ErpSidebarHoverBrush" Color="#F1F6F5" />
+    <SolidColorBrush x:Key="ErpSidebarCardBrush" Color="#F8FAFA" />
+    <SolidColorBrush x:Key="ErpSidebarActiveBrush" Color="#D4F36B" />
 
     <!-- Espaciado (escala de 4: 4, 8, 12, 16, 24) y forma -->
+    <GridLength x:Key="ErpSidebarWidth">272</GridLength>
+    <x:Double x:Key="ErpLogoHeight">36</x:Double>
+    <x:Double x:Key="ErpNavGlyphWidth">24</x:Double>
     <Thickness x:Key="ErpPagePadding">24</Thickness>
     <Thickness x:Key="ErpCardPadding">16</Thickness>
+    <Thickness x:Key="ErpSidebarPadding">16</Thickness>
+    <Thickness x:Key="ErpSidebarHeaderMargin">8,8,8,12</Thickness>
+    <Thickness x:Key="ErpSidebarMenuMargin">0,16,0,16</Thickness>
+    <Thickness x:Key="ErpWorkspaceHeaderPadding">20,16</Thickness>
+    <Thickness x:Key="ErpNavGroupMargin">0,2</Thickness>
+    <Thickness x:Key="ErpNavGroupHeaderPadding">10,8</Thickness>
+    <Thickness x:Key="ErpNavItemMargin">0,1,0,1</Thickness>
+    <Thickness x:Key="ErpNavItemPadding">10,8</Thickness>
+    <Thickness x:Key="ErpSidebarCardPadding">12</Thickness>
     <x:Double x:Key="ErpSpacingSmall">8</x:Double>
+    <x:Double x:Key="ErpSpacingTiny">4</x:Double>
     <x:Double x:Key="ErpSpacingMedium">12</x:Double>
     <x:Double x:Key="ErpSpacingLarge">16</x:Double>
     <CornerRadius x:Key="ErpRadius">8</CornerRadius>
@@ -72,6 +89,94 @@
   <Style Selector="TextBlock.sidebar-muted">
     <Setter Property="Foreground" Value="{StaticResource ErpSidebarMutedTextBrush}" />
     <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="TextBlock.sidebar-brand">
+    <Setter Property="Foreground" Value="{StaticResource ErpSidebarTextBrush}" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSubtitle}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.sidebar-overline">
+    <Setter Property="Foreground" Value="{StaticResource ErpSidebarMutedTextBrush}" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSmall}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.sidebar-tenant, TextBlock.sidebar-user">
+    <Setter Property="Foreground" Value="{StaticResource ErpSidebarTextBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.nav-group-glyph, TextBlock.nav-item-glyph">
+    <Setter Property="Width" Value="{StaticResource ErpNavGlyphWidth}" />
+    <Setter Property="TextAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{StaticResource ErpPrimaryBrush}" />
+  </Style>
+  <Style Selector="TextBlock.nav-group-glyph">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSubtitle}" />
+  </Style>
+  <Style Selector="TextBlock.nav-item-glyph">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeBody}" />
+  </Style>
+  <Style Selector="TextBlock.nav-group-title">
+    <Setter Property="Foreground" Value="{StaticResource ErpSidebarTextBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.nav-group-chevron">
+    <Setter Property="Foreground" Value="{StaticResource ErpSidebarMutedTextBrush}" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSubtitle}" />
+  </Style>
+  <Style Selector="TextBlock.nav-item-text">
+    <Setter Property="Foreground" Value="{StaticResource ErpSidebarTextBrush}" />
+  </Style>
+  <Style Selector="Border.tenant-card, Border.user-card">
+    <Setter Property="Background" Value="{StaticResource ErpSidebarCardBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusLarge}" />
+    <Setter Property="Padding" Value="{StaticResource ErpSidebarCardPadding}" />
+  </Style>
+  <Style Selector="Border.workspace-header">
+    <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+  </Style>
+  <Style Selector="Border.nav-group-header">
+    <Setter Property="Background" Value="{StaticResource ErpSidebarGroupBrush}" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
+    <Setter Property="Padding" Value="{StaticResource ErpNavGroupHeaderPadding}" />
+  </Style>
+  <Style Selector="Expander.nav-group">
+    <Setter Property="Margin" Value="{StaticResource ErpNavGroupMargin}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="Button.sidebar-action">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSmall}" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="Button.sidebar-action:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource ErpSidebarHoverBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+  </Style>
+  <Style Selector="Button.nav-item">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="{StaticResource ErpSidebarTextBrush}" />
+    <Setter Property="Margin" Value="{StaticResource ErpNavItemMargin}" />
+    <Setter Property="Padding" Value="{StaticResource ErpNavItemPadding}" />
+  </Style>
+  <Style Selector="Button.nav-item:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource ErpSidebarHoverBrush}" />
+  </Style>
+  <Style Selector="Button.nav-item.selected /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource ErpSidebarActiveBrush}" />
+  </Style>
+  <Style Selector="Button.nav-item.selected TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource ErpOnAccentBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="ListBox.nav ListBoxItem">
     <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
