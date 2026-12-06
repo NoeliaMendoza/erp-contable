@@ -12,6 +12,7 @@ using ERP.Modules.Accounting.Dtos;
 using ERP.Modules.Inventory.Contracts;
 using ERP.Modules.Inventory.Data;
 using ERP.Modules.Inventory.Dtos;
+using ERP.Modules.Platform.Dtos;
 using ERP.Modules.Purchases.Dtos;
 using ERP.Modules.Sales.Data;
 using ERP.Modules.Sales.Dtos;
@@ -483,9 +484,11 @@ public sealed class SalesApiTests(PostgresFixture db)
         await CreatePostingAccountsAsync(andina, postingCodes);
         var (product, warehouse) = await CreateStockedProductAsync(api, andina);
         var customer = await CreateCustomerAsync(andina);
+        var issuer = await GetDefaultIssuerAsync(andina);
         var idempotencyKey = $"sales-rollback:{Guid.NewGuid():D}";
         var request = new ConfirmSaleRequest(customer.Id, new DateOnly(2098, 12, 1),
-            idempotencyKey, warehouse.Id, [new SaleLineRequest(product.Id, 2m)], SimulateElectronicInvoice: true);
+            idempotencyKey, warehouse.Id, [new SaleLineRequest(product.Id, 2m)],
+            issuer.EstablishmentId, issuer.EmissionPointId, SimulateElectronicInvoice: true);
 
         await using var scope = api.Services.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<TenantSession>()
@@ -528,12 +531,14 @@ public sealed class SalesApiTests(PostgresFixture db)
         await CreatePostingAccountsAsync(andina, codes);
         var (product, warehouse) = await CreateStockedProductAsync(api, andina);
         var customer = await CreateCustomerAsync(andina);
+        var issuer = await GetDefaultIssuerAsync(andina);
         var year = Interlocked.Increment(ref _invoicePeriodYear);
         await CreatePeriodAsync(andina, year, 1);
         var date = new DateOnly(year, 1, 15);
         var requests = Enumerable.Range(0, 2).Select(index => new ConfirmSaleRequest(customer.Id, date,
             $"sales-sri-race:{Guid.NewGuid():D}", warehouse.Id,
-            [new SaleLineRequest(product.Id, 1m)], SimulateElectronicInvoice: true)).ToArray();
+            [new SaleLineRequest(product.Id, 1m)], issuer.EstablishmentId, issuer.EmissionPointId,
+            SimulateElectronicInvoice: true)).ToArray();
 
         var responses = await Task.WhenAll(requests.Select(request => andina.PostAsJsonAsync(
             "/api/v1/sales/confirm", request, Ct)));
@@ -707,6 +712,15 @@ public sealed class SalesApiTests(PostgresFixture db)
     {
         using var response = await client.PostAsJsonAsync("/api/v1/accounting/periods/generate-year", new { year }, Ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    private static async Task<(Guid EstablishmentId, Guid EmissionPointId)> GetDefaultIssuerAsync(HttpClient client)
+    {
+        var taxpayers = await client.GetFromJsonAsync<List<TaxpayerResponse>>("/api/v1/tenant/taxpayers", Ct);
+        var establishment = taxpayers!.SelectMany(taxpayer => taxpayer.Establishments)
+            .First(item => item.IsActive);
+        var emissionPoint = establishment.EmissionPoints.First(item => item.IsActive);
+        return (establishment.Id, emissionPoint.Id);
     }
 
     private static async Task<AccountingPeriodResponse> CreatePeriodAsync(HttpClient client, int year, int month)
