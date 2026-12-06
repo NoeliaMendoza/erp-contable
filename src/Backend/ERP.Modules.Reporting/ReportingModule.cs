@@ -1,4 +1,6 @@
 using ERP.BuildingBlocks.Security;
+using ERP.Modules.Reporting.Services;
+using ERP.Tributario.Sri;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -19,6 +21,8 @@ public static class ReportingModule
     {
         _ = configuration;
         services.AddControllers().AddApplicationPart(typeof(ReportingModule).Assembly);
+        services.AddScoped<AtsPreviewService>();
+        services.AddScoped<IAtsDocumentSource, AtsCommercialCorrectionSource>();
         services.AddSingleton<IPermissionProvider, ReportingPermissionProvider>();
         return services;
     }

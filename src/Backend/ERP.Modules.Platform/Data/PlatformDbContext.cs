@@ -37,12 +37,22 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<Establishment> Establishments => Set<Establishment>();
 
     public DbSet<EmissionPoint> EmissionPoints => Set<EmissionPoint>();
+    internal DbSet<AtsExportEvent> AtsExports => Set<AtsExportEvent>();
 
     public DbSet<PlatformAuditEntry> AuditEntries => Set<PlatformAuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
+
+        modelBuilder.Entity<AtsExportEvent>(b =>
+        {
+            b.ToTable("ats_exports");
+            b.Property(row => row.Ruc).HasMaxLength(13).IsRequired();
+            b.Property(row => row.NormativeVersion).HasMaxLength(160).IsRequired();
+            b.Property(row => row.Sha256).HasMaxLength(64).IsRequired();
+            b.HasIndex(row => new { row.TenantId, row.Month });
+        });
 
         modelBuilder.Entity<Tenant>(b =>
         {

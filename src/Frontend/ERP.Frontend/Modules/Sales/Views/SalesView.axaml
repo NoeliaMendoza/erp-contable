@@ -82,6 +82,85 @@
         <controls:FormField Label="Fecha de vencimiento (AAAA-MM-DD)">
           <controls:FormField.FieldContent><TextBox Text="{Binding DueDateText}" IsEnabled="{Binding IsCredit}" /></controls:FormField.FieldContent>
         </controls:FormField>
+        <StackPanel Spacing="8">
+          <CheckBox Content="Registrar factura existente para el ATS" IsChecked="{Binding IncludeFiscalDocument}" />
+          <StackPanel Spacing="8" IsVisible="{Binding IncludeFiscalDocument}">
+            <TextBlock Text="Copia los datos de la factura. Ingresa 0 en los importes que no apliquen." TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+              <controls:FormField Grid.Column="0" Label="Fecha de la factura">
+                <controls:FormField.FieldContent>
+                  <CalendarDatePicker SelectedDate="{Binding FiscalForm.Date}" AutomationProperties.Name="Fecha de la factura" />
+                </controls:FormField.FieldContent>
+              </controls:FormField>
+              <controls:FormField Grid.Column="1" Label="Tipo de emisión">
+                <controls:FormField.FieldContent>
+                  <ComboBox ItemsSource="{Binding FiscalForm.EmissionOptions}" SelectedItem="{Binding FiscalForm.Emission}"
+                            AutomationProperties.Name="Tipo de emisión" />
+                </controls:FormField.FieldContent>
+              </controls:FormField>
+              <controls:FormField Grid.Column="2" Label="Parte relacionada">
+                <controls:FormField.FieldContent>
+                  <ComboBox ItemsSource="{Binding FiscalForm.RelatedPartyOptions}" SelectedItem="{Binding FiscalForm.RelatedParty}"
+                            AutomationProperties.Name="Parte relacionada" />
+                </controls:FormField.FieldContent>
+              </controls:FormField>
+            </Grid>
+            <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+              <controls:FormField Grid.Column="0" Label="Establecimiento">
+                <controls:FormField.FieldContent>
+                  <TextBox Text="{Binding FiscalForm.Establishment}" MaxLength="3" AutomationProperties.Name="Establecimiento" />
+                </controls:FormField.FieldContent>
+              </controls:FormField>
+              <controls:FormField Grid.Column="1" Label="Punto de emisión">
+                <controls:FormField.FieldContent>
+                  <TextBox Text="{Binding FiscalForm.EmissionPoint}" MaxLength="3" AutomationProperties.Name="Punto de emisión" />
+                </controls:FormField.FieldContent>
+              </controls:FormField>
+              <controls:FormField Grid.Column="2" Label="Secuencial">
+                <controls:FormField.FieldContent>
+                  <TextBox Text="{Binding FiscalForm.Sequential}" MaxLength="9" AutomationProperties.Name="Secuencial" />
+                </controls:FormField.FieldContent>
+              </controls:FormField>
+              <controls:FormField Grid.Column="3" Label="Autorización">
+                <controls:FormField.FieldContent>
+                  <TextBox Text="{Binding FiscalForm.Authorization}" MaxLength="49" AutomationProperties.Name="Autorización" />
+                </controls:FormField.FieldContent>
+              </controls:FormField>
+            </Grid>
+            <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+              <controls:FormField Grid.Column="0" Label="Base no objeto">
+                <controls:FormField.FieldContent>
+                  <NumericUpDown Value="{Binding FiscalForm.NotSubjectBase}" Minimum="0" Maximum="999999999999.99"
+                                 Increment="0.01" ShowButtonSpinner="False" AutomationProperties.Name="Base no objeto" />
+                </controls:FormField.FieldContent>
+              </controls:FormField>
+              <controls:FormField Grid.Column="1" Label="Base tarifa cero">
+                <controls:FormField.FieldContent>
+                  <NumericUpDown Value="{Binding FiscalForm.ZeroRateBase}" Minimum="0" Maximum="999999999999.99"
+                                 Increment="0.01" ShowButtonSpinner="False" AutomationProperties.Name="Base tarifa cero" />
+                </controls:FormField.FieldContent>
+              </controls:FormField>
+              <controls:FormField Grid.Column="2" Label="Base gravada">
+                <controls:FormField.FieldContent>
+                  <NumericUpDown Value="{Binding FiscalForm.TaxedBase}" Minimum="0" Maximum="999999999999.99"
+                                 Increment="0.01" ShowButtonSpinner="False" AutomationProperties.Name="Base gravada" />
+                </controls:FormField.FieldContent>
+              </controls:FormField>
+              <controls:FormField Grid.Column="3" Label="IVA">
+                <controls:FormField.FieldContent>
+                  <NumericUpDown Value="{Binding FiscalForm.Vat}" Minimum="0" Maximum="999999999999.99"
+                                 Increment="0.01" ShowButtonSpinner="False" AutomationProperties.Name="IVA" />
+                </controls:FormField.FieldContent>
+              </controls:FormField>
+            </Grid>
+            <controls:FormField Label="Códigos de formas de cobro ATS">
+              <controls:FormField.FieldContent>
+                <TextBox Text="{Binding FiscalForm.PaymentMethodCodes}" PlaceholderText="Separados por comas"
+                         AutomationProperties.Name="Códigos de formas de cobro ATS" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+          </StackPanel>
+        </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="8">
           <Button Classes="primary" Content="Confirmar venta" Command="{Binding ConfirmCommand}"
                   IsEnabled="{Binding CanSubmit}" />
@@ -130,10 +209,47 @@
           <ComboBox Grid.Column="1" ItemsSource="{Binding SaleStatuses}" SelectedItem="{Binding SelectedStatus}" />
           <Button Grid.Column="2" Content="Filtrar" Command="{Binding LoadSalesCommand}" />
         </Grid>
+        <Border x:Name="WithholdingPanel" Classes="card" IsVisible="{Binding WithholdingSale, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel Spacing="8" IsEnabled="{Binding !IsBusy}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Classes="h2" Text="{Binding WithholdingSale.Number, StringFormat='Retenciones recibidas · {0}'}" />
+              <Button Grid.Column="1" Content="Cerrar" Command="{Binding CloseWithholdingsCommand}" />
+            </Grid>
+            <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
+                                  SuccessMessage="{Binding WithholdingMessage}" />
+            <TextBlock Text="Esta venta aún no tiene retenciones registradas." IsVisible="{Binding !ReceivedWithholdings.Count}" />
+            <ItemsControl ItemsSource="{Binding ReceivedWithholdings}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="sales:ReceivedWithholdingItem">
+                  <TextBlock Text="{Binding Display}" TextWrapping="Wrap" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <StackPanel Spacing="8" IsVisible="{Binding CanConfirm}">
+              <controls:FormField Label="Fecha de la retención">
+                <CalendarDatePicker SelectedDate="{Binding WithholdingDate}" AutomationProperties.Name="Fecha de la retención" />
+              </controls:FormField>
+              <controls:FormField Label="Autorización del comprobante">
+                <TextBox Text="{Binding WithholdingAuthorization}" MaxLength="49" AutomationProperties.Name="Autorización del comprobante" />
+              </controls:FormField>
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                <controls:FormField Label="Renta retenida (USD)">
+                  <NumericUpDown Value="{Binding WithholdingIncomeTax}" Minimum="0" Maximum="999999999999.99"
+                                 Increment="0.01" FormatString="0.00" AutomationProperties.Name="Renta retenida (USD)" />
+                </controls:FormField>
+                <controls:FormField Grid.Column="1" Label="IVA retenido (USD)">
+                  <NumericUpDown Value="{Binding WithholdingVat}" Minimum="0" Maximum="999999999999.99"
+                                 Increment="0.01" FormatString="0.00" AutomationProperties.Name="IVA retenido (USD)" />
+                </controls:FormField>
+              </Grid>
+              <Button Classes="primary" Content="Guardar retención" Command="{Binding RegisterWithholdingCommand}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
         <ItemsControl ItemsSource="{Binding Sales}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="sales:SaleResponse">
-              <Grid ColumnDefinitions="*,*,Auto,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" Margin="0,4">
+              <Grid ColumnDefinitions="*,*,Auto,Auto,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" Margin="0,4">
                 <TextBlock Grid.Column="0" Text="{Binding Number}" FontWeight="SemiBold" />
                 <TextBlock Grid.Column="1" Text="{Binding CustomerName}" />
                 <TextBlock Grid.Column="2" Text="{Binding Status}" />
@@ -149,6 +265,9 @@
                     </MultiBinding>
                   </Button.IsVisible>
                 </Button>
+                <Button Grid.Column="4" Grid.RowSpan="2" Content="Retenciones recibidas"
+                        IsVisible="{Binding IsConfirmed}" IsEnabled="{Binding !$parent[UserControl].((vm:SalesViewModel)DataContext).IsBusy}"
+                        Click="OpenWithholdings" />
                 <ItemsControl Grid.Row="2" Grid.ColumnSpan="3" ItemsSource="{Binding Lines}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="sales:SaleLineResponse">

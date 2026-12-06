@@ -31,6 +31,8 @@ public static class PlatformModule
         services.AddScoped<IUserDirectory, UserDirectory>();
         services.AddScoped<PlatformService>();
         services.AddScoped<IElectronicInvoiceIssuerProvider, ElectronicInvoiceIssuerProvider>();
+        services.AddScoped<IAtsInformantProvider, AtsInformantProvider>();
+        services.AddScoped<IAtsExportAudit, AtsExportAudit>();
         services.AddScoped<MembershipRoleService>();
         services.AddSingleton<IPermissionProvider, PlatformPermissionProvider>();
         services.AddValidatorsFromAssemblyContaining<CreateBranchRequestValidator>();

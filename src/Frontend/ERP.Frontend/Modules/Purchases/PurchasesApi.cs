@@ -36,7 +36,23 @@ public sealed record PurchaseLineRequest(Guid ProductId, decimal Quantity, decim
     IReadOnlyList<PurchaseLotRequest>? Lots = null, IReadOnlyList<string>? SerialNumbers = null);
 
 public sealed record RegisterPurchaseRequest(Guid SupplierId, DateOnly? PurchaseDate,
-    IReadOnlyList<PurchaseLineRequest> Lines, DateOnly? DueDate = null, Guid? WarehouseId = null);
+    IReadOnlyList<PurchaseLineRequest> Lines,
+    DateOnly? DueDate = null,
+    Guid? WarehouseId = null,
+    PurchaseFiscalRequest? FiscalDocument = null);
+
+public sealed record PurchaseFiscalRequest(string DocumentType, string SupportCode, DateOnly IssueDate,
+    string Establishment, string EmissionPoint, string Sequential, string Authorization,
+    decimal NotSubjectBase, decimal ZeroRateBase, decimal TaxedBase, decimal ExemptBase, decimal Ice, decimal Vat, decimal DocumentTotal,
+    IReadOnlyList<string>? PaymentMethodCodes = null, PurchaseWithholdingInput? IncomeWithholding = null,
+    PurchaseWithholdingInput? VatWithholding = null, PurchaseAtsClassificationInput? AtsClassification = null);
+
+public sealed record PurchaseAtsClassificationInput(bool RelatedParty, bool ResidentPayment, bool WithholdingsComplete);
+
+public sealed record PurchaseWithholdingInput(DateOnly IssueDate, string Establishment, string EmissionPoint,
+    string Sequential, string Authorization, IReadOnlyList<PurchaseWithholdingLineInput> Lines);
+
+public sealed record PurchaseWithholdingLineInput(string Code, decimal Basis, decimal Rate, decimal Amount);
 
 public sealed record PurchaseLineItem(Guid Id, Guid ProductId, string Code, string Name, string UnitCode,
     decimal Quantity, decimal UnitCost, decimal LineCost);

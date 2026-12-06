@@ -7,6 +7,7 @@ using ERP.IntegrationTests.Infrastructure;
 using ERP.Modules.Accounting.Dtos;
 using ERP.Modules.Inventory.Dtos;
 using ERP.Modules.Purchases.Dtos;
+using ERP.Modules.Reporting.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Npgsql;
@@ -110,11 +111,12 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
         await using var configured = WithAccounts(api, inventoryCode, cashCode);
         using var andina = configured.CreateClient();
         SetAndinaHeaders(andina);
-        await EnsureOpenYearAsync(andina, DateTime.UtcNow.Year);
+        var purchaseDate = new DateOnly(2066, 9, 10);
+        await CreatePeriodAsync(andina, purchaseDate.Year, purchaseDate.Month);
         using var pacifico = api.ClientFor(DevelopmentSeeder.BrunoEmail, DevelopmentSeeder.TenantPacificoId);
         await CreateAccountAsync(andina, inventoryCode);
         await CreateAccountAsync(andina, cashCode);
-        var (purchase, product) = await CreateDraftAsync(andina);
+        var (purchase, product) = await CreateDraftAsync(andina, purchaseDate);
         var path = $"/api/v1/purchases/{purchase.Id}/confirm";
 
         using var foreign = await pacifico.PostAsync(path, null, Ct);
@@ -131,6 +133,90 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
         Assert.Equal(confirmed.StockMovementId, retried.StockMovementId);
         Assert.Equal(confirmed.JournalEntryId, retried.JournalEntryId);
         await AssertReceiptAsync(purchase, product, confirmed, inventoryCode, cashCode);
+        var atsUrl = $"/api/v1/reporting/ats/preview?year={confirmed.PurchaseDate.Year}&month={confirmed.PurchaseDate.Month}";
+        var preview = (await andina.GetFromJsonAsync<AtsPreviewResponse>(atsUrl, Ct))!;
+        Assert.False(preview.CanExport);
+        var source = Assert.Single(preview.Documents, row => row.DocumentId == confirmed.Id);
+        Assert.Equal(30m, source.Total);
+        Assert.Equal("03", source.CounterpartyAtsCode);
+        Assert.Null(source.Tax);
+        Assert.Contains(source.Issues, issue => issue.Code == "ats_purchase_document_type_missing");
+        Assert.Contains(source.Issues, issue => issue.Code == "ats_purchase_support_missing");
+        var foreignPreview = (await pacifico.GetFromJsonAsync<AtsPreviewResponse>(atsUrl, Ct))!;
+        Assert.DoesNotContain(foreignPreview.Documents, row => row.DocumentId == confirmed.Id);
+        var emptyPreview = (await andina.GetFromJsonAsync<AtsPreviewResponse>("/api/v1/reporting/ats/preview?year=2098&month=2", Ct))!;
+        Assert.Equal(new DateOnly(2098, 2, 28), emptyPreview.Through);
+        Assert.False(emptyPreview.CanExport);
+        Assert.Empty(emptyPreview.Documents);
+        Assert.Contains(emptyPreview.Issues, issue => issue.Code == "ats_period_empty");
+        Assert.Contains(emptyPreview.Issues, issue => issue.Code == "ats_withholding_source_unavailable");
+
+        var fiscal = new PurchaseFiscalDocumentRequest("01", "06", confirmed.PurchaseDate, "001", "002", "000000001", "1234567890",
+            0m, 0m, 10m, 0m, 0m, 1.5m, 11.5m);
+        var request = new RegisterPurchaseRequest(confirmed.SupplierId, confirmed.PurchaseDate, [new(product.Id, 1m, 10m)],
+            FiscalDocument: fiscal);
+        using var inconsistent = await andina.PostAsJsonAsync("/api/v1/purchases",
+            request with { FiscalDocument = fiscal with { DocumentTotal = 11m } }, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, inconsistent.StatusCode);
+        Assert.Equal("purchase_fiscal_total_mismatch",
+            (await inconsistent.Content.ReadFromJsonAsync<JsonObject>(Ct))?["code"]?.GetValue<string>());
+
+        using var withoutMethod = await andina.PostAsJsonAsync("/api/v1/purchases",
+            request with { FiscalDocument = fiscal with { TaxedBase = 600m, Vat = 90m, DocumentTotal = 690m } }, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, withoutMethod.StatusCode);
+        Assert.Equal("ats_purchase_payment_method_missing",
+            (await withoutMethod.Content.ReadFromJsonAsync<JsonObject>(Ct))?["code"]?.GetValue<string>());
+
+        var withholding = new PurchaseIncomeWithholdingRequest(purchaseDate, "001", "002", "000000004", "1234567890",
+            [new("312", 10m, 2m, 0.20m)]);
+        using var incorrectWithholding = await andina.PostAsJsonAsync("/api/v1/purchases",
+            request with { FiscalDocument = fiscal with { IncomeWithholding = withholding with { Lines = [new("312", 10m, 2m, 0.30m)] } } }, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, incorrectWithholding.StatusCode);
+        Assert.Equal("ats_income_withholding_total_mismatch",
+            (await incorrectWithholding.Content.ReadFromJsonAsync<JsonObject>(Ct))?["code"]?.GetValue<string>());
+
+        var vatWithholding = new PurchaseVatWithholdingRequest(purchaseDate, "001", "002", "000000004", "1234567890",
+            [new("1", 1.50m, 30m, 0.45m)]);
+        using var excessiveVat = await andina.PostAsJsonAsync("/api/v1/purchases", request with
+        {
+            FiscalDocument = fiscal with { VatWithholding = vatWithholding with { Lines = [new("1", 2m, 30m, 0.60m)] } },
+        }, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, excessiveVat.StatusCode);
+        Assert.Equal("ats_vat_withholding_exceeds_invoice_vat",
+            (await excessiveVat.Content.ReadFromJsonAsync<JsonObject>(Ct))?["code"]?.GetValue<string>());
+
+        using var registered = await andina.PostAsJsonAsync("/api/v1/purchases", request with
+        {
+            FiscalDocument = fiscal with
+            {
+                PaymentMethodCodes = ["01", "20"],
+                IncomeWithholding = withholding,
+                VatWithholding = vatWithholding,
+                AtsClassification = new(RelatedParty: false, ResidentPayment: true, WithholdingsComplete: true),
+            },
+        }, Ct);
+        registered.EnsureSuccessStatusCode();
+        var fiscalPurchase = (await registered.Content.ReadFromJsonAsync<PurchaseResponse>(Ct))!;
+        await ConfirmAsync(andina, $"/api/v1/purchases/{fiscalPurchase.Id:D}/confirm");
+        var saved = (await andina.GetFromJsonAsync<PurchaseResponse>($"/api/v1/purchases/{fiscalPurchase.Id:D}", Ct))!;
+        Assert.Equal(11.5m, saved.FiscalDocument!.DocumentTotal);
+        Assert.False(saved.FiscalDocument.RelatedParty);
+        Assert.True(saved.FiscalDocument.ResidentPayment);
+        Assert.True(saved.FiscalDocument.WithholdingsComplete);
+        Assert.Equal(["01", "20"], saved.FiscalDocument.PaymentMethodCodes);
+        Assert.Equal(0.20m, Assert.Single(saved.FiscalDocument.IncomeWithholding!.Lines).Amount);
+        Assert.Equal(0.45m, Assert.Single(saved.FiscalDocument.VatWithholding!.Lines).Amount);
+        Assert.Equal(10m, saved.TotalCost);
+        var fiscalPreview = (await andina.GetFromJsonAsync<AtsPreviewResponse>(atsUrl, Ct))!;
+        var fiscalSource = Assert.Single(fiscalPreview.Documents, row => row.DocumentId == fiscalPurchase.Id);
+        Assert.Equal(1.5m, fiscalSource.Tax);
+        Assert.Equal(0.20m, fiscalSource.IncomeTaxWithheld);
+        Assert.Equal(0.45m, fiscalSource.VatWithheld);
+        Assert.Contains(fiscalSource.Issues, issue => issue.Code == "ats_purchase_xml_unsupported");
+        Assert.DoesNotContain(fiscalSource.Issues, issue => issue.Code == "ats_purchase_support_missing"
+            || issue.Code == "ats_purchase_document_type_missing" || issue.Code == "ats_purchase_tax_breakdown_missing");
+        using var foreignFiscal = await pacifico.GetAsync($"/api/v1/purchases/{fiscalPurchase.Id:D}", Ct);
+        Assert.Equal(HttpStatusCode.NotFound, foreignFiscal.StatusCode);
     }
 
     [Theory]
@@ -561,6 +647,13 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
         var movement = Assert.Single(kardex.Entries.Items, e => e.MovementId == correction.StockMovementId);
         Assert.Equal(4m, movement.QuantityOut);
         Assert.Equal(confirmed.StockMovementId, movement.SourceDocumentId);
+        var preview = (await andina.GetFromJsonAsync<AtsPreviewResponse>(
+            "/api/v1/reporting/ats/preview?year=2091&month=9&periodReviewed=true", Ct))!;
+        var source = Assert.Single(preview.Documents, row => row.DocumentId == correction.JournalEntryId);
+        Assert.Equal("purchaseCorrection", source.Kind);
+        Assert.Equal(purchase.Id, source.OriginDocumentId);
+        Assert.Contains(source.Issues, issue => issue.Code == "ats_correction_fiscal_support_missing");
+        Assert.False(preview.CanExport);
     }
 
     private static async Task<(PurchaseResponse Purchase, ProductResponse Product)> CreateDraftAsync(

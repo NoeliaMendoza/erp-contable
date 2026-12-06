@@ -37,6 +37,7 @@ public sealed class ViewLocator : IDataTemplate
         [typeof(MembershipRolesViewModel)] = () => new MembershipRolesView(),
         [typeof(ComponentGalleryViewModel)] = () => new ComponentGalleryView(),
         [typeof(ReportingDashboardViewModel)] = () => new ReportingDashboardView(),
+        [typeof(AtsPreviewViewModel)] = () => new AtsPreviewView(),
         [typeof(ModulePlaceholderViewModel)] = () => new ModulePlaceholderView(),
 
         // Contabilidad (Romero)

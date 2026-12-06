@@ -106,6 +106,14 @@ public sealed class ErpApiClient(HttpClient http)
         return await ReadAsync<T>(response, ct);
     }
 
+    public async Task<byte[]> PostForBytesAsync(string url, object body, CancellationToken ct = default)
+    {
+        using var response = await SendAsync(() => http.PostAsJsonAsync(url, body, Json, ct));
+        if (!response.IsSuccessStatusCode)
+            throw await ToExceptionAsync(response, ct);
+        return await response.Content.ReadAsByteArrayAsync(ct);
+    }
+
     private static async Task<HttpResponseMessage> SendAsync(Func<Task<HttpResponseMessage>> send)
     {
         try

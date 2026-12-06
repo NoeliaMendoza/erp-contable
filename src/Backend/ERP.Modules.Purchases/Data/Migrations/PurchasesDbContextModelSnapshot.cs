@@ -42,6 +42,10 @@ namespace ERP.Modules.Purchases.Data.Migrations
                         .HasColumnType("date")
                         .HasColumnName("due_date");
 
+                    b.Property<string>("FiscalDocument")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("fiscal_document");
+
                     b.Property<Guid?>("JournalEntryId")
                         .HasColumnType("uuid")
                         .HasColumnName("journal_entry_id");

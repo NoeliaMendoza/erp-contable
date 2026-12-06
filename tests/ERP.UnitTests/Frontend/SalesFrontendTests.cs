@@ -395,8 +395,10 @@ public sealed class SalesFrontendTests
         Assert.Equal("/api/v1/sales?page=1&pageSize=20", Assert.Single(requests).RequestUri!.PathAndQuery);
     }
 
-    [Fact]
-    public async Task Confirmar_envia_cliente_producto_y_bodega_y_muestra_venta()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Confirmar_envia_cliente_producto_y_bodega_y_muestra_venta(bool fiscal)
     {
         var (vm, requests) = CreateViewModel(
             ["sales.invoices.read", "sales.invoices.issue"], out _);
@@ -409,6 +411,26 @@ public sealed class SalesFrontendTests
         await vm.ConfirmCommand.ExecuteAsync(null);
         Assert.DoesNotContain(requests, request => request.Method == HttpMethod.Post);
         vm.CanSubmit = true;
+        if (fiscal)
+        {
+            vm.IncludeFiscalDocument = true;
+            await vm.ConfirmCommand.ExecuteAsync(null);
+            Assert.Contains("factura", vm.ErrorMessage, StringComparison.Ordinal);
+            Assert.DoesNotContain(requests, request => request.Method == HttpMethod.Post);
+            var form = vm.FiscalForm;
+            form.Date = new DateTime(2032, 3, 5);
+            form.Emission = form.EmissionOptions[0];
+            form.RelatedParty = form.RelatedPartyOptions[1];
+            form.Establishment = "001";
+            form.EmissionPoint = "002";
+            form.Sequential = "000000015";
+            form.Authorization = "1234567890";
+            form.NotSubjectBase = 0m;
+            form.ZeroRateBase = Product.Price;
+            form.TaxedBase = 0m;
+            form.Vat = 0m;
+            form.PaymentMethodCodes = "01, 20";
+        }
         await vm.ConfirmCommand.ExecuteAsync(null);
 
         var post = Assert.Single(requests, request => request.Method == HttpMethod.Post);
@@ -416,6 +438,21 @@ public sealed class SalesFrontendTests
         using var requestBody = JsonDocument.Parse(await post.Content!.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(CustomerId, requestBody.RootElement.GetProperty("customerId").GetGuid());
         Assert.Equal(SecondaryWarehouseId, requestBody.RootElement.GetProperty("warehouseId").GetGuid());
+        Assert.Equal(!fiscal, requestBody.RootElement.GetProperty("simulateElectronicInvoice").GetBoolean());
+        var fiscalBody = requestBody.RootElement.GetProperty("fiscalDocument");
+        if (fiscal)
+        {
+            Assert.Equal("2032-03-05", requestBody.RootElement.GetProperty("saleDate").GetString());
+            Assert.Equal("01", fiscalBody.GetProperty("documentType").GetString());
+            Assert.Equal("F", fiscalBody.GetProperty("emissionType").GetString());
+            Assert.False(fiscalBody.GetProperty("relatedParty").GetBoolean());
+            Assert.Equal("000000015", fiscalBody.GetProperty("sequential").GetString());
+            Assert.Equal(["01", "20"], fiscalBody.GetProperty("paymentMethodCodes").EnumerateArray().Select(code => code.GetString()));
+        }
+        else
+            Assert.Equal(JsonValueKind.Null, fiscalBody.ValueKind);
+        Assert.False(vm.IncludeFiscalDocument);
+        Assert.Null(vm.FiscalForm.Sequential);
         var line = Assert.Single(requestBody.RootElement.GetProperty("lines").EnumerateArray());
         Assert.Equal(ProductId, line.GetProperty("productId").GetGuid());
         Assert.Equal(1m, line.GetProperty("quantity").GetDecimal());
@@ -479,6 +516,43 @@ public sealed class SalesFrontendTests
     }
 
     [Fact]
+    public async Task Retenciones_recibidas_valida_guarda_y_muestra_un_reintento_una_sola_vez()
+    {
+        var (vm, requests) = CreateViewModel(["sales.invoices.read", "sales.invoices.issue"], out _);
+        await WaitForIdleAsync(vm);
+        var sale = Assert.Single(vm.Sales);
+        await vm.OpenWithholdingsCommand.ExecuteAsync(sale);
+        Assert.Equal(sale, vm.WithholdingSale);
+        Assert.Empty(vm.ReceivedWithholdings);
+        var path = $"/api/v1/sales/{sale.Id:D}/received-withholdings";
+
+        await vm.RegisterWithholdingCommand.ExecuteAsync(null);
+        Assert.NotNull(vm.ErrorMessage);
+        Assert.DoesNotContain(requests, req => req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == path);
+
+        vm.WithholdingDate = new DateTime(2026, 12, 5);
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            vm.WithholdingAuthorization = "1234567890";
+            vm.WithholdingIncomeTax = 0.50m;
+            await vm.RegisterWithholdingCommand.ExecuteAsync(null);
+            Assert.Null(vm.ErrorMessage);
+            Assert.Equal("Retención guardada.", vm.WithholdingMessage);
+        }
+
+        Assert.Equal(0.50m, Assert.Single(vm.ReceivedWithholdings).IncomeTax);
+        var posts = requests.Where(req => req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == path).ToArray();
+        Assert.Equal(2, posts.Length);
+        var payload = await posts[0].Content!.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var json = JsonDocument.Parse(payload);
+        Assert.Equal("2026-12-05", json.RootElement.GetProperty("withholdingDate").GetString());
+        Assert.Equal("1234567890", json.RootElement.GetProperty("authorization").GetString());
+        Assert.Equal(0.50m, json.RootElement.GetProperty("incomeTax").GetDecimal());
+        vm.CloseWithholdingsCommand.Execute(null);
+        Assert.Null(vm.WithholdingSale);
+    }
+
+    [Fact]
     public async Task Consulta_propuesta_FEFO_y_series_disponibles_de_la_bodega()
     {
         var (vm, requests) = CreateViewModel(["sales.invoices.issue", "inventory.kardex.read"], out _);
@@ -539,6 +613,12 @@ public sealed class SalesFrontendTests
             }
 
             var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/received-withholdings", StringComparison.Ordinal))
+            {
+                var item = new ReceivedWithholdingItem(CustomerId, Guid.Parse(path.Split('/')[4]), new DateOnly(2026, 12, 5),
+                    "1234567890", 0.50m, 0m);
+                return Json(HttpStatusCode.OK, request.Method == HttpMethod.Get ? "[]" : JsonSerializer.Serialize(item));
+            }
             if (request.Method == HttpMethod.Post && path == "/api/v1/sales/confirm")
             {
                 return failConfirmation
