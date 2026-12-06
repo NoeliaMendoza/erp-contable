@@ -32,17 +32,11 @@ public sealed partial class MenuEntry : ObservableObject
     public ViewModelBase Create() => _create();
 }
 
-public sealed partial class MenuGroup : ObservableObject
+public sealed partial class MenuGroup(string title, string glyph) : ObservableObject
 {
-    public MenuGroup(string title, string glyph)
-    {
-        Title = title;
-        Glyph = glyph;
-    }
+    public string Title { get; } = title;
 
-    public string Title { get; }
-
-    public string Glyph { get; }
+    public string Glyph { get; } = glyph;
 
     public ObservableCollection<MenuEntry> Items { get; } = [];
 
