@@ -59,7 +59,7 @@ public sealed class DevelopmentSeeder(DatabaseMigrator migrator, string? demoPas
         await SeedTenantAsync(new TenantSeed(
             TenantAndinaId,
             "Comercial Andina Demo S.A.",
-            Features: ["platform", AccountingModule.Module, SalesModule.Module, InventoryModule.Module, ReportingModule.Module],
+            Features: ["platform", "payroll", AccountingModule.Module, SalesModule.Module, InventoryModule.Module, ReportingModule.Module],
             Branches: [("MATRIZ", "Matriz Quito", "Quito"), ("NORTE", "Sucursal Norte", "Quito")],
             Ruc: "1799999990001",
             LegalName: "COMERCIAL ANDINA DEMO S.A.",
@@ -70,7 +70,7 @@ public sealed class DevelopmentSeeder(DatabaseMigrator migrator, string? demoPas
         await SeedTenantAsync(new TenantSeed(
             TenantPacificoId,
             "Servicios Pacífico Demo",
-            Features: ["platform", AccountingModule.Module, SalesModule.Module, PurchasesModule.Module, ReportingModule.Module],
+            Features: ["platform", "payroll", AccountingModule.Module, SalesModule.Module, PurchasesModule.Module, ReportingModule.Module],
             Branches: [("GYE", "Oficina Guayaquil", "Guayaquil")],
             Ruc: "0102030400001",
             LegalName: "PERSONA NATURAL DEMO PACIFICO",
@@ -259,8 +259,14 @@ public sealed class DevelopmentSeeder(DatabaseMigrator migrator, string? demoPas
 
         if (await db.Tenants.AnyAsync(t => t.Id == seed.TenantId, ct))
         {
-            // Empresa ya sembrada: solo agrega a los roles del sistema los permisos nuevos que publiquen los módulos.
+            // Empresa ya sembrada: sincroniza permisos y habilita nuevas funcionalidades del tenant.
+            foreach (var feature in seed.Features)
+            {
+                if (!await db.TenantFeatures.AnyAsync(x => x.FeatureCode == feature, ct))
+                    db.TenantFeatures.Add(TenantFeature.Create(seed.TenantId, feature, isEnabled: true));
+            }
             await SyncSystemRolePermissionsAsync(db, seed.TenantId, ct);
+            await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
             return;
         }
@@ -324,6 +330,7 @@ public sealed class DevelopmentSeeder(DatabaseMigrator migrator, string? demoPas
         IPermissionProvider[] providers =
         [
             new PlatformPermissionProvider(),
+            new PayrollPermissionProvider(),
             new AccountingPermissionProvider(),
             new SalesPermissionProvider(),
             new PurchasesPermissionProvider(),

@@ -41,6 +41,13 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
 
     public DbSet<PlatformAuditEntry> AuditEntries => Set<PlatformAuditEntry>();
 
+    public DbSet<PayrollEmployee> PayrollEmployees => Set<PayrollEmployee>();
+    public DbSet<PayrollConcept> PayrollConcepts => Set<PayrollConcept>();
+    public DbSet<PayrollParameterVersion> PayrollParameterVersions => Set<PayrollParameterVersion>();
+    public DbSet<PayrollNovelty> PayrollNovelties => Set<PayrollNovelty>();
+    public DbSet<PayrollRun> PayrollRuns => Set<PayrollRun>();
+    public DbSet<PayrollLine> PayrollLines => Set<PayrollLine>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
@@ -193,6 +200,98 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             b.Property(x => x.Reference).HasMaxLength(200);
             b.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<AppUser>().WithMany().HasForeignKey(x => x.ActorUserId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<PayrollEmployee>(b =>
+        {
+            b.ToTable("payroll_employees");
+            b.HasAlternateKey(x => new { x.TenantId, x.Id });
+            b.HasIndex(x => new { x.TenantId, x.Identification }).IsUnique();
+            b.Property(x => x.Identification).HasMaxLength(30).IsRequired();
+            b.Property(x => x.FullName).HasMaxLength(200).IsRequired();
+            b.Property(x => x.Position).HasMaxLength(120).IsRequired();
+            b.Property(x => x.MonthlySalary).HasPrecision(18, 2);
+            b.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            b.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PayrollConcept>(b =>
+        {
+            b.ToTable("payroll_concepts");
+            b.HasAlternateKey(x => new { x.TenantId, x.Id });
+            b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+            b.Property(x => x.Code).HasMaxLength(40).IsRequired();
+            b.Property(x => x.Name).HasMaxLength(120).IsRequired();
+            b.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+            b.Property(x => x.DebitAccountCode).HasMaxLength(30).IsRequired();
+            b.Property(x => x.CreditAccountCode).HasMaxLength(30).IsRequired();
+            b.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PayrollParameterVersion>(b =>
+        {
+            b.ToTable("payroll_parameter_versions");
+            b.HasAlternateKey(x => new { x.TenantId, x.Id });
+            b.HasIndex(x => new { x.TenantId, x.ConceptId, x.Version }).IsUnique();
+            b.HasIndex(x => new { x.TenantId, x.ConceptId, x.EffectiveFrom });
+            b.Property(x => x.Mode).HasConversion<string>().HasMaxLength(32);
+            b.Property(x => x.Value).HasPrecision(18, 4);
+            b.Property(x => x.CapAmount).HasPrecision(18, 2);
+            b.Property(x => x.Source).HasMaxLength(500).IsRequired();
+            b.HasOne<PayrollConcept>().WithMany().HasForeignKey(x => new { x.TenantId, x.ConceptId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PayrollNovelty>(b =>
+        {
+            b.ToTable("payroll_novelties");
+            b.HasAlternateKey(x => new { x.TenantId, x.Id });
+            b.HasIndex(x => new { x.TenantId, x.Year, x.Month, x.EmployeeId });
+            b.Property(x => x.Quantity).HasPrecision(18, 4);
+            b.Property(x => x.Amount).HasPrecision(18, 2);
+            b.Property(x => x.SupportReference).HasMaxLength(300).IsRequired();
+            b.HasOne<PayrollEmployee>().WithMany().HasForeignKey(x => new { x.TenantId, x.EmployeeId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<PayrollConcept>().WithMany().HasForeignKey(x => new { x.TenantId, x.ConceptId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PayrollRun>(b =>
+        {
+            b.ToTable("payroll_runs");
+            b.HasAlternateKey(x => new { x.TenantId, x.Id });
+            b.HasIndex(x => new { x.TenantId, x.Year, x.Month, x.Revision }).IsUnique();
+            b.HasIndex(x => new { x.TenantId, x.Year, x.Month, x.Status });
+            b.HasOne<PayrollRun>().WithMany().HasForeignKey(x => new { x.TenantId, x.CorrectsRunId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PayrollLine>(b =>
+        {
+            b.ToTable("payroll_lines");
+            b.HasAlternateKey(x => new { x.TenantId, x.Id });
+            b.HasIndex(x => new { x.TenantId, x.PayrollRunId, x.EmployeeId });
+            b.Property(x => x.EmployeeName).HasMaxLength(200).IsRequired();
+            b.Property(x => x.EmployeeIdentification).HasMaxLength(30).IsRequired();
+            b.Property(x => x.ConceptCode).HasMaxLength(40).IsRequired();
+            b.Property(x => x.Description).HasMaxLength(160).IsRequired();
+            b.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+            b.Property(x => x.BasisAmount).HasPrecision(18, 2);
+            b.Property(x => x.Quantity).HasPrecision(18, 4);
+            b.Property(x => x.Amount).HasPrecision(18, 2);
+            b.Property(x => x.DebitAccountCode).HasMaxLength(30).IsRequired();
+            b.Property(x => x.CreditAccountCode).HasMaxLength(30).IsRequired();
+            b.HasOne<PayrollRun>().WithMany().HasForeignKey(x => new { x.TenantId, x.PayrollRunId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<PayrollEmployee>().WithMany().HasForeignKey(x => new { x.TenantId, x.EmployeeId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<PayrollConcept>().WithMany().HasForeignKey(x => new { x.TenantId, x.ConceptId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<PayrollParameterVersion>().WithMany().HasForeignKey(x => new { x.TenantId, x.ParameterVersionId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<PayrollNovelty>().WithMany().HasForeignKey(x => new { x.TenantId, x.NoveltyId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
         });
 
         // Filtros de tenant y demás convenciones comunes (después de configurar las entidades).
