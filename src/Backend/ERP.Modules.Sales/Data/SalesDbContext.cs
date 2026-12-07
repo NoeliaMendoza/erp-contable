@@ -17,6 +17,12 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options, ITe
     public DbSet<SaleReturnLine> SaleReturnLines => Set<SaleReturnLine>();
     public DbSet<SalesInvoiceSequence> InvoiceSequences => Set<SalesInvoiceSequence>();
     public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<SalesProforma> Proformas => Set<SalesProforma>();
+    public DbSet<SalesProformaLine> ProformaLines => Set<SalesProformaLine>();
+    public DbSet<SalesOrder> Orders => Set<SalesOrder>();
+    public DbSet<SalesOrderLine> OrderLines => Set<SalesOrderLine>();
+    public DbSet<SalesOrderDelivery> Deliveries => Set<SalesOrderDelivery>();
+    public DbSet<SalesOrderDeliveryLine> DeliveryLines => Set<SalesOrderDeliveryLine>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -103,6 +109,107 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options, ITe
             b.Property(x => x.Email).HasMaxLength(Customer.EmailMaxLength);
             b.Property(x => x.Phone).HasMaxLength(Customer.PhoneMaxLength);
             b.Property(x => x.Address).HasMaxLength(Customer.AddressMaxLength);
+        });
+        modelBuilder.Entity<SalesProforma>(b =>
+        {
+            b.ToTable("proformas", table => table.HasCheckConstraint("ck_sales_proformas_validity", "valid_until >= created_on"));
+            b.HasKey(x => new { x.TenantId, x.Id });
+            b.HasOne<Customer>().WithMany().HasForeignKey(x => new { x.TenantId, x.CustomerId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            b.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            b.Property(x => x.CustomerName).HasMaxLength(200).IsRequired();
+            b.Property(x => x.Subtotal).HasPrecision(18, 2);
+            b.Property(x => x.TaxTotal).HasPrecision(18, 2);
+            b.Property(x => x.Total).HasPrecision(18, 2);
+            b.HasMany(x => x.Lines).WithOne().HasForeignKey(x => new { x.TenantId, x.ProformaId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            b.Navigation(x => x.Lines).HasField("_lines").UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+        modelBuilder.Entity<SalesProformaLine>(b =>
+        {
+            b.ToTable("proforma_lines", table => table.HasCheckConstraint("ck_sales_proforma_lines_amounts",
+                "quantity > 0 AND unit_price >= 0 AND discount >= 0 AND subtotal >= 0 AND tax_amount >= 0 AND total >= 0"));
+            b.HasKey(x => new { x.TenantId, x.ProformaId, x.Id });
+            b.Property(x => x.Sku).HasMaxLength(40).IsRequired();
+            b.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            b.Property(x => x.Quantity).HasPrecision(18, 4);
+            b.Property(x => x.UnitPrice).HasPrecision(18, 4);
+            b.Property(x => x.Discount).HasPrecision(18, 2);
+            b.Property(x => x.TaxRate).HasPrecision(8, 4);
+            b.Property(x => x.Subtotal).HasPrecision(18, 2);
+            b.Property(x => x.TaxAmount).HasPrecision(18, 2);
+            b.Property(x => x.Total).HasPrecision(18, 2);
+        });
+        modelBuilder.Entity<SalesOrder>(b =>
+        {
+            b.ToTable("orders", table => table.HasCheckConstraint("ck_sales_orders_due_date",
+                "(is_credit = TRUE AND due_date IS NOT NULL) OR (is_credit = FALSE AND due_date IS NULL)"));
+            b.HasKey(x => new { x.TenantId, x.Id });
+            b.HasOne<SalesProforma>().WithMany().HasForeignKey(x => new { x.TenantId, x.ProformaId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<Customer>().WithMany().HasForeignKey(x => new { x.TenantId, x.CustomerId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            b.Property(x => x.CustomerName).HasMaxLength(200).IsRequired();
+            b.Property(x => x.Status).HasConversion<string>().HasMaxLength(30);
+            b.Property(x => x.ReviewDecision).HasMaxLength(20);
+            b.Property(x => x.ReviewReason).HasMaxLength(300);
+            b.Property(x => x.CloseReason).HasMaxLength(300);
+            b.HasMany(x => x.Lines).WithOne().HasForeignKey(x => new { x.TenantId, x.OrderId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            b.Navigation(x => x.Lines).HasField("_lines").UsePropertyAccessMode(PropertyAccessMode.Field);
+            b.HasMany(x => x.Deliveries).WithOne().HasForeignKey(x => new { x.TenantId, x.OrderId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            b.Navigation(x => x.Deliveries).HasField("_deliveries").UsePropertyAccessMode(PropertyAccessMode.Field);
+            b.HasIndex(x => new { x.TenantId, x.Status, x.OrderedOn });
+        });
+        modelBuilder.Entity<SalesOrderLine>(b =>
+        {
+            b.ToTable("order_lines", table => table.HasCheckConstraint("ck_sales_order_lines_quantities",
+                "quantity > 0 AND delivered_quantity >= 0 AND cancelled_quantity >= 0 AND delivered_quantity + cancelled_quantity <= quantity"));
+            b.HasKey(x => new { x.TenantId, x.OrderId, x.Id });
+            b.Property(x => x.Sku).HasMaxLength(40).IsRequired();
+            b.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            b.Property(x => x.Quantity).HasPrecision(18, 4);
+            b.Property(x => x.DeliveredQuantity).HasPrecision(18, 4);
+            b.Property(x => x.CancelledQuantity).HasPrecision(18, 4);
+            b.Property(x => x.UnitPrice).HasPrecision(18, 4);
+            b.Property(x => x.Discount).HasPrecision(18, 2);
+            b.Property(x => x.DeliveredDiscount).HasPrecision(18, 2);
+            b.Property(x => x.TaxRate).HasPrecision(8, 4);
+            b.Property(x => x.Subtotal).HasPrecision(18, 2);
+            b.Property(x => x.TaxAmount).HasPrecision(18, 2);
+            b.Property(x => x.Total).HasPrecision(18, 2);
+        });
+        modelBuilder.Entity<SalesOrderDelivery>(b =>
+        {
+            b.ToTable("order_deliveries");
+            b.HasKey(x => new { x.TenantId, x.Id });
+            b.HasAlternateKey(x => new { x.TenantId, x.OrderId, x.Id });
+            b.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
+            b.Property(x => x.IdempotencyKey).HasMaxLength(100).IsRequired();
+            b.Property(x => x.RequestHash).HasMaxLength(64).IsRequired();
+            b.HasOne<Sale>().WithMany().HasForeignKey(x => new { x.TenantId, x.SaleId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            b.HasMany(x => x.Lines).WithOne().HasForeignKey(x => new { x.TenantId, x.OrderId, x.DeliveryId })
+                .HasPrincipalKey(x => new { x.TenantId, x.OrderId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            b.Navigation(x => x.Lines).HasField("_lines").UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+        modelBuilder.Entity<SalesOrderDeliveryLine>(b =>
+        {
+            b.ToTable("order_delivery_lines", table => table.HasCheckConstraint("ck_sales_order_delivery_lines_amounts",
+                "quantity > 0 AND subtotal >= 0 AND tax_amount >= 0 AND total >= 0"));
+            b.HasKey(x => new { x.TenantId, x.OrderId, x.DeliveryId, x.Id });
+            b.HasOne<SalesOrderLine>().WithMany().HasForeignKey(x => new { x.TenantId, x.OrderId, x.OrderLineId })
+                .HasPrincipalKey(x => new { x.TenantId, x.OrderId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            b.Property(x => x.Sku).HasMaxLength(40).IsRequired();
+            b.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            b.Property(x => x.Quantity).HasPrecision(18, 4);
+            b.Property(x => x.UnitPrice).HasPrecision(18, 4);
+            b.Property(x => x.Discount).HasPrecision(18, 2);
+            b.Property(x => x.TaxRate).HasPrecision(8, 4);
+            b.Property(x => x.Subtotal).HasPrecision(18, 2);
+            b.Property(x => x.TaxAmount).HasPrecision(18, 2);
+            b.Property(x => x.Total).HasPrecision(18, 2);
         });
         base.OnModelCreating(modelBuilder);
     }

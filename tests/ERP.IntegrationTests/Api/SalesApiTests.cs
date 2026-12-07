@@ -56,6 +56,201 @@ public sealed class SalesApiTests(PostgresFixture db)
     }
 
     [Fact]
+    public async Task Proforma_se_convierte_en_pedido_y_dos_entregas_parciales_son_idempotentes()
+    {
+        var codes = CreatePostingAccountCodes();
+        await using var api = new ErpApiFactory(db, new Dictionary<string, string>
+        {
+            ["Sales:Orders:ApprovalLimit"] = "15",
+        });
+        using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        using var pacifico = api.ClientFor(DevelopmentSeeder.BrunoEmail, DevelopmentSeeder.TenantPacificoId);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        await EnsureOpenYearAsync(andina, today.Year);
+        await CreatePostingAccountsAsync(andina, codes);
+        var (product, warehouse) = await CreateStockedProductAsync(api, andina);
+        var customer = await CreateCustomerAsync(andina);
+
+        using var quoteResponse = await andina.PostAsJsonAsync("/api/v1/sales/proformas",
+            new CreateProformaRequest(customer.Id, today.AddDays(5),
+                [new ProformaLineRequest(product.Id, 3m)]), Ct);
+        Assert.Equal(HttpStatusCode.OK, quoteResponse.StatusCode);
+        var proforma = (await quoteResponse.Content.ReadFromJsonAsync<ProformaResponse>(Ct))!;
+        Assert.Equal(15m, proforma.Total);
+        Assert.Equal("Vigente", proforma.Status);
+
+        using var conversion = await andina.PostAsJsonAsync($"/api/v1/sales/proformas/{proforma.Id:D}/convert",
+            new ConvertProformaRequest(), Ct);
+        Assert.Equal(HttpStatusCode.OK, conversion.StatusCode);
+        var order = (await conversion.Content.ReadFromJsonAsync<SalesOrderResponse>(Ct))!;
+        Assert.Equal("Aprobado", order.Status);
+        Assert.Equal(3m, Assert.Single(order.Lines).PendingQuantity);
+
+        using var foreign = await pacifico.GetAsync($"/api/v1/sales/orders/{order.Id:D}", Ct);
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+        await AssertNoOrderSaleOrMovementAsync(api, customer.Id, []);
+        var initialStock = await andina.GetFromJsonAsync<StockReportResponse>(
+            $"/api/v1/stock?search={product.Sku}&warehouseId={warehouse.Id:D}", Ct);
+        Assert.Equal(10m, Assert.Single(initialStock!.Items.Items).QuantityOnHand);
+
+        var firstRequest = new ConfirmSalesOrderDeliveryRequest("delivery:first", warehouse.Id, today,
+            [new DeliveryLineRequest(order.Lines[0].Id, 1m)]);
+        using var firstResponse = await andina.PostAsJsonAsync($"/api/v1/sales/orders/{order.Id:D}/deliveries", firstRequest, Ct);
+        Assert.Equal(HttpStatusCode.OK, firstResponse.StatusCode);
+        var first = (await firstResponse.Content.ReadFromJsonAsync<SalesOrderDeliveryResponse>(Ct))!;
+        Assert.NotEqual(Guid.Empty, first.SaleId);
+        Assert.NotNull(first.StockMovementId);
+        Assert.NotNull(first.JournalEntryId);
+
+        using var retryResponse = await andina.PostAsJsonAsync($"/api/v1/sales/orders/{order.Id:D}/deliveries", firstRequest, Ct);
+        Assert.Equal(HttpStatusCode.OK, retryResponse.StatusCode);
+        var retry = (await retryResponse.Content.ReadFromJsonAsync<SalesOrderDeliveryResponse>(Ct))!;
+        Assert.Equal(first.Id, retry.Id);
+        Assert.Equal(first.SaleId, retry.SaleId);
+        Assert.Equal(first.StockMovementId, retry.StockMovementId);
+
+        var overdelivery = new ConfirmSalesOrderDeliveryRequest("delivery:over", warehouse.Id, today,
+            [new DeliveryLineRequest(order.Lines[0].Id, 3m)]);
+        using var overdeliveryResponse = await andina.PostAsJsonAsync(
+            $"/api/v1/sales/orders/{order.Id:D}/deliveries", overdelivery, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, overdeliveryResponse.StatusCode);
+        Assert.Equal("sales_order_overdelivery", (await overdeliveryResponse.Content
+            .ReadFromJsonAsync<Dictionary<string, System.Text.Json.JsonElement>>(Ct))!["code"].GetString());
+
+        var secondRequest = new ConfirmSalesOrderDeliveryRequest("delivery:second", warehouse.Id, today,
+            [new DeliveryLineRequest(order.Lines[0].Id, 1m)]);
+        using var secondResponse = await andina.PostAsJsonAsync($"/api/v1/sales/orders/{order.Id:D}/deliveries", secondRequest, Ct);
+        Assert.Equal(HttpStatusCode.OK, secondResponse.StatusCode);
+        var second = (await secondResponse.Content.ReadFromJsonAsync<SalesOrderDeliveryResponse>(Ct))!;
+        Assert.NotEqual(first.SaleId, second.SaleId);
+
+        using var closeResponse = await andina.PostAsJsonAsync($"/api/v1/sales/orders/{order.Id:D}/close",
+            new CloseSalesOrderRequest("Cliente cancela el saldo"), Ct);
+        Assert.Equal(HttpStatusCode.OK, closeResponse.StatusCode);
+        var closed = (await closeResponse.Content.ReadFromJsonAsync<SalesOrderResponse>(Ct))!;
+        Assert.Equal("Cerrado", closed.Status);
+        Assert.Equal(1m, Assert.Single(closed.Lines).CancelledQuantity);
+        Assert.Equal(0m, closed.Lines[0].PendingQuantity);
+        Assert.Equal(2, closed.Deliveries.Count);
+
+        var stock = await andina.GetFromJsonAsync<StockReportResponse>(
+            $"/api/v1/stock?search={product.Sku}&warehouseId={warehouse.Id:D}", Ct);
+        Assert.Equal(8m, Assert.Single(stock!.Items.Items).QuantityOnHand);
+        await AssertNoOrderSaleOrMovementAsync(api, customer.Id, [first.SaleId, second.SaleId]);
+    }
+
+    [Fact]
+    public async Task Conversion_de_proforma_por_encima_del_limite_requiere_revision_y_registra_rechazo()
+    {
+        await using var api = new ErpApiFactory(db, new Dictionary<string, string>
+        {
+            ["Sales:Orders:ApprovalLimit"] = "10",
+        });
+        using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var (product, _) = await CreateStockedProductAsync(api, andina);
+        var customer = await CreateCustomerAsync(andina);
+        using var quoteResponse = await andina.PostAsJsonAsync("/api/v1/sales/proformas",
+            new CreateProformaRequest(customer.Id, today.AddDays(5),
+                [new ProformaLineRequest(product.Id, 3m)]), Ct);
+        Assert.Equal(HttpStatusCode.OK, quoteResponse.StatusCode);
+        var proforma = (await quoteResponse.Content.ReadFromJsonAsync<ProformaResponse>(Ct))!;
+
+        using var conversion = await andina.PostAsJsonAsync($"/api/v1/sales/proformas/{proforma.Id:D}/convert",
+            new ConvertProformaRequest(), Ct);
+        Assert.Equal(HttpStatusCode.OK, conversion.StatusCode);
+        var order = (await conversion.Content.ReadFromJsonAsync<SalesOrderResponse>(Ct))!;
+        Assert.Equal("PendienteAprobacion", order.Status);
+
+        using var rejected = await andina.PostAsJsonAsync($"/api/v1/sales/orders/{order.Id:D}/reject",
+            new ReviewSalesOrderRequest("Se requiere autorización comercial"), Ct);
+        Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
+        var result = (await rejected.Content.ReadFromJsonAsync<SalesOrderResponse>(Ct))!;
+        Assert.Equal("Rechazado", result.Status);
+        Assert.Equal("Rechazado", result.ReviewDecision);
+        Assert.Equal("Se requiere autorización comercial", result.ReviewReason);
+        Assert.NotNull(result.ReviewedBy);
+        Assert.NotNull(result.ReviewedAtUtc);
+    }
+
+    [Fact]
+    public async Task Entrega_con_stock_insuficiente_no_confirma_venta_ni_descuenta_existencias()
+    {
+        await using var api = new ErpApiFactory(db);
+        using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var (product, warehouse) = await CreateStockedProductAsync(api, andina);
+        var customer = await CreateCustomerAsync(andina);
+        using var quoteResponse = await andina.PostAsJsonAsync("/api/v1/sales/proformas",
+            new CreateProformaRequest(customer.Id, today.AddDays(5),
+                [new ProformaLineRequest(product.Id, 11m)]), Ct);
+        Assert.Equal(HttpStatusCode.OK, quoteResponse.StatusCode);
+        var proforma = (await quoteResponse.Content.ReadFromJsonAsync<ProformaResponse>(Ct))!;
+        using var conversion = await andina.PostAsJsonAsync($"/api/v1/sales/proformas/{proforma.Id:D}/convert",
+            new ConvertProformaRequest(), Ct);
+        Assert.Equal(HttpStatusCode.OK, conversion.StatusCode);
+        var order = (await conversion.Content.ReadFromJsonAsync<SalesOrderResponse>(Ct))!;
+
+        using var delivery = await andina.PostAsJsonAsync($"/api/v1/sales/orders/{order.Id:D}/deliveries",
+            new ConfirmSalesOrderDeliveryRequest($"short-stock:{Guid.NewGuid():D}", warehouse.Id, today,
+                [new DeliveryLineRequest(order.Lines[0].Id, 11m)]), Ct);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, delivery.StatusCode);
+        var problem = (await delivery.Content.ReadFromJsonAsync<Dictionary<string, System.Text.Json.JsonElement>>(Ct))!;
+        Assert.Equal("inventory_insufficient_stock", problem["code"].GetString());
+        using var orderResponse = await andina.GetAsync($"/api/v1/sales/orders/{order.Id:D}", Ct);
+        var unchanged = (await orderResponse.Content.ReadFromJsonAsync<SalesOrderResponse>(Ct))!;
+        Assert.Equal("Aprobado", unchanged.Status);
+        Assert.Equal(11m, Assert.Single(unchanged.Lines).PendingQuantity);
+        Assert.Empty(unchanged.Deliveries);
+        var stock = await andina.GetFromJsonAsync<StockReportResponse>(
+            $"/api/v1/stock?search={product.Sku}&warehouseId={warehouse.Id:D}", Ct);
+        Assert.Equal(10m, Assert.Single(stock!.Items.Items).QuantityOnHand);
+        await AssertNoOrderSaleOrMovementAsync(api, customer.Id, []);
+    }
+
+    [Fact]
+    public async Task Fallo_contable_revierte_entrega_venta_y_movimiento_de_inventario()
+    {
+        var codes = CreatePostingAccountCodes();
+        await using var api = new ErpApiFactory(db);
+        using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        await CreatePostingAccountsAsync(andina, codes);
+        var period = await CreatePeriodAsync(andina, 2032, 3);
+        await ClosePeriodAsync(andina, period.Id);
+        var (product, warehouse) = await CreateStockedProductAsync(api, andina);
+        var customer = await CreateCustomerAsync(andina);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        using var quoteResponse = await andina.PostAsJsonAsync("/api/v1/sales/proformas",
+            new CreateProformaRequest(customer.Id, today.AddDays(5),
+                [new ProformaLineRequest(product.Id, 1m)]), Ct);
+        Assert.Equal(HttpStatusCode.OK, quoteResponse.StatusCode);
+        var proforma = (await quoteResponse.Content.ReadFromJsonAsync<ProformaResponse>(Ct))!;
+        using var conversion = await andina.PostAsJsonAsync($"/api/v1/sales/proformas/{proforma.Id:D}/convert",
+            new ConvertProformaRequest(), Ct);
+        Assert.Equal(HttpStatusCode.OK, conversion.StatusCode);
+        var order = (await conversion.Content.ReadFromJsonAsync<SalesOrderResponse>(Ct))!;
+        var deliveryDate = new DateOnly(2032, 3, 15);
+
+        using var delivery = await andina.PostAsJsonAsync($"/api/v1/sales/orders/{order.Id:D}/deliveries",
+            new ConfirmSalesOrderDeliveryRequest($"closed-period:{Guid.NewGuid():D}", warehouse.Id, deliveryDate,
+                [new DeliveryLineRequest(order.Lines[0].Id, 1m)]), Ct);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, delivery.StatusCode);
+        var problem = (await delivery.Content.ReadFromJsonAsync<Dictionary<string, System.Text.Json.JsonElement>>(Ct))!;
+        Assert.Equal("period_closed", problem["code"].GetString());
+        using var orderResponse = await andina.GetAsync($"/api/v1/sales/orders/{order.Id:D}", Ct);
+        var unchanged = (await orderResponse.Content.ReadFromJsonAsync<SalesOrderResponse>(Ct))!;
+        Assert.Equal("Aprobado", unchanged.Status);
+        Assert.Equal(1m, Assert.Single(unchanged.Lines).PendingQuantity);
+        Assert.Empty(unchanged.Deliveries);
+        var stock = await andina.GetFromJsonAsync<StockReportResponse>(
+            $"/api/v1/stock?search={product.Sku}&warehouseId={warehouse.Id:D}", Ct);
+        Assert.Equal(10m, Assert.Single(stock!.Items.Items).QuantityOnHand);
+        await AssertNoOrderSaleOrMovementAsync(api, customer.Id, []);
+    }
+
+    [Fact]
     public async Task Confirmar_descuenta_stock_contabiliza_costo_reintenta_sin_duplicar_lineas_y_lista_venta()
     {
         var postingCodes = CreatePostingAccountCodes();
@@ -607,6 +802,24 @@ public sealed class SalesApiTests(PostgresFixture db)
     {
         using var response = await client.PostAsJsonAsync("/api/v1/accounting/periods/generate-year", new { year }, Ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    private static async Task AssertNoOrderSaleOrMovementAsync(ErpApiFactory api, Guid customerId,
+        IReadOnlyCollection<Guid> expectedSaleIds)
+    {
+        await using var scope = api.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantSession>()
+            .ConfirmTenant(DevelopmentSeeder.TenantAndinaId, []);
+        var sales = scope.ServiceProvider.GetRequiredService<SalesDbContext>();
+        var inventory = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
+        var saleCount = await sales.InTenantTransactionAsync(
+            token => sales.Sales.CountAsync(sale => sale.CustomerId == customerId, token), Ct);
+        Assert.Equal(expectedSaleIds.Count, saleCount);
+
+        var movementKeys = expectedSaleIds.Select(id => $"sales:invoice:{id:D}").ToArray();
+        var movementCount = movementKeys.Length == 0 ? 0 : await inventory.InTenantTransactionAsync(
+            token => inventory.InventoryMovements.CountAsync(movement => movementKeys.Contains(movement.IdempotencyKey), token), Ct);
+        Assert.Equal(expectedSaleIds.Count, movementCount);
     }
 
     private static async Task<AccountingPeriodResponse> CreatePeriodAsync(HttpClient client, int year, int month)

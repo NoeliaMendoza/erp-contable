@@ -16,6 +16,7 @@ public sealed partial class SalesViewModel : ViewModelBase
     private readonly SalesApi _api;
     private readonly InventoryApi _inventory;
     private string _idempotencyKey = Guid.CreateVersion7().ToString();
+    private string _deliveryIdempotencyKey = Guid.CreateVersion7().ToString();
 
     public SalesViewModel(SalesApi api, InventoryApi inventory, SessionState session)
     {
@@ -24,6 +25,13 @@ public sealed partial class SalesViewModel : ViewModelBase
         CanConfirm = session.Can("sales.invoices.issue");
         CanRead = session.Can("sales.invoices.read");
         CanReadReceivables = session.Can("sales.receivables.read");
+        CanReadProformas = session.Can("sales.proformas.read");
+        CanWriteProformas = session.Can("sales.proformas.write");
+        CanConvertProformas = session.Can("sales.orders.write");
+        CanReadOrders = session.Can("sales.orders.read");
+        CanApproveOrders = session.Can("sales.orders.approve");
+        CanDeliverOrders = session.Can("sales.orders.deliver");
+        CanCloseOrders = session.Can("sales.orders.close");
         Corrections = new DocumentCorrectionViewModel(false, _api.CorrectAsync);
         _ = InitializeAsync();
     }
@@ -31,12 +39,22 @@ public sealed partial class SalesViewModel : ViewModelBase
     public bool CanConfirm { get; }
     public bool CanRead { get; }
     public bool CanReadReceivables { get; }
+    public bool CanReadProformas { get; }
+    public bool CanWriteProformas { get; }
+    public bool CanConvertProformas { get; }
+    public bool CanReadOrders { get; }
+    public bool CanApproveOrders { get; }
+    public bool CanDeliverOrders { get; }
+    public bool CanCloseOrders { get; }
+    public bool CanCreateSalesOrProformas => CanConfirm || CanWriteProformas;
     public DocumentCorrectionViewModel Corrections { get; }
     public ObservableCollection<ProductItem> Products { get; } = [];
     public ObservableCollection<CustomerItem> Customers { get; } = [];
     public ObservableCollection<WarehouseItem> Warehouses { get; } = [];
     public ObservableCollection<SaleResponse> Sales { get; } = [];
     public ObservableCollection<SalesDraftLine> DraftLines { get; } = [];
+    public ObservableCollection<ProformaListItem> Proformas { get; } = [];
+    public ObservableCollection<SalesOrderListItem> Orders { get; } = [];
 
     [ObservableProperty]
     public partial ProductItem? SelectedProduct { get; set; }
@@ -54,6 +72,14 @@ public sealed partial class SalesViewModel : ViewModelBase
     [ObservableProperty] public partial CustomerStatement? Statement { get; set; }
     [ObservableProperty] public partial string SearchText { get; set; } = string.Empty;
     [ObservableProperty] public partial string? SelectedStatus { get; set; }
+    [ObservableProperty] public partial string ProformaValidUntilText { get; set; } = DateTime.Today.AddDays(7).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    [ObservableProperty] public partial ProformaResponse? SelectedProforma { get; set; }
+    [ObservableProperty] public partial SalesOrderListItem? SelectedOrderItem { get; set; }
+    [ObservableProperty] public partial SalesOrderResponse? SelectedOrder { get; set; }
+    [ObservableProperty] public partial SalesOrderLineResponse? SelectedOrderLine { get; set; }
+    [ObservableProperty] public partial string DeliveryQuantityText { get; set; } = "1";
+    [ObservableProperty] public partial string OrderReviewReason { get; set; } = string.Empty;
+    [ObservableProperty] public partial string CloseOrderReason { get; set; } = string.Empty;
     public IReadOnlyList<string> SaleStatuses { get; } = ["Todos", "Confirmed", "Draft"];
 
     [ObservableProperty]
@@ -113,6 +139,8 @@ public sealed partial class SalesViewModel : ViewModelBase
             {
                 await LoadSalesCoreAsync();
             }
+            if (CanReadProformas || CanReadOrders)
+                await LoadSalesOrderFlowCoreAsync();
         });
     }
 
@@ -272,6 +300,156 @@ public sealed partial class SalesViewModel : ViewModelBase
             Sales.Add(sale);
         }
         SalesTotalPages = Math.Max(1, (int)Math.Ceiling(result.TotalCount / (double)result.PageSize));
+    }
+
+    [RelayCommand]
+    private Task CreateProformaAsync() => RunAsync(async () =>
+    {
+        if (!CanWriteProformas)
+        {
+            ErrorMessage = "No tiene permiso para crear proformas.";
+            return;
+        }
+        if (SelectedCustomer is null)
+        {
+            ErrorMessage = "Seleccione un cliente registrado.";
+            return;
+        }
+        if (DraftLines.Count == 0)
+        {
+            ErrorMessage = "Agregue al menos una línea a la proforma.";
+            return;
+        }
+        if (!DateOnly.TryParse(ProformaValidUntilText, CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var validUntil)
+            || validUntil < DateOnly.FromDateTime(DateTime.UtcNow))
+        {
+            ErrorMessage = "Ingrese una fecha de vigencia válida desde hoy.";
+            return;
+        }
+
+        var request = new CreateProformaRequest(SelectedCustomer.Id, validUntil,
+            DraftLines.Select(line => new ProformaLineRequest(line.Product.Id, line.Quantity, line.Discount)).ToList());
+        var proforma = await _api.CreateProformaAsync(request);
+        SuccessMessage = $"Proforma {proforma.Id:N} creada por USD {proforma.Total:0.00}.";
+        DraftLines.Clear();
+        OnPropertyChanged(nameof(DraftTotal));
+        await LoadSalesOrderFlowCoreAsync();
+    });
+
+    [RelayCommand]
+    private Task ConvertProformaAsync(ProformaListItem? proforma) => RunAsync(async () =>
+    {
+        if (!CanConvertProformas || proforma is null || proforma.Status != "Vigente")
+            return;
+        DateOnly? dueDate = null;
+        if (IsCredit)
+        {
+            if (!DateOnly.TryParse(DueDateText, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDueDate)
+                || parsedDueDate < DateOnly.FromDateTime(DateTime.UtcNow))
+            {
+                ErrorMessage = "Ingrese un vencimiento válido para el pedido a crédito.";
+                return;
+            }
+            dueDate = parsedDueDate;
+        }
+        var request = new ConvertProformaRequest(IsCredit, dueDate);
+        var order = await _api.ConvertProformaAsync(proforma.Id, request);
+        SelectedOrderItem = new SalesOrderListItem(order.Id, order.ProformaId, order.CustomerName,
+            order.OrderedOn, order.Status, order.Total, order.Lines.Sum(line => line.PendingQuantity),
+            order.IsCredit, order.DueDate);
+        SelectedOrder = order;
+        SelectedOrderLine = order.Lines.FirstOrDefault(line => line.PendingQuantity > 0m);
+        SuccessMessage = $"Pedido creado en estado {order.Status}.";
+        await LoadSalesOrderFlowCoreAsync();
+    });
+
+    [RelayCommand]
+    private Task SelectProformaAsync(ProformaListItem? proforma) => RunAsync(async () =>
+    {
+        if (proforma is not null)
+            SelectedProforma = await _api.GetProformaAsync(proforma.Id);
+    });
+
+    [RelayCommand]
+    private Task SelectOrderAsync(SalesOrderListItem? order) => RunAsync(async () =>
+    {
+        if (order is null)
+            return;
+        SelectedOrderItem = order;
+        SelectedOrder = await _api.GetOrderAsync(order.Id);
+        SelectedOrderLine = SelectedOrder.Lines.FirstOrDefault(line => line.PendingQuantity > 0m);
+        DeliveryQuantityText = SelectedOrderLine is null
+            ? "0" : SelectedOrderLine.PendingQuantity.ToString(CultureInfo.InvariantCulture);
+    });
+
+    [RelayCommand]
+    private Task ApproveOrderAsync() => ReviewOrderCoreAsync(approve: true);
+
+    [RelayCommand]
+    private Task RejectOrderAsync() => ReviewOrderCoreAsync(approve: false);
+
+    private Task ReviewOrderCoreAsync(bool approve) => RunAsync(async () =>
+    {
+        if (!CanApproveOrders || SelectedOrder is null)
+            return;
+        var order = await _api.ReviewOrderAsync(SelectedOrder.Id, approve, OrderReviewReason);
+        SelectedOrder = order;
+        SuccessMessage = approve ? "Pedido aprobado." : "Pedido rechazado.";
+        await LoadSalesOrderFlowCoreAsync();
+    });
+
+    [RelayCommand]
+    private Task ConfirmOrderDeliveryAsync() => RunAsync(async () =>
+    {
+        if (!CanDeliverOrders || SelectedOrder is null || SelectedOrderLine is null
+            || SelectedWarehouse is null
+            || !decimal.TryParse(DeliveryQuantityText, NumberStyles.Number, CultureInfo.InvariantCulture, out var quantity)
+            || quantity <= 0m)
+        {
+            ErrorMessage = "Seleccione un pedido, línea, bodega e ingrese una cantidad válida.";
+            return;
+        }
+        var request = new ConfirmSalesOrderDeliveryRequest(_deliveryIdempotencyKey,
+            SelectedWarehouse.Id, DateOnly.FromDateTime(DateTime.UtcNow),
+            [new DeliveryLineRequest(SelectedOrderLine.Id, quantity)]);
+        var delivery = await _api.ConfirmDeliveryAsync(SelectedOrder.Id, request);
+        _deliveryIdempotencyKey = Guid.CreateVersion7().ToString();
+        SuccessMessage = $"Entrega confirmada. Venta {delivery.SaleId:D}; total USD {delivery.Total:0.00}.";
+        SelectedOrder = await _api.GetOrderAsync(SelectedOrder.Id);
+        SelectedOrderLine = SelectedOrder.Lines.FirstOrDefault(line => line.PendingQuantity > 0m);
+        DeliveryQuantityText = SelectedOrderLine is null
+            ? "0" : SelectedOrderLine.PendingQuantity.ToString(CultureInfo.InvariantCulture);
+        await LoadSalesOrderFlowCoreAsync();
+    });
+
+    [RelayCommand]
+    private Task CloseOrderAsync() => RunAsync(async () =>
+    {
+        if (!CanCloseOrders || SelectedOrder is null)
+            return;
+        var order = await _api.CloseOrderAsync(SelectedOrder.Id, CloseOrderReason);
+        SelectedOrder = order;
+        SuccessMessage = "Pedido cerrado; el saldo pendiente quedó cancelado con motivo.";
+        await LoadSalesOrderFlowCoreAsync();
+    });
+
+    private async Task LoadSalesOrderFlowCoreAsync()
+    {
+        if (CanReadProformas)
+        {
+            var page = await _api.ListProformasAsync(1, 50);
+            Proformas.Clear();
+            foreach (var item in page.Items)
+                Proformas.Add(item);
+        }
+        if (CanReadOrders)
+        {
+            var page = await _api.ListOrdersAsync(1, 50);
+            Orders.Clear();
+            foreach (var item in page.Items)
+                Orders.Add(item);
+        }
     }
 
     [RelayCommand]

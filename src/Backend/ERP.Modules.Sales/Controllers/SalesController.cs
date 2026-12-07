@@ -9,6 +9,63 @@ namespace ERP.Modules.Sales.Controllers;
 [Route(ApiRoutes.V1 + "/sales")]
 public sealed class SalesController(SaleService service) : ApiControllerBase
 {
+    [HttpPost("proformas")]
+    [RequirePermission(SalesPermissions.ProformasWrite)]
+    public Task<ProformaResponse> CreateProforma([FromServices] SalesOrderFlowService flow,
+        CreateProformaRequest request, CancellationToken ct) => flow.CreateProformaAsync(request, ct);
+
+    [HttpGet("proformas")]
+    [RequirePermission(SalesPermissions.ProformasRead)]
+    public Task<PagedResult<ProformaListItem>> ListProformas([FromServices] SalesOrderFlowService flow,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = PageRequest.DefaultPageSize,
+        CancellationToken ct = default) => flow.ListProformasAsync(new PageRequest(page, pageSize), ct);
+
+    [HttpGet("proformas/{id:guid}")]
+    [RequirePermission(SalesPermissions.ProformasRead)]
+    public Task<ProformaResponse> GetProforma(Guid id, [FromServices] SalesOrderFlowService flow,
+        CancellationToken ct) => flow.GetProformaAsync(id, ct);
+
+    [HttpPost("proformas/{id:guid}/convert")]
+    [RequirePermission(SalesPermissions.OrdersWrite)]
+    public Task<SalesOrderResponse> ConvertProforma(Guid id, ConvertProformaRequest request,
+        [FromServices] SalesOrderFlowService flow, CancellationToken ct) =>
+        flow.ConvertProformaAsync(id, request, ct);
+
+    [HttpGet("orders")]
+    [RequirePermission(SalesPermissions.OrdersRead)]
+    public Task<PagedResult<SalesOrderListItem>> ListOrders([FromServices] SalesOrderFlowService flow,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = PageRequest.DefaultPageSize,
+        CancellationToken ct = default) => flow.ListOrdersAsync(new PageRequest(page, pageSize), ct);
+
+    [HttpGet("orders/{id:guid}")]
+    [RequirePermission(SalesPermissions.OrdersRead)]
+    public Task<SalesOrderResponse> GetOrder(Guid id, [FromServices] SalesOrderFlowService flow,
+        CancellationToken ct) => flow.GetOrderAsync(id, ct);
+
+    [HttpPost("orders/{id:guid}/approve")]
+    [RequirePermission(SalesPermissions.OrdersApprove)]
+    public Task<SalesOrderResponse> ApproveOrder(Guid id, ReviewSalesOrderRequest request,
+        [FromServices] SalesOrderFlowService flow, CancellationToken ct) =>
+        flow.ReviewOrderAsync(id, true, request.Reason, ct);
+
+    [HttpPost("orders/{id:guid}/reject")]
+    [RequirePermission(SalesPermissions.OrdersApprove)]
+    public Task<SalesOrderResponse> RejectOrder(Guid id, ReviewSalesOrderRequest request,
+        [FromServices] SalesOrderFlowService flow, CancellationToken ct) =>
+        flow.ReviewOrderAsync(id, false, request.Reason, ct);
+
+    [HttpPost("orders/{id:guid}/deliveries")]
+    [RequirePermission(SalesPermissions.OrdersDeliver)]
+    public Task<SalesOrderDeliveryResponse> ConfirmDelivery(Guid id,
+        ConfirmSalesOrderDeliveryRequest request, [FromServices] SalesOrderFlowService flow,
+        CancellationToken ct) => flow.ConfirmDeliveryAsync(id, request, ct);
+
+    [HttpPost("orders/{id:guid}/close")]
+    [RequirePermission(SalesPermissions.OrdersClose)]
+    public Task<SalesOrderResponse> CloseOrder(Guid id, CloseSalesOrderRequest request,
+        [FromServices] SalesOrderFlowService flow, CancellationToken ct) =>
+        flow.CloseOrderAsync(id, request, ct);
+
     [HttpGet]
     [RequirePermission(SalesPermissions.InvoicesRead)]
     public Task<PagedResult<SaleResponse>> List(

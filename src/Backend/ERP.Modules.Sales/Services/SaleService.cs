@@ -31,11 +31,21 @@ public sealed partial class SaleService(
 {
     private const string InvoiceDocumentTypeCode = "01";
 
-    public async Task<SaleResponse> ConfirmAsync(ConfirmSaleRequest request, CancellationToken ct)
+    public Task<SaleResponse> ConfirmAsync(ConfirmSaleRequest request, CancellationToken ct) =>
+        ConfirmCoreAsync(request, null, ct);
+
+    internal Task<SaleResponse> ConfirmFromOrderAsync(ConfirmSaleRequest request,
+        IReadOnlyList<OrderPriceSnapshot> priceSnapshots, CancellationToken ct) =>
+        ConfirmCoreAsync(request, priceSnapshots, ct);
+
+    private async Task<SaleResponse> ConfirmCoreAsync(ConfirmSaleRequest request,
+        IReadOnlyList<OrderPriceSnapshot>? priceSnapshots, CancellationToken ct)
     {
         var tenantId = tenant.RequireTenantId();
         if (request.Lines.Count == 0)
             throw new DomainException("sale_no_lines", "La venta debe tener al menos una línea.");
+        if (priceSnapshots is not null && priceSnapshots.Count != request.Lines.Count)
+            throw new DomainException("sales_order_price_snapshot_invalid", "Los precios aprobados no corresponden a las líneas entregadas.");
         if (string.IsNullOrWhiteSpace(request.IdempotencyKey))
             throw new DomainException("sale_idempotency_required", "La operación requiere una clave de idempotencia.");
 
@@ -67,8 +77,9 @@ public sealed partial class SaleService(
             var taxCatalog = await taxRates.GetCatalogAsync(transactionCt);
             decimal subtotal = 0m;
             decimal taxTotal = 0m;
-            foreach (var lineRequest in request.Lines)
+            for (var index = 0; index < request.Lines.Count; index++)
             {
+                var lineRequest = request.Lines[index];
                 var product = catalogById[lineRequest.ProductId];
                 if (!product.IsActive)
                     throw new DomainException("sale_article_inactive", $"El artículo '{product.Name}' está inactivo.");
@@ -78,9 +89,14 @@ public sealed partial class SaleService(
                     VatTreatment.Standard => "IVA-GENERAL",
                     _ => "IVA-0",
                 };
-                var taxRate = taxCatalog.Resolve(TaxKind.Iva, taxCode, saleDate).Percentage;
-                var price = product.Price;
-                var line = SaleLine.Create(tenantId, sale.Id, product, lineRequest.Quantity, price,
+                var taxRate = priceSnapshots is null
+                    ? taxCatalog.Resolve(TaxKind.Iva, taxCode, saleDate).Percentage
+                    : priceSnapshots[index].TaxRate;
+                var price = priceSnapshots is null ? product.Price : priceSnapshots[index].UnitPrice;
+                var salesProduct = priceSnapshots is null
+                    ? product
+                    : product with { Code = priceSnapshots[index].Sku, Name = priceSnapshots[index].Name };
+                var line = SaleLine.Create(tenantId, sale.Id, salesProduct, lineRequest.Quantity, price,
                     lineRequest.Discount, taxRate);
                 sale.AddLine(line);
                 subtotal += decimal.Round(line.Quantity * line.UnitPrice - line.Discount, 2);
@@ -158,6 +174,8 @@ public sealed partial class SaleService(
             return ToResponse(sale);
         }, ct);
     }
+
+    internal sealed record OrderPriceSnapshot(decimal UnitPrice, decimal TaxRate, string Sku, string Name);
 
     public Task<SaleCancellationResponse> CancelAsync(Guid id, CancelSaleRequest request, CancellationToken ct)
     {
