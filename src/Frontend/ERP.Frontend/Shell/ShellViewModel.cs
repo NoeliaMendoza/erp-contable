@@ -191,6 +191,11 @@ public sealed partial class ShellViewModel : ViewModelBase
             AddEntry(accounting, "Períodos contables", "◷", pages.AccountingPeriods);
         }
 
+        if (session.EnabledFeatures.Contains("accounting") && session.Can("accounting.fixed-assets.read"))
+        {
+            AddEntry(accounting, "Activos fijos", "▤", pages.AccountingFixedAssets);
+        }
+
         var pending = AddGroup("Próximamente", "…");
         foreach (var module in FrontendModules.Pending.Where(m => session.EnabledFeatures.Contains(m.FeatureCode)))
         {
