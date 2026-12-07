@@ -140,18 +140,208 @@ public sealed partial class DashboardViewModel : ViewModelBase
         _api = api;
         _pages = pages;
         TenantName = session.TenantName ?? string.Empty;
+        CanManageTenant = session.Can("platform.tenant.manage");
+        CanManageTaxpayer = session.Can("platform.taxpayers.manage");
+        CanReadAudit = session.Can("platform.audit.read");
         _ = LoadCommand.ExecuteAsync(null);
     }
 
-    public string TenantName { get; }
+    [ObservableProperty]
+    public partial string TenantName { get; set; }
+
+    public bool CanManageTenant { get; }
+    public bool CanManageTaxpayer { get; }
+    public bool CanReadAudit { get; }
 
     public ObservableCollection<Taxpayer> Taxpayers { get; } = [];
+    public ObservableCollection<Establishment> Establishments { get; } = [];
+    public ObservableCollection<EmissionPoint> EmissionPoints { get; } = [];
+
+    public ObservableCollection<AuditEntry> AuditEntries { get; } = [];
+
+    [ObservableProperty]
+    public partial string? SuccessMessage { get; set; }
+
+    [ObservableProperty]
+    public partial string? AuditActionFilter { get; set; }
+
+    [ObservableProperty]
+    public partial string? AuditActorFilter { get; set; }
+
+    [ObservableProperty]
+    public partial string? AuditFromUtc { get; set; }
+
+    [ObservableProperty]
+    public partial string? AuditToUtc { get; set; }
+
+    [ObservableProperty]
+    public partial string TaxpayerLegalName { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string TaxpayerRuc { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string? TaxpayerTradeName { get; set; }
+
+    [ObservableProperty]
+    public partial bool TaxpayerKeepsAccounting { get; set; }
+
+    [ObservableProperty]
+    public partial bool TaxpayerIsWithholdingAgent { get; set; }
+
+    [ObservableProperty]
+    public partial string? TaxpayerTaxRegimeCode { get; set; }
+
+    [ObservableProperty]
+    public partial Taxpayer? SelectedTaxpayer { get; set; }
+
+    [ObservableProperty]
+    public partial Establishment? SelectedEstablishment { get; set; }
+
+    [ObservableProperty]
+    public partial EmissionPoint? SelectedEmissionPoint { get; set; }
+
+    [ObservableProperty]
+    public partial string EstablishmentName { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string? EstablishmentAddress { get; set; }
+
+    [ObservableProperty]
+    public partial string EmissionPointDescription { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool EmissionPointIsActive { get; set; }
+
+    [ObservableProperty]
+    public partial string NewEstablishmentCode { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string NewEstablishmentName { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string NewPointCode { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string NewPointDescription { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial int BranchCount { get; set; }
 
     [RelayCommand]
     private void OpenUiGallery() => _pages.Navigator.NavigateTo(_pages.UiGallery());
+
+    [RelayCommand]
+    private Task SaveTenantNameAsync() => RunAsync(async () =>
+    {
+        var updated = await _api.UpdateTenantSettingsAsync(new UpdateTenantSettings(TenantName));
+        TenantName = updated.Name;
+        SuccessMessage = "Datos generales de la empresa guardados.";
+    });
+
+    [RelayCommand]
+    private Task SaveTaxpayerAsync() => RunAsync(async () =>
+    {
+        var taxpayer = SelectedTaxpayer ?? throw new InvalidOperationException("Seleccione un contribuyente.");
+        await _api.UpdateTaxpayerAsync(taxpayer.Id, new UpdateTaxpayer(TaxpayerRuc, TaxpayerLegalName, TaxpayerTradeName,
+            TaxpayerKeepsAccounting, TaxpayerIsWithholdingAgent, taxpayer.SpecialTaxpayerResolution, TaxpayerTaxRegimeCode));
+        SuccessMessage = "Datos tributarios guardados.";
+        await LoadAsync();
+    });
+
+    [RelayCommand]
+    private Task CreateEstablishmentAsync() => RunAsync(async () =>
+    {
+        var taxpayer = SelectedTaxpayer ?? throw new InvalidOperationException("Seleccione un contribuyente.");
+        await _api.CreateEstablishmentAsync(new CreateEstablishment(taxpayer.Id, null, NewEstablishmentCode.Trim(), NewEstablishmentName.Trim(), null));
+        NewEstablishmentCode = string.Empty;
+        NewEstablishmentName = string.Empty;
+        SuccessMessage = "Establecimiento creado.";
+        await LoadAsync();
+    });
+
+    [RelayCommand]
+    private Task CreateEmissionPointAsync() => RunAsync(async () =>
+    {
+        var establishment = SelectedEstablishment ?? throw new InvalidOperationException("Seleccione un establecimiento.");
+        await _api.CreateEmissionPointAsync(new CreateEmissionPoint(establishment.Id, NewPointCode.Trim(), NewPointDescription.Trim()));
+        NewPointCode = string.Empty;
+        NewPointDescription = string.Empty;
+        SuccessMessage = "Punto de emisión creado.";
+        await LoadAsync();
+    });
+
+    [RelayCommand]
+    private Task LoadAuditAsync() => RunAsync(async () =>
+    {
+        Guid? actor = Guid.TryParse(AuditActorFilter, out var userId) ? userId : null;
+        DateTimeOffset? from = DateTimeOffset.TryParse(AuditFromUtc, out var fromValue) ? fromValue : null;
+        DateTimeOffset? to = DateTimeOffset.TryParse(AuditToUtc, out var toValue) ? toValue : null;
+        var entries = await _api.GetAuditAsync(from, to, actor, AuditActionFilter);
+        AuditEntries.Clear();
+        foreach (var entry in entries) AuditEntries.Add(entry);
+    });
+
+    [RelayCommand]
+    private Task ToggleEstablishmentAsync(Establishment establishment) => RunAsync(async () =>
+    {
+        await _api.UpdateEstablishmentAsync(establishment.Id,
+            new UpdateEstablishment(establishment.BranchId, establishment.Name, establishment.Address, !establishment.IsActive));
+        SuccessMessage = $"Establecimiento {establishment.Code} actualizado.";
+        await LoadAsync();
+    });
+
+    [RelayCommand]
+    private Task SaveEstablishmentAsync() => RunAsync(async () =>
+    {
+        var establishment = SelectedEstablishment ?? throw new InvalidOperationException("Seleccione un establecimiento.");
+        await _api.UpdateEstablishmentAsync(establishment.Id,
+            new UpdateEstablishment(establishment.BranchId, EstablishmentName, EstablishmentAddress, establishment.IsActive));
+        SuccessMessage = "Establecimiento guardado.";
+        await LoadAsync();
+    });
+
+    [RelayCommand]
+    private Task ToggleEmissionPointAsync(EmissionPoint point) => RunAsync(async () =>
+    {
+        await _api.UpdateEmissionPointAsync(point.Id, new UpdateEmissionPoint(point.Description, !point.IsActive));
+        SuccessMessage = $"Punto de emisión {point.Code} actualizado.";
+        await LoadAsync();
+    });
+
+    [RelayCommand]
+    private Task SaveEmissionPointAsync() => RunAsync(async () =>
+    {
+        var point = SelectedEmissionPoint ?? throw new InvalidOperationException("Seleccione un punto de emisión.");
+        await _api.UpdateEmissionPointAsync(point.Id, new UpdateEmissionPoint(EmissionPointDescription, EmissionPointIsActive));
+        SuccessMessage = "Punto de emisión guardado.";
+        await LoadAsync();
+    });
+
+    partial void OnSelectedTaxpayerChanged(Taxpayer? value)
+    {
+        if (value is null) return;
+        TaxpayerRuc = value.Ruc;
+        TaxpayerLegalName = value.LegalName;
+        TaxpayerTradeName = value.TradeName;
+        TaxpayerKeepsAccounting = value.KeepsAccounting;
+        TaxpayerIsWithholdingAgent = value.IsWithholdingAgent;
+        TaxpayerTaxRegimeCode = value.TaxRegimeCode;
+    }
+
+    partial void OnSelectedEstablishmentChanged(Establishment? value)
+    {
+        if (value is null) return;
+        EstablishmentName = value.Name;
+        EstablishmentAddress = value.Address;
+    }
+
+    partial void OnSelectedEmissionPointChanged(EmissionPoint? value)
+    {
+        if (value is null) return;
+        EmissionPointDescription = value.Description;
+        EmissionPointIsActive = value.IsActive;
+    }
 
     [RelayCommand]
     private Task LoadAsync() => RunAsync(async () =>
@@ -164,7 +354,28 @@ public sealed partial class DashboardViewModel : ViewModelBase
             Taxpayers.Add(taxpayer);
         }
 
+        SelectedTaxpayer = Taxpayers.FirstOrDefault(t => t.Id == SelectedTaxpayer?.Id) ?? Taxpayers.FirstOrDefault();
+        Establishments.Clear();
+        EmissionPoints.Clear();
+        foreach (var taxpayer in Taxpayers)
+        {
+            foreach (var establishment in taxpayer.Establishments)
+            {
+                Establishments.Add(establishment);
+                foreach (var point in establishment.EmissionPoints) EmissionPoints.Add(point);
+            }
+        }
+        SelectedEstablishment = Establishments.FirstOrDefault(e => e.Id == SelectedEstablishment?.Id) ?? Establishments.FirstOrDefault();
+        SelectedEmissionPoint = EmissionPoints.FirstOrDefault(p => p.Id == SelectedEmissionPoint?.Id) ?? EmissionPoints.FirstOrDefault();
+
         BranchCount = branches.Count;
+        if (CanReadAudit)
+        {
+            var entries = await _api.GetAuditAsync(null, null, null, null);
+            AuditEntries.Clear();
+            foreach (var entry in entries) AuditEntries.Add(entry);
+        }
+
     });
 }
 
@@ -264,6 +475,15 @@ public sealed partial class BranchesViewModel : ViewModelBase
             IsEmpty = false;
         });
     }
+
+    [RelayCommand]
+    private Task ToggleStatusAsync(Branch branch) => RunAsync(async () =>
+    {
+        var updated = await _api.SetBranchStatusAsync(branch.Id, !branch.IsActive);
+        var index = Branches.IndexOf(branch);
+        if (index >= 0) Branches[index] = updated;
+        SuccessMessage = updated.IsActive ? $"Sucursal {updated.Code} activada." : $"Sucursal {updated.Code} suspendida.";
+    });
 
     partial void OnNewCodeChanged(string value)
     {

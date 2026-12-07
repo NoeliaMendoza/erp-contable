@@ -25,6 +25,7 @@ public static class AccountingModule
         services.AddControllers().AddApplicationPart(typeof(AccountingModule).Assembly);
         services.AddModuleDbContext<AccountingDbContext>(configuration, AccountingDbContext.Schema);
         services.AddScoped<IAccountingPostingService, AccountingPostingService>();
+        services.AddScoped<ICommercialCorrectionQuery, CommercialCorrectionQuery>();
         services.AddScoped<AccountService>();
         services.AddScoped<JournalService>();
         services.AddScoped<ManualJournalService>();

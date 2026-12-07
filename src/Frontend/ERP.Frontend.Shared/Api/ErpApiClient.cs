@@ -28,6 +28,36 @@ public sealed class ErpApiClient(HttpClient http)
 
     public Task<IReadOnlyList<Taxpayer>> GetTaxpayersAsync(CancellationToken ct = default) => GetAsync<IReadOnlyList<Taxpayer>>("api/v1/tenant/taxpayers", ct);
 
+    public Task<CurrentTenant> UpdateTenantSettingsAsync(UpdateTenantSettings request, CancellationToken ct = default) =>
+        SendJsonAsync<CurrentTenant>(HttpMethod.Put, "api/v1/tenant/current", request, ct);
+
+    public Task<Taxpayer> UpdateTaxpayerAsync(Guid id, UpdateTaxpayer request, CancellationToken ct = default) =>
+        SendJsonAsync<Taxpayer>(HttpMethod.Put, $"api/v1/tenant/taxpayers/{id}", request, ct);
+
+    public Task<Establishment> CreateEstablishmentAsync(CreateEstablishment request, CancellationToken ct = default) =>
+        SendJsonAsync<Establishment>(HttpMethod.Post, "api/v1/tenant/taxpayers/establishments", request, ct);
+
+    public Task<Establishment> UpdateEstablishmentAsync(Guid id, UpdateEstablishment request, CancellationToken ct = default) =>
+        SendJsonAsync<Establishment>(HttpMethod.Put, $"api/v1/tenant/taxpayers/establishments/{id}", request, ct);
+
+    public Task<EmissionPoint> CreateEmissionPointAsync(CreateEmissionPoint request, CancellationToken ct = default) =>
+        SendJsonAsync<EmissionPoint>(HttpMethod.Post, "api/v1/tenant/taxpayers/emission-points", request, ct);
+
+    public Task<EmissionPoint> UpdateEmissionPointAsync(Guid id, UpdateEmissionPoint request, CancellationToken ct = default) =>
+        SendJsonAsync<EmissionPoint>(HttpMethod.Put, $"api/v1/tenant/taxpayers/emission-points/{id}", request, ct);
+
+    public Task<IReadOnlyList<AuditEntry>> GetAuditAsync(DateTimeOffset? fromUtc, DateTimeOffset? toUtc,
+        Guid? actorUserId, string? action, CancellationToken ct = default)
+    {
+        var query = new List<string>();
+        if (fromUtc is { } from) query.Add($"fromUtc={Uri.EscapeDataString(from.ToString("O"))}");
+        if (toUtc is { } to) query.Add($"toUtc={Uri.EscapeDataString(to.ToString("O"))}");
+        if (actorUserId is { } actor) query.Add($"actorUserId={actor:D}");
+        if (!string.IsNullOrWhiteSpace(action)) query.Add($"action={Uri.EscapeDataString(action.Trim())}");
+        var suffix = query.Count == 0 ? string.Empty : "?" + string.Join("&", query);
+        return GetAsync<IReadOnlyList<AuditEntry>>($"api/v1/tenant/audit{suffix}", ct);
+    }
+
     public Task<IReadOnlyList<TenantUser>> GetTenantUsersAsync(CancellationToken ct = default) => GetAsync<IReadOnlyList<TenantUser>>("api/v1/tenant/users", ct);
 
     public Task<IReadOnlyList<PlatformRole>> GetPlatformRolesAsync(CancellationToken ct = default) => GetAsync<IReadOnlyList<PlatformRole>>("api/v1/tenant/roles", ct);
@@ -52,6 +82,9 @@ public sealed class ErpApiClient(HttpClient http)
         return await ReadAsync<Branch>(response, ct);
     }
 
+    public Task<Branch> SetBranchStatusAsync(Guid id, bool active, CancellationToken ct = default) =>
+        SendJsonAsync<Branch>(HttpMethod.Patch, $"api/v1/tenant/branches/{id}/status", new { isActive = active }, ct);
+
     /// <summary>
     /// GET genérico. Punto de extensión para los clientes de cada módulo (p. ej. <c>InventoryApi</c>):
     /// reutilizan cabeceras de sesión y traducción de errores sin editar esta clase.
@@ -71,6 +104,14 @@ public sealed class ErpApiClient(HttpClient http)
             return http.SendAsync(request, ct);
         });
         return await ReadAsync<T>(response, ct);
+    }
+
+    public async Task<byte[]> PostForBytesAsync(string url, object body, CancellationToken ct = default)
+    {
+        using var response = await SendAsync(() => http.PostAsJsonAsync(url, body, Json, ct));
+        if (!response.IsSuccessStatusCode)
+            throw await ToExceptionAsync(response, ct);
+        return await response.Content.ReadAsByteArrayAsync(ct);
     }
 
     private static async Task<HttpResponseMessage> SendAsync(Func<Task<HttpResponseMessage>> send)

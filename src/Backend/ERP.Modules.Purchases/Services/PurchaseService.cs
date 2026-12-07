@@ -65,6 +65,9 @@ public sealed class PurchaseService(
 
             var now = clock.GetUtcNow();
             var purchaseDate = request.PurchaseDate ?? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, EcuadorTimeZone).DateTime);
+            var fiscalDocument = request.FiscalDocument is { } fiscal
+                ? PurchaseFiscalDocumentRegistration.Create(fiscal, supplier, purchaseDate)
+                : null;
             var id = Guid.CreateVersion7();
             var purchase = Purchase.Create(id, tenant.RequireTenantId(), $"C-{id:N}"[..30], supplier.Id, supplier.Name,
                 purchaseDate, warehouse.WarehouseId,
@@ -76,7 +79,7 @@ public sealed class PurchaseService(
                         ? throw new DomainException("inventory_lot_code_invalid", "Indique un lote válido.")
                         : new InventoryLotAllocation(lot.LotCode, lot.Quantity, lot.ExpirationDate)).ToArray(),
                     line.SerialNumbers)).ToArray(),
-                now, tenant.UserId, request.DueDate);
+                now, tenant.UserId, request.DueDate, fiscalDocument);
 
             db.Purchases.Add(purchase);
             await db.SaveChangesAsync(token);
@@ -329,7 +332,8 @@ public sealed class PurchaseService(
             line.Lots.OrderBy(l => l.ExpirationDate).ThenBy(l => l.LotCode)
                 .Select(l => new PurchaseLotResponse(l.LotCode, l.ExpirationDate, l.Quantity)).ToArray(),
             line.Serials.OrderBy(s => s.SerialNumber).Select(s => s.SerialNumber).ToArray())).ToArray(),
-        purchase.DueDate);
+        purchase.DueDate,
+        purchase.FiscalDocument);
 
     private static string Contains(string term) =>
         "%" + term.Replace("\\", "\\\\", StringComparison.Ordinal)

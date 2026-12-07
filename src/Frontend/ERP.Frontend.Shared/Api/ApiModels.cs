@@ -12,6 +12,14 @@ public sealed record CurrentTenant(Guid TenantId, string Name, string Status, IR
 public sealed record Branch(Guid Id, string Code, string Name, string? Address, string? City, bool IsActive);
 
 public sealed record CreateBranch(string Code, string Name, string? Address, string? City);
+public sealed record UpdateTenantSettings(string Name);
+public sealed record UpdateTaxpayer(string Ruc, string LegalName, string? TradeName, bool KeepsAccounting, bool IsWithholdingAgent,
+    string? SpecialTaxpayerResolution, string? TaxRegimeCode);
+public sealed record CreateEstablishment(Guid TaxpayerId, Guid? BranchId, string Code, string Name, string? Address);
+public sealed record UpdateEstablishment(Guid? BranchId, string Name, string? Address, bool IsActive);
+public sealed record CreateEmissionPoint(Guid EstablishmentId, string Code, string Description);
+public sealed record UpdateEmissionPoint(string Description, bool IsActive);
+public sealed record AuditEntry(Guid Id, Guid TenantId, Guid? ActorUserId, string? ActorEmail, DateTimeOffset AtUtc, string Action, string? Reference);
 
 public sealed record Taxpayer(
     Guid Id,
@@ -22,12 +30,23 @@ public sealed record Taxpayer(
     bool KeepsAccounting,
     bool IsWithholdingAgent,
     string? SpecialTaxpayerResolution,
+    string? TaxRegimeCode,
     DateOnly ValidFrom,
-    IReadOnlyList<Establishment> Establishments);
+    IReadOnlyList<Establishment> Establishments)
+{
+    public override string ToString() => $"{LegalName} ({Ruc})";
+}
 
-public sealed record Establishment(Guid Id, string Code, string Name, string? Address, Guid? BranchId, IReadOnlyList<EmissionPoint> EmissionPoints);
+public sealed record Establishment(Guid Id, string Code, string Name, string? Address, Guid? BranchId, bool IsActive,
+    IReadOnlyList<EmissionPoint> EmissionPoints)
+{
+    public override string ToString() => $"{Code} — {Name}";
+}
 
-public sealed record EmissionPoint(Guid Id, string Code, string Description, bool IsActive);
+public sealed record EmissionPoint(Guid Id, string Code, string Description, bool IsActive)
+{
+    public override string ToString() => $"{Code} — {Description}";
+}
 
 public sealed record PlatformPermission(string Code, string Module, string Description);
 public sealed record PlatformRole(Guid Id, string Name, bool IsSystem, IReadOnlyList<string> Permissions)

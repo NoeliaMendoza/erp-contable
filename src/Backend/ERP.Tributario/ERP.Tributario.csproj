@@ -10,5 +10,7 @@
                       LogicalName="ERP.Tributario.Sri.factura_V2.1.0.xsd" />
     <EmbeddedResource Include="../../../docs/validaciones/xmldsig-core-schema.xsd"
                       LogicalName="ERP.Tributario.Sri.xmldsig-core-schema.xsd" />
+    <EmbeddedResource Include="../../../docs/validaciones/sri-ats.xsd"
+                      LogicalName="ERP.Tributario.Sri.ats.xsd" />
   </ItemGroup>
 </Project>

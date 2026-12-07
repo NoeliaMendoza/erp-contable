@@ -34,6 +34,7 @@ public static class SalesModule
         services.AddScoped<SaleService>();
         services.AddScoped<IBankCollectionDirectory, BankCollectionDirectory>();
         services.AddScoped<SalesReportService>();
+        services.AddScoped<IAtsDocumentSource, SaleAtsDocumentSource>();
         services.AddScoped<CustomerService>();
         services.AddValidatorsFromAssemblyContaining<SaveCustomerRequestValidator>();
         services.AddSingleton<IPermissionProvider, SalesPermissionProvider>();

@@ -8,6 +8,28 @@ Cambiar un contrato = PR revisado por productor **y** consumidores.
 - Permisos: cada módulo publica `IPermissionProvider` y constantes `XPermissions`. Códigos `modulo.recurso.accion`.
 - Feature codes: `platform`, `accounting`, `sales`, `purchases`, `inventory`, `reporting`.
 
+### Configuración empresarial y auditoría (PLAT-04 · #54)
+
+La API opera siempre sobre la empresa resuelta por `ITenantContext`; no acepta `tenantId` en los DTOs de escritura.
+Los recursos tenant-scoped aplican RLS. Permisos nuevos: `platform.tenant.manage` para editar el nombre empresarial,
+`platform.taxpayers.manage` para datos tributarios, establecimientos y puntos de emisión, `platform.branches.manage`
+para el estado de sucursales y `platform.audit.read` para consultar eventos.
+
+| Operación | Ruta | Permiso |
+|---|---|---|
+| Consultar/editar nombre de empresa | `GET/PUT /api/v1/tenant/current` | `platform.tenant.read` / `platform.tenant.manage` |
+| Consultar/editar contribuyentes | `GET /api/v1/tenant/taxpayers`, `PUT /api/v1/tenant/taxpayers/{id}` | `platform.taxpayers.read/manage` |
+| Crear/editar establecimientos | `POST /api/v1/tenant/taxpayers/establishments`, `PUT .../establishments/{id}` | `platform.taxpayers.manage` |
+| Crear/editar puntos de emisión | `POST /api/v1/tenant/taxpayers/emission-points`, `PUT .../emission-points/{id}` | `platform.taxpayers.manage` |
+| Cambiar estado de sucursal | `PATCH /api/v1/tenant/branches/{id}/status` | `platform.branches.manage` |
+| Consultar auditoría | `GET /api/v1/tenant/audit?fromUtc=&toUtc=&actorUserId=&action=` | `platform.audit.read` |
+
+Las fechas de auditoría son instantes ISO-8601 UTC; la consulta devuelve hasta 200 eventos, del más reciente al más antiguo.
+Cada evento conserva actor, empresa, fecha UTC, código de acción y referencia técnica (`tipo:id`); no almacena cuerpos,
+secretos ni valores fiscales completos. Cada modificación y su evento se persisten juntos. El filtrado por tenant y la
+política RLS impiden consultar los eventos de otra empresa. Los códigos de régimen tributario se guardan tal como se
+reciben; este contrato no define un catálogo oficial ni reemplaza su validación con fuente SRI.
+
 ## Sesión del escritorio (Platform → Frontend, PLAT-01 · Reyes)
 
 Interfaces en `ERP.Frontend.Shared/Session/AuthenticationContracts.cs`. Las pantallas y el cliente HTTP dependen
@@ -1134,6 +1156,13 @@ Orígenes: `production / consumption` y `production / finished`, documento `orde
 `production / order`. Las anulaciones enlazan ambos movimientos originales y usan `ReverseAsync`.
 Las versiones y órdenes no se borran. Los reintentos preservan `id`/`operationId` y el contenido original,
 y se resuelven antes de validar nuevamente período, cuentas o receta activa. Cambiar contenido devuelve 409.
+
+
+## Retenciones recibidas de clientes
+
+`GET` y `POST /api/v1/sales/{id}/received-withholdings` consultan y registran comprobantes de retención vinculados a una venta. El registro requiere fecha, autorización e importes de renta e IVA. Repetir una autorización con los mismos datos devuelve el registro existente. Si cambian los datos para esa misma venta y autorización, la API responde con 409.
+
+`GET /api/v1/reporting/ats/preview` incluye estas retenciones en el mes de su fecha, con `kind = saleWithholding` y `originDocumentId` igual al identificador de la venta. El registro tiene alcance tributario para el ATS.
 
 ## Trazabilidad de lotes y series (INV-06, #68)
 
