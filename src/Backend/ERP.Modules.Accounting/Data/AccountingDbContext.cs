@@ -26,6 +26,9 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
 
     /// <summary>Historial auditable de creación, cierre y reapertura de períodos.</summary>
     public DbSet<AccountingPeriodEvent> AccountingPeriodEvents => Set<AccountingPeriodEvent>();
+    public DbSet<FixedAsset> FixedAssets => Set<FixedAsset>();
+    public DbSet<FixedAssetDepreciation> FixedAssetDepreciations => Set<FixedAssetDepreciation>();
+    public DbSet<FixedAssetDisposal> FixedAssetDisposals => Set<FixedAssetDisposal>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -194,6 +197,74 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
                 .HasForeignKey(x => new { x.TenantId, x.PeriodId })
                 .HasPrincipalKey(p => new { p.TenantId, p.Id })
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<FixedAsset>(b =>
+        {
+            b.ToTable("fixed_assets", t =>
+            {
+                t.HasCheckConstraint("ck_fixed_assets_code", "code ~ '^[A-Z0-9._-]{1,40}$'");
+                t.HasCheckConstraint("ck_fixed_assets_amounts", "acquisition_cost > 0 AND residual_value >= 0 AND residual_value <= acquisition_cost");
+                t.HasCheckConstraint("ck_fixed_assets_useful_life", "(is_land AND useful_life_months = 0) OR (NOT is_land AND useful_life_months BETWEEN 1 AND 1200)");
+                t.HasCheckConstraint("ck_fixed_assets_accounts_distinct", "asset_account_code <> accumulated_depreciation_account_code");
+            });
+            b.HasKey(x => x.Id);
+            b.HasAlternateKey(x => new { x.TenantId, x.Id });
+            b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+            b.Property(x => x.Code).HasMaxLength(FixedAsset.CodeMaxLength).IsRequired();
+            b.Property(x => x.Description).HasMaxLength(FixedAsset.DescriptionMaxLength).IsRequired();
+            foreach (var property in new[] { nameof(FixedAsset.AcquisitionCost), nameof(FixedAsset.ResidualValue) })
+                b.Property<decimal>(property).HasPrecision(18, 2);
+            b.Property(x => x.AssetAccountCode).HasMaxLength(Account.CodeMaxLength).IsRequired();
+            b.Property(x => x.AccumulatedDepreciationAccountCode).HasMaxLength(Account.CodeMaxLength).IsRequired();
+            b.Property(x => x.DepreciationExpenseAccountCode).HasMaxLength(Account.CodeMaxLength).IsRequired();
+            b.Property(x => x.DisposalGainAccountCode).HasMaxLength(Account.CodeMaxLength).IsRequired();
+            b.Property(x => x.DisposalLossAccountCode).HasMaxLength(Account.CodeMaxLength).IsRequired();
+            b.HasOne<CostCenter>().WithMany().HasForeignKey(x => new { x.TenantId, x.CostCenterId })
+                .HasPrincipalKey(c => new { c.TenantId, c.Id }).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<FixedAssetDepreciation>(b =>
+        {
+            b.ToTable("fixed_asset_depreciations", t =>
+            {
+                t.HasCheckConstraint("ck_fixed_asset_depreciations_amount", "amount > 0");
+                t.HasCheckConstraint("ck_fixed_asset_depreciations_period", "EXTRACT(DAY FROM period) = 1");
+            });
+            b.HasKey(x => x.Id);
+            b.HasAlternateKey(x => new { x.TenantId, x.Id });
+            b.HasIndex(x => new { x.TenantId, x.AssetId, x.Period }).IsUnique();
+            b.HasIndex(x => new { x.TenantId, x.JournalEntryId }).IsUnique();
+            b.HasOne<FixedAsset>().WithMany().HasForeignKey(x => new { x.TenantId, x.AssetId })
+                .HasPrincipalKey(a => new { a.TenantId, a.Id }).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<JournalEntryEntity>().WithMany().HasForeignKey(x => new { x.TenantId, x.JournalEntryId })
+                .HasPrincipalKey(a => new { a.TenantId, a.Id }).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<JournalEntryEntity>().WithMany().HasForeignKey(x => new { x.TenantId, x.ReversalJournalEntryId })
+                .HasPrincipalKey(a => new { a.TenantId, a.Id }).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            b.Property(x => x.Amount).HasPrecision(18, 2);
+        });
+
+        modelBuilder.Entity<FixedAssetDisposal>(b =>
+        {
+            b.ToTable("fixed_asset_disposals", t =>
+            {
+                t.HasCheckConstraint("ck_fixed_asset_disposals_reason", "length(btrim(reason)) BETWEEN 1 AND 300");
+                t.HasCheckConstraint("ck_fixed_asset_disposals_amounts", "proceeds >= 0");
+            });
+            b.HasKey(x => x.Id);
+            b.HasAlternateKey(x => new { x.TenantId, x.Id });
+            b.HasIndex(x => new { x.TenantId, x.AssetId }).IsUnique().HasFilter("reversal_journal_entry_id IS NULL");
+            b.HasIndex(x => new { x.TenantId, x.OperationId }).IsUnique();
+            b.HasIndex(x => new { x.TenantId, x.JournalEntryId }).IsUnique();
+            b.HasOne<FixedAsset>().WithMany().HasForeignKey(x => new { x.TenantId, x.AssetId })
+                .HasPrincipalKey(a => new { a.TenantId, a.Id }).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<JournalEntryEntity>().WithMany().HasForeignKey(x => new { x.TenantId, x.JournalEntryId })
+                .HasPrincipalKey(a => new { a.TenantId, a.Id }).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<JournalEntryEntity>().WithMany().HasForeignKey(x => new { x.TenantId, x.ReversalJournalEntryId })
+                .HasPrincipalKey(a => new { a.TenantId, a.Id }).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            b.Property(x => x.Reason).HasMaxLength(300).IsRequired();
+            b.Property(x => x.Proceeds).HasPrecision(18, 2);
+            b.Property(x => x.GainOrLoss).HasPrecision(18, 2);
         });
 
         base.OnModelCreating(modelBuilder);

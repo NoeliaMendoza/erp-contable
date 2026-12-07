@@ -1,0 +1,124 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ERP.Frontend.Modules.Accounting.ViewModels"
+             xmlns:acc="using:ERP.Frontend.Modules.Accounting"
+             xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             x:Class="ERP.Frontend.Modules.Accounting.Views.FixedAssetsView"
+             x:DataType="vm:FixedAssetsViewModel">
+  <ScrollViewer>
+    <StackPanel Spacing="14" Margin="0,0,12,16">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Content="Actualizar" Command="{Binding LoadCommand}" />
+        <TextBlock Classes="h1" Text="Activos fijos y depreciación" />
+      </DockPanel>
+      <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}" RetryCommand="{Binding LoadCommand}" />
+
+      <Border Classes="card" IsVisible="{Binding CanWrite}">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Registrar activo" />
+          <Grid ColumnDefinitions="*,2*,*,*" ColumnSpacing="8" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
+            <TextBox PlaceholderText="Código" Text="{Binding Code}" />
+            <TextBox Grid.Column="1" PlaceholderText="Descripción" Text="{Binding Description}" />
+            <DatePicker Grid.Column="2" SelectedDate="{Binding AcquisitionDate}" />
+            <TextBox Grid.Column="3" PlaceholderText="Costo" Text="{Binding AcquisitionCost}" />
+            <TextBox Grid.Row="1" PlaceholderText="Valor residual" Text="{Binding ResidualValue}" />
+            <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding UsefulLifeMonths}" Minimum="0" Maximum="1200" />
+            <CheckBox Grid.Row="1" Grid.Column="2" Content="Terreno (no depreciable)" IsChecked="{Binding IsLand}" />
+            <TextBox Grid.Row="2" PlaceholderText="Cuenta del activo" Text="{Binding AssetAccountCode}" />
+            <TextBox Grid.Row="2" Grid.Column="1" PlaceholderText="Depreciación acumulada" Text="{Binding AccumulatedDepreciationAccountCode}" />
+            <TextBox Grid.Row="2" Grid.Column="2" PlaceholderText="Gasto de depreciación" Text="{Binding DepreciationExpenseAccountCode}" />
+            <TextBox Grid.Row="3" PlaceholderText="Cuenta de utilidad en baja" Text="{Binding DisposalGainAccountCode}" />
+            <TextBox Grid.Row="3" Grid.Column="1" PlaceholderText="Cuenta de pérdida en baja" Text="{Binding DisposalLossAccountCode}" />
+            <TextBox Grid.Row="3" Grid.Column="2" Grid.ColumnSpan="2" PlaceholderText="Id de centro de costo (opcional)" Text="{Binding CostCenterId}" />
+            <Button Grid.Row="4" Classes="primary" Content="Registrar activo" Command="{Binding CreateCommand}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Auxiliar de activos" />
+          <ItemsControl ItemsSource="{Binding Assets}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="acc:FixedAssetItem">
+                <Border Classes="list-row" Margin="0,3">
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+                    <StackPanel><TextBlock Text="{Binding Code}" /><TextBlock Classes="muted small" Text="{Binding Description}" /></StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding AcquisitionCost, StringFormat='Costo: {0:N2}'}" VerticalAlignment="Center" />
+                    <Button Grid.Column="2" Content="Seleccionar para baja"
+                            Command="{Binding $parent[UserControl].((vm:FixedAssetsViewModel)DataContext).SelectAssetCommand}"
+                            CommandParameter="{Binding .}" IsVisible="{Binding !IsDisposed}" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Depreciación mensual" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <NumericUpDown Value="{Binding Year}" Minimum="2000" Maximum="2100" FormatString="0" Width="120" />
+            <NumericUpDown Value="{Binding Month}" Minimum="1" Maximum="12" FormatString="0" Width="90" />
+            <Button Content="Previsualizar" Command="{Binding PreviewCommand}" />
+            <Button Content="Conciliar con el mayor" Command="{Binding ReconcileCommand}" IsVisible="{Binding CanReconcile}" />
+          </StackPanel>
+          <TextBlock Classes="muted small" Text="El cálculo lineal empieza el mes siguiente a la adquisición y limita el último cargo al valor depreciable." />
+          <ItemsControl ItemsSource="{Binding PreviewRows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="acc:AssetDepreciationPreviewItem">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12" Margin="0,4">
+                  <TextBlock Text="{Binding AssetCode}" />
+                  <TextBlock Grid.Column="1" Text="{Binding Amount, StringFormat='USD {0:N2}'}" />
+                  <Button Grid.Column="2" Content="Contabilizar" Command="{Binding $parent[UserControl].((vm:FixedAssetsViewModel)DataContext).PostCommand}"
+                          CommandParameter="{Binding .}" IsVisible="{Binding $parent[UserControl].((vm:FixedAssetsViewModel)DataContext).CanPost}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Classes="h3" Text="Historial contabilizado" />
+          <ItemsControl ItemsSource="{Binding PostedRows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="acc:AssetDepreciationItem">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="{Binding AssetCode}" />
+                  <TextBlock Text="{Binding Amount, StringFormat='USD {0:N2}'}" />
+                  <TextBlock Classes="muted small" Text="{Binding JournalEntryId}" />
+                  <TextBlock Classes="muted small" Text="REVERSADA" IsVisible="{Binding IsReversed}" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <ItemsControl ItemsSource="{Binding Reconciliation}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="acc:FixedAssetReconciliationItem">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="{Binding AccountCode}" />
+                  <TextBlock Text="{Binding AccountName}" />
+                  <TextBlock Text="{Binding AuxiliaryBalance, StringFormat='Auxiliar {0:N2}'}" />
+                  <TextBlock Text="{Binding LedgerBalance, StringFormat='Mayor {0:N2}'}" />
+                  <TextBlock Text="{Binding Difference, StringFormat='Diferencia {0:N2}'}" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card" IsVisible="{Binding CanWrite}">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Dar de baja o vender" />
+          <TextBlock Classes="muted" Text="Activo seleccionado: {Binding SelectedAsset.Code}" />
+          <TextBox PlaceholderText="Motivo" Text="{Binding DisposalReason}" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <DatePicker SelectedDate="{Binding DisposalDate}" />
+            <TextBox PlaceholderText="Valor recibido" Text="{Binding Proceeds}" Width="180" />
+            <Button Classes="primary" Content="Registrar baja" Command="{Binding DisposeCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

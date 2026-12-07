@@ -39,6 +39,7 @@ public static class AccountingModule
         services.AddScoped<IGeneralLedgerService>(sp => sp.GetRequiredService<GeneralLedgerService>());
         services.AddScoped<FinancialStatementsService>();
         services.AddScoped<IFinancialStatementsService>(sp => sp.GetRequiredService<FinancialStatementsService>());
+        services.AddScoped<FixedAssetService>();
 
         // ACC-04: el contrato y el servicio de configuración son el mismo objeto; otros módulos solo
         // ven IPostingAccountMap y la pantalla de Contabilidad usa además las operaciones de escritura.
@@ -75,6 +76,11 @@ public static class AccountingPermissions
     /// propósito: decide con qué cuentas quedarán los asientos de Ventas y Compras, no solo el plan.
     /// </summary>
     public const string PostingMapWrite = "accounting.posting-map.write";
+    public const string FixedAssetsRead = "accounting.fixed-assets.read";
+    public const string FixedAssetsWrite = "accounting.fixed-assets.write";
+    public const string FixedAssetsPost = "accounting.fixed-assets.post";
+    public const string FixedAssetsReverse = "accounting.fixed-assets.reverse";
+    public const string FixedAssetsReconcile = "accounting.fixed-assets.reconcile";
 }
 
 public sealed class AccountingPermissionProvider : IPermissionProvider
@@ -93,5 +99,10 @@ public sealed class AccountingPermissionProvider : IPermissionProvider
         new(AccountingPermissions.EntriesReverse, AccountingModule.Module, "Reversar asientos contabilizados"),
         new(AccountingPermissions.PeriodsClose, AccountingModule.Module, "Cerrar y reabrir períodos contables"),
         new(AccountingPermissions.PostingMapWrite, AccountingModule.Module, "Configurar las cuentas por operación"),
+        new(AccountingPermissions.FixedAssetsRead, AccountingModule.Module, "Consultar activos fijos y depreciación"),
+        new(AccountingPermissions.FixedAssetsWrite, AccountingModule.Module, "Registrar activos y bajas"),
+        new(AccountingPermissions.FixedAssetsPost, AccountingModule.Module, "Contabilizar depreciación de activos"),
+        new(AccountingPermissions.FixedAssetsReverse, AccountingModule.Module, "Reversar operaciones de activos fijos"),
+        new(AccountingPermissions.FixedAssetsReconcile, AccountingModule.Module, "Conciliar auxiliar de activos con el mayor"),
     ];
 }
