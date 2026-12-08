@@ -1,5 +1,6 @@
 using ERP.BuildingBlocks.Security;
 using ERP.Infrastructure.Persistence;
+using ERP.Modules.Accounting.Contracts;
 using ERP.Modules.Sales.Data;
 using ERP.Modules.Sales.Services;
 using ERP.Modules.Sales.Validators;
@@ -33,7 +34,9 @@ public static class SalesModule
         services.Configure<SalesOrderOptions>(configuration.GetSection(SalesOrderOptions.SectionName));
         services.AddScoped<SaleService>();
         services.AddScoped<SalesOrderFlowService>();
+        services.AddScoped<IBankCollectionDirectory, BankCollectionDirectory>();
         services.AddScoped<SalesReportService>();
+        services.AddScoped<IAtsDocumentSource, SaleAtsDocumentSource>();
         services.AddScoped<CustomerService>();
         services.AddValidatorsFromAssemblyContaining<SaveCustomerRequestValidator>();
         services.AddSingleton<IPermissionProvider, SalesPermissionProvider>();
@@ -56,6 +59,7 @@ public static class SalesPermissions
     public const string OrdersApprove = "sales.orders.approve";
     public const string OrdersDeliver = "sales.orders.deliver";
     public const string OrdersClose = "sales.orders.close";
+    public const string ReceivablesCollect = "sales.receivables.collect";
 }
 
 public sealed class SalesPermissionProvider : IPermissionProvider
@@ -75,5 +79,6 @@ public sealed class SalesPermissionProvider : IPermissionProvider
         new(SalesPermissions.OrdersApprove, SalesModule.Module, "Aprobar o rechazar pedidos"),
         new(SalesPermissions.OrdersDeliver, SalesModule.Module, "Confirmar entregas de pedidos"),
         new(SalesPermissions.OrdersClose, SalesModule.Module, "Cerrar pedidos con saldo pendiente"),
+        new(SalesPermissions.ReceivablesCollect, SalesModule.Module, "Registrar cobros de clientes"),
     ];
 }

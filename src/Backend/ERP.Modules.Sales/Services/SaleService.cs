@@ -27,7 +27,9 @@ public sealed partial class SaleService(
     IPostingAccountMap postingAccountMap,
     IElectronicInvoiceIssuerProvider invoiceIssuerProvider,
     IAccessKeyGenerator accessKeyGenerator,
-    IElectronicDocumentXmlBuilder invoiceXmlBuilder)
+    IElectronicDocumentXmlBuilder invoiceXmlBuilder,
+    IBankAccountDirectory bankAccounts,
+    IGeneralLedgerService generalLedger)
 {
     private const string InvoiceDocumentTypeCode = "01";
 
@@ -104,6 +106,12 @@ public sealed partial class SaleService(
             }
 
             sale.SetTotals(subtotal, taxTotal);
+            if (request.FiscalDocument is { } fiscalDocument)
+            {
+                if (request.SimulateElectronicInvoice)
+                    throw new DomainException("sale_fiscal_simulation_conflict", "El comprobante fiscal capturado no puede combinarse con una emisión simulada.");
+                sale.RecordFiscalDocument(SaleFiscalDocumentRegistration.Create(fiscalDocument, sale, customer));
+            }
 
             var requiredAccountFunctions = new List<PostingAccountFunction>
             {
@@ -115,12 +123,22 @@ public sealed partial class SaleService(
             if (taxTotal > 0m)
                 requiredAccountFunctions.Add(PostingAccountFunction.VatPayable);
 
-            // ACUERDO-01: solo artículos con control de inventario, una línea por artículo y sin costo
-            // (Inventario aplica el costo promedio y lo devuelve en TotalCost).
+            // Una línea de inventario por artículo mantiene el vínculo con la línea comercial trazable.
             var inventoryLines = request.Lines
                 .Where(l => catalogById[l.ProductId].TracksInventory)
                 .GroupBy(l => l.ProductId)
-                .Select(g => new InventoryMovementLine(g.Key, g.Sum(l => l.Quantity), null))
+                .Select(g =>
+                {
+                    if (catalogById[g.Key].TrackingMode != InventoryTrackingMode.None && g.Count() > 1)
+                    {
+                        throw new DomainException("sale_tracking_duplicate_product",
+                            "Agrupe las unidades de cada artículo con trazabilidad en una sola línea de venta.");
+                    }
+
+                    return new InventoryMovementLine(g.Key, g.Sum(l => l.Quantity), null,
+                        g.SelectMany(l => ToInventoryLots(l.Lots) ?? []).ToArray(),
+                        g.SelectMany(l => l.SerialNumbers ?? []).ToArray());
+                })
                 .ToArray();
             if (inventoryLines.Length > 0)
             {
@@ -217,6 +235,7 @@ public sealed partial class SaleService(
                 throw new DomainException("sale_cancellation_date_invalid",
                     "La fecha debe ser igual o posterior a la venta, dentro de su mismo período mensual.");
             }
+            await RequireNoCollectionsForCorrectionAsync(id, token);
 
             // Guid.Empty indica una venta confirmada sin artículos que controlaran inventario.
             var movement = sale.StockMovementId.Value == Guid.Empty
@@ -232,12 +251,13 @@ public sealed partial class SaleService(
         }, ct);
     }
 
-    public async Task<SaleResponse> GetAsync(Guid id, CancellationToken ct)
-    {
-        var sale = await db.Sales.Include(s => s.Lines).AsNoTracking()
-            .SingleOrDefaultAsync(s => s.Id == id, ct) ?? throw new NotFoundException("Venta", id);
-        return ToResponse(sale);
-    }
+    public Task<SaleResponse> GetAsync(Guid id, CancellationToken ct) =>
+        db.InTenantTransactionAsync(async token =>
+        {
+            var sale = await db.Sales.Include(s => s.Lines).AsNoTracking()
+                .SingleOrDefaultAsync(s => s.Id == id, token) ?? throw new NotFoundException("Venta", id);
+            return ToResponse(sale);
+        }, ct);
 
     public Task<PagedResult<SaleResponse>> ListAsync(PageRequest page, CancellationToken ct,
         Guid? customerId = null, string? status = null) =>
@@ -282,11 +302,14 @@ public sealed partial class SaleService(
                 .GroupBy(line => line.SaleId)
                 .Select(group => new { SaleId = group.Key, Amount = group.Sum(line => line.Subtotal + line.Tax) })
                 .ToDictionaryAsync(item => item.SaleId, item => item.Amount, token);
+            var collectedAmounts = await db.SaleCollections.AsNoTracking().Where(collection => saleIds.Contains(collection.SaleId))
+                .GroupBy(collection => collection.SaleId).Select(group => new { SaleId = group.Key, Amount = group.Sum(row => row.Amount) })
+                .ToDictionaryAsync(row => row.SaleId, row => row.Amount, ct);
             var items = sales.Select(sale =>
             {
                 var dueDate = sale.DueDate
                     ?? throw new DomainException("sale_due_date_missing", "Una venta a crédito debe tener vencimiento.");
-                var amount = sale.Total - returnedAmounts.GetValueOrDefault(sale.Id);
+                var amount = sale.Total - returnedAmounts.GetValueOrDefault(sale.Id) - collectedAmounts.GetValueOrDefault(sale.Id);
                 var overdue = Math.Max(0, today.DayNumber - dueDate.DayNumber);
                 return new ReceivableItem(sale.Id, sale.Number, sale.SaleDate, dueDate,
                     amount, overdue, overdue == 0 ? "Pendiente" : "Vencida");
@@ -364,5 +387,5 @@ public sealed partial class SaleService(
         sale.Subtotal, sale.TaxTotal, sale.Total, sale.ElectronicStatus, sale.StockMovementId, sale.JournalEntryId,
         sale.InvoiceSequential, sale.AccessKey, sale.EstablishmentCode, sale.EmissionPointCode,
         sale.Lines.Select(l => new SaleLineResponse(l.Id, l.ProductId, l.Sku, l.Name, l.Quantity,
-            l.UnitPrice, l.Discount, l.TaxRate, l.TaxAmount, l.LineTotal)).ToList(), sale.IsCredit, sale.DueDate);
+            l.UnitPrice, l.Discount, l.TaxRate, l.TaxAmount, l.LineTotal)).ToList(), sale.IsCredit, sale.DueDate, sale.FiscalDocument);
 }

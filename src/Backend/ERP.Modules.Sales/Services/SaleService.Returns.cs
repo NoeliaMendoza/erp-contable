@@ -36,11 +36,20 @@ public sealed partial class SaleService
         var known = await db.SaleReturns.AsNoTracking().Include(r => r.Lines).SingleOrDefaultAsync(r => r.Id == request.CorrectionId, ct);
         if (known is not null)
         {
-            var requested = request.Lines.OrderBy(l => l.SaleLineId);
+            var requested = request.Lines.OrderBy(l => l.SaleLineId)
+                .Select(l => new ReturnSaleLineRequest(l.SaleLineId, l.Quantity));
             var recorded = known.Lines.OrderBy(l => l.SaleLineId).Select(l => new ReturnSaleLineRequest(l.SaleLineId, l.Quantity));
-            return known.SaleId == id && known.ReturnDate == request.Date && known.Reason == reason && requested.SequenceEqual(recorded)
-                ? ToReturnResponse(known, alreadyProcessed: true)
-                : throw new ConflictException("sale_return_idempotency_conflict", "El identificador ya pertenece a otra devolución.");
+            if (known.SaleId != id || known.ReturnDate != request.Date || known.Reason != reason || !requested.SequenceEqual(recorded))
+            {
+                throw new ConflictException("sale_return_idempotency_conflict", "El identificador ya pertenece a otra devolución.");
+            }
+
+            if (known.StockMovementId.HasValue && sale.StockMovementId is { } originalMovementId)
+            {
+                await ReturnSaleStockAsync(originalMovementId, request, sale.Lines.ToDictionary(l => l.Id), ct);
+            }
+
+            return ToReturnResponse(known, alreadyProcessed: true);
         }
 
         if (sale.Status != SaleStatus.Confirmed || sale.JournalEntryId is not { } journalId || sale.StockMovementId is not { } movementId
@@ -54,6 +63,7 @@ public sealed partial class SaleService
             throw new DomainException("sale_return_date_invalid", "Ingrese una fecha igual o posterior a la venta, dentro del mismo período mensual.");
         }
 
+        await RequireNoCollectionsForCorrectionAsync(id, ct);
         var originals = sale.Lines.ToDictionary(l => l.Id);
         var previous = await db.SaleReturnLines.AsNoTracking().Where(l => l.SaleId == id)
             .GroupBy(l => l.SaleLineId).Select(g => new { Id = g.Key, Quantity = g.Sum(l => l.Quantity) })
@@ -102,10 +112,17 @@ public sealed partial class SaleService
         var tracked = (await inventoryReturns.GetOriginalProductIdsAsync(movementId, "sales", ct)).ToHashSet();
         var stockLines = request.Lines.Where(l => tracked.Contains(originals[l.SaleLineId].ProductId))
             .GroupBy(l => originals[l.SaleLineId].ProductId)
-            .Select(g => new InventoryReturnLine(g.Key, g.Sum(l => l.Quantity))).ToList();
+            .Select(g => new InventoryReturnLine(g.Key, g.Sum(l => l.Quantity),
+                g.SelectMany(l => ToInventoryLots(l.Lots) ?? []).ToArray(),
+                g.SelectMany(l => l.SerialNumbers ?? []).ToArray())).ToList();
         return stockLines.Count == 0 ? null : await inventoryReturns.RegisterReturnAsync(
             new InventoryReturnRequest(request.CorrectionId, movementId, "sales", request.Date, stockLines), ct);
     }
+
+    private static InventoryLotAllocation[]? ToInventoryLots(IReadOnlyList<SaleLotRequest>? lots) =>
+        lots?.Select(lot => lot is null
+            ? throw new DomainException("sale_tracking_invalid_lot", "Indique un lote válido.")
+            : new InventoryLotAllocation(lot.LotCode, lot.Quantity)).ToArray();
 
     private Task<int> LockSaleCorrectionsAsync(Guid saleId, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync(

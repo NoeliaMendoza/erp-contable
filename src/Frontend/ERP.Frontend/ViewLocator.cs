@@ -27,6 +27,8 @@ public sealed class ViewLocator : IDataTemplate
 {
     private static readonly Dictionary<Type, Func<Control>> Views = new()
     {
+        [typeof(CostCentersViewModel)] = () => new CostCentersView(),
+        [typeof(BudgetsViewModel)] = () => new BudgetsView(),
         [typeof(LoginViewModel)] = () => new LoginView(),
         [typeof(TenantSelectionViewModel)] = () => new TenantSelectionView(),
         [typeof(ShellViewModel)] = () => new ShellView(),
@@ -35,6 +37,7 @@ public sealed class ViewLocator : IDataTemplate
         [typeof(MembershipRolesViewModel)] = () => new MembershipRolesView(),
         [typeof(ComponentGalleryViewModel)] = () => new ComponentGalleryView(),
         [typeof(ReportingDashboardViewModel)] = () => new ReportingDashboardView(),
+        [typeof(AtsPreviewViewModel)] = () => new AtsPreviewView(),
         [typeof(ModulePlaceholderViewModel)] = () => new ModulePlaceholderView(),
 
         // Contabilidad (Romero)
@@ -47,6 +50,7 @@ public sealed class ViewLocator : IDataTemplate
         [typeof(ManualJournalViewModel)] = () => new ManualJournalView(),
         [typeof(PostingAccountsViewModel)] = () => new PostingAccountsView(),
         [typeof(PeriodsViewModel)] = () => new PeriodsView(),
+        [typeof(FixedAssetsViewModel)] = () => new FixedAssetsView(),
 
         // Inventario (Mendoza)
         [typeof(UnitsViewModel)] = () => new UnitsView(),
@@ -57,6 +61,8 @@ public sealed class ViewLocator : IDataTemplate
         [typeof(CustomersViewModel)] = () => new CustomersView(),
         [typeof(SuppliersViewModel)] = () => new SuppliersView(),
         [typeof(PurchasesViewModel)] = () => new PurchasesView(),
+        [typeof(PayablesViewModel)] = () => new PayablesView(),
+        [typeof(BankTreasuryViewModel)] = () => new BankTreasuryView(),
     };
 
     public Control Build(object? param) =>

@@ -36,7 +36,7 @@ public sealed class AccountingPostingService(
     private const string IdempotencyIndex = "ix_journal_entries_tenant_id_idempotency_key";
 
     /// <summary>Línea ya validada y con el código de cuenta normalizado.</summary>
-    private sealed record NormalizedLine(string AccountCode, decimal Debit, decimal Credit, string? Memo);
+    private sealed record NormalizedLine(string AccountCode, decimal Debit, decimal Credit, string? Memo, Guid? CostCenterId);
 
     /// <summary>Asiento existente con sus líneas, para comparar el contenido de un reintento.</summary>
     private sealed record StoredEntry(JournalEntryEntity Entry, IReadOnlyList<NormalizedLine> Lines);
@@ -163,7 +163,7 @@ public sealed class AccountingPostingService(
         var request = new PostingRequest(key, module, documentType, original.Id, date, reason,
             historicalLines.Select(l => new PostingLine(l.Original.AccountCode,
                 l.Original.Credit > 0m ? l.Amount : 0m,
-                l.Original.Debit > 0m ? l.Amount : 0m, l.Original.Memo)).ToList());
+                l.Original.Debit > 0m ? l.Amount : 0m, l.Original.Memo, l.Original.CostCenterId)).ToList());
         var lines = Normalize(request);
         if (await FindByKeyAsync(key, ct) is { } known)
         {
@@ -208,6 +208,7 @@ public sealed class AccountingPostingService(
         }
 
         await periods.RequireOpenForPostingAsync(date, ct);
+        await BudgetMonthLock.AcquireAsync(db, tenantId, date, false, ct);
         var reversal = JournalEntryEntity.Create(tenantId, Guid.CreateVersion7(), date, reason.Trim(), key.Trim(),
             module, documentType, original.Id, clock.GetUtcNow());
         db.JournalEntries.Add(reversal);
@@ -215,7 +216,7 @@ public sealed class AccountingPostingService(
         {
             var line = lines[i];
             db.JournalLines.Add(JournalEntryLineEntity.Create(tenantId, reversal.Id, i + 1,
-                historicalLines[i].Original.AccountId, line.AccountCode, line.Debit, line.Credit, line.Memo));
+                historicalLines[i].Original.AccountId, line.AccountCode, line.Debit, line.Credit, line.Memo, line.CostCenterId));
         }
 
         return await SaveAsync(reversal, request, lines, ct);
@@ -278,8 +279,10 @@ public sealed class AccountingPostingService(
         // Solo para un asiento nuevo: exige período abierto para AccountingDate bajo bloqueo
         // compartido dentro de la misma conexión y transacción.
         await periods.RequireOpenForPostingAsync(request.AccountingDate, ct);
+        await BudgetMonthLock.AcquireAsync(db, tenantId, request.AccountingDate, false, ct);
 
         var accounts = await ResolveAccountsAsync(lines, ct);
+        await ValidateCentersAsync(request.SourceModule.Trim(), lines, ct);
         var entry = JournalEntryEntity.Create(tenantId, Guid.CreateVersion7(), request.AccountingDate,
             request.Description.Trim(), request.IdempotencyKey.Trim(), request.SourceModule.Trim(),
             request.SourceDocumentType.Trim(), request.SourceDocumentId, clock.GetUtcNow());
@@ -289,7 +292,7 @@ public sealed class AccountingPostingService(
         {
             var line = lines[index];
             db.JournalLines.Add(JournalEntryLineEntity.Create(tenantId, entry.Id, index + 1,
-                accounts[line.AccountCode], line.AccountCode, line.Debit, line.Credit, line.Memo));
+                accounts[line.AccountCode], line.AccountCode, line.Debit, line.Credit, line.Memo, line.CostCenterId));
         }
 
         return await SaveAsync(entry, request, lines, ct);
@@ -355,7 +358,7 @@ public sealed class AccountingPostingService(
         var lines = await db.JournalLines.AsNoTracking()
             .Where(l => l.JournalEntryId == entry.Id)
             .OrderBy(l => l.LineNumber)
-            .Select(l => new NormalizedLine(l.AccountCode, l.Debit, l.Credit, l.Memo))
+            .Select(l => new NormalizedLine(l.AccountCode, l.Debit, l.Credit, l.Memo, l.CostCenterId))
             .ToListAsync(ct);
         return new StoredEntry(entry, lines);
     }
@@ -442,7 +445,12 @@ public sealed class AccountingPostingService(
                     $"Los importes admiten como máximo {AccountingMoney.Scale} decimales.");
             }
 
-            lines.Add(new NormalizedLine(NormalizeCode(line.AccountCode), line.Debit, line.Credit, Clean(line.Memo)));
+            if (line.CostCenterId == Guid.Empty)
+            {
+                throw new DomainException("posting_cost_center_not_available", "El centro debe ser válido o no estar asignado.");
+            }
+
+            lines.Add(new NormalizedLine(NormalizeCode(line.AccountCode), line.Debit, line.Credit, Clean(line.Memo), line.CostCenterId));
         }
 
         var debit = lines.Sum(l => l.Debit);
@@ -454,6 +462,37 @@ public sealed class AccountingPostingService(
         }
 
         return lines;
+    }
+
+    private async Task ValidateCentersAsync(string sourceModule, IReadOnlyList<NormalizedLine> lines, CancellationToken ct)
+    {
+        var assigned = lines.Where(l => l.CostCenterId.HasValue).ToList();
+        if (assigned.Count == 0)
+        {
+            return;
+        }
+
+        if (sourceModule == "inventory")
+        {
+            throw new DomainException("posting_cost_center_account_invalid", "Los movimientos de inventario no admiten centro de costos.");
+        }
+
+        var codes = assigned.Select(l => l.AccountCode).Distinct(StringComparer.Ordinal).ToArray();
+        var accounts = await db.Accounts.FromSqlInterpolated($"SELECT * FROM accounting.accounts WHERE code = ANY({codes}) ORDER BY id FOR SHARE")
+            .AsNoTracking().ToListAsync(ct);
+        if (accounts.Count != codes.Length || accounts.Any(a => !a.IsActive || !a.AllowsPosting
+            || a.Kind is not (AccountKind.Income or AccountKind.Expense)))
+        {
+            throw new DomainException("posting_cost_center_account_invalid", "Solo las líneas de ingresos y costos/gastos admiten centro; bancos, IVA e inventario quedan sin centro.");
+        }
+
+        var ids = assigned.Select(l => l.CostCenterId!.Value).Distinct().ToArray();
+        var centers = await db.CostCenters.FromSqlInterpolated($"SELECT * FROM accounting.cost_centers WHERE id = ANY({ids}) ORDER BY id FOR SHARE")
+            .AsNoTracking().ToListAsync(ct);
+        if (centers.Count != ids.Length || centers.Any(c => !c.IsActive))
+        {
+            throw new DomainException("posting_cost_center_not_available", "El centro no existe en esta empresa o está desactivado.");
+        }
     }
 
     /// <summary>

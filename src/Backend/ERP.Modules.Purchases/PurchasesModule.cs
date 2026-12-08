@@ -1,8 +1,10 @@
 using ERP.BuildingBlocks.Security;
 using ERP.Infrastructure.Persistence;
+using ERP.Modules.Accounting.Contracts;
 using ERP.Modules.Purchases.Data;
 using ERP.Modules.Purchases.Services;
 using ERP.Modules.Purchases.Validators;
+using ERP.Tributario.Sri;
 using FluentValidation;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,6 +26,11 @@ public static class PurchasesModule
         services.AddModuleDbContext<PurchasesDbContext>(configuration, PurchasesDbContext.Schema);
         services.AddScoped<SupplierService>();
         services.AddScoped<PurchaseService>();
+        services.AddScoped<PurchasePayablesService>();
+        services.AddScoped<PurchaseBankAccountService>();
+        services.AddScoped<IBankAccountDirectory>(sp => sp.GetRequiredService<PurchaseBankAccountService>());
+        services.AddScoped<PurchaseBankReconciliationService>();
+        services.AddScoped<IAtsDocumentSource, PurchaseAtsDocumentSource>();
         services.AddValidatorsFromAssemblyContaining<SaveSupplierRequestValidator>();
         services.AddSingleton<IPermissionProvider, PurchasesPermissionProvider>();
         return services;

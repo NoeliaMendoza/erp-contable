@@ -25,6 +25,8 @@ public sealed class Tenant
 
     public static Tenant Create(Guid id, string name, DateTimeOffset nowUtc) =>
         new() { Id = id, Name = name.Trim(), Status = TenantStatus.Active, CreatedAtUtc = nowUtc };
+
+    public void Rename(string name) => Name = name.Trim();
 }
 
 /// <summary>

@@ -21,10 +21,18 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     public DbSet<Warehouse> Warehouses => Set<Warehouse>();
 
     public DbSet<PhysicalCount> PhysicalCounts => Set<PhysicalCount>();
+    public DbSet<ProductionRecipe> ProductionRecipes => Set<ProductionRecipe>();
+    public DbSet<ProductionRecipeComponent> ProductionRecipeComponents => Set<ProductionRecipeComponent>();
+    public DbSet<ProductionOrder> ProductionOrders => Set<ProductionOrder>();
+    public DbSet<ProductionOrderMaterial> ProductionOrderMaterials => Set<ProductionOrderMaterial>();
 
     public DbSet<StockBalance> StockBalances => Set<StockBalance>();
+    public DbSet<StockLotBalance> StockLotBalances => Set<StockLotBalance>();
+    public DbSet<ProductSerial> ProductSerials => Set<ProductSerial>();
     public DbSet<InventoryMovement> InventoryMovements => Set<InventoryMovement>();
     public DbSet<InventoryMovementLineEntity> InventoryMovementLines => Set<InventoryMovementLineEntity>();
+    public DbSet<InventoryMovementLotDetail> InventoryMovementLineLots => Set<InventoryMovementLotDetail>();
+    public DbSet<InventoryMovementSerialDetail> InventoryMovementLineSerials => Set<InventoryMovementSerialDetail>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -124,6 +132,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
         {
             b.ToTable("inventory_movement_lines");
             b.HasKey(x => x.Id);
+            b.HasAlternateKey(x => new { x.TenantId, x.Id });
             b.HasIndex(x => new { x.TenantId, x.MovementId, x.LineNumber }).IsUnique();
             b.HasIndex(x => new { x.TenantId, x.ProductId, x.Sequence });
             b.Property(x => x.Quantity).HasPrecision(18, StockBalance.QuantityScale);
@@ -168,6 +177,8 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
+        ProductionMapping.Configure(modelBuilder);
+        TraceabilityMapping.Configure(modelBuilder);
         base.OnModelCreating(modelBuilder);
     }
 }

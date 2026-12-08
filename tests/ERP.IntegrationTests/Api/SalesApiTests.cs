@@ -1,18 +1,26 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json.Nodes;
+using System.Xml.Linq;
 using ERP.BuildingBlocks.Paging;
 using ERP.DbMigrator;
 using ERP.Infrastructure.Persistence;
 using ERP.Infrastructure.Tenancy;
 using ERP.IntegrationTests.Infrastructure;
+using ERP.Modules.Accounting.Contracts;
 using ERP.Modules.Accounting.Data;
 using ERP.Modules.Accounting.Dtos;
 using ERP.Modules.Inventory.Contracts;
 using ERP.Modules.Inventory.Data;
 using ERP.Modules.Inventory.Dtos;
+using ERP.Modules.Platform.Dtos;
+using ERP.Modules.Purchases.Dtos;
+using ERP.Modules.Reporting.Controllers;
+using ERP.Modules.Reporting.Services;
 using ERP.Modules.Sales.Data;
 using ERP.Modules.Sales.Dtos;
+using ERP.Tributario.Sri;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -296,8 +304,10 @@ public sealed class SalesApiTests(PostgresFixture db)
         Assert.Equal(HttpStatusCode.NotFound, foreignRead.StatusCode);
     }
 
-    [Fact]
-    public async Task Venta_a_credito_usa_cuentas_por_cobrar_y_consulta_antiguedad_por_cliente()
+    [Theory]
+    [InlineData(null, "05")]
+    [InlineData("1799999990001", "04")]
+    public async Task Venta_a_credito_usa_cuentas_por_cobrar_y_consulta_antiguedad_por_cliente(string? ruc, string expectedAtsCode)
     {
         var codes = CreatePostingAccountCodes();
         await using var api = new ErpApiFactory(db);
@@ -306,7 +316,7 @@ public sealed class SalesApiTests(PostgresFixture db)
         await EnsureOpenYearAsync(andina, 2026);
         await CreatePostingAccountsAsync(andina, codes);
         var (product, warehouse) = await CreateStockedProductAsync(api, andina);
-        var customer = await CreateCustomerAsync(andina);
+        var customer = await CreateCustomerAsync(andina, ruc);
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var dueDates = new[] { today, today.AddDays(-15), today.AddDays(-45), today.AddDays(-75), today.AddDays(-100) };
         var sales = new List<SaleResponse>();
@@ -333,6 +343,12 @@ public sealed class SalesApiTests(PostgresFixture db)
             $"/api/v1/sales/{sales[0].Id:D}/returns", correctionRequest, Ct);
         Assert.Equal(HttpStatusCode.OK, correctionResponse.StatusCode);
         var correction = (await correctionResponse.Content.ReadFromJsonAsync<SaleReturnResponse>(Ct))!;
+        var atsUrl = $"/api/v1/reporting/ats/preview?year={today.Year}&month={today.Month}";
+        var ats = (await andina.GetFromJsonAsync<AtsPreviewResponse>(atsUrl, Ct))!;
+        var atsSale = Assert.Single(ats.Documents, row => row.DocumentId == sales[0].Id);
+        Assert.Equal(expectedAtsCode, atsSale.CounterpartyAtsCode);
+        Assert.Contains(atsSale.Issues, issue => issue.Code == "ats_sale_manual_support_missing");
+        Assert.Contains(ats.Documents, row => row.DocumentId == correction.CorrectionId && row.Kind == "saleReturn");
 
         var statement = await andina.GetFromJsonAsync<CustomerStatement>(
             $"/api/v1/sales/customers/{customer.Id:D}/statement", Ct);
@@ -350,6 +366,215 @@ public sealed class SalesApiTests(PostgresFixture db)
         var history = await andina.GetFromJsonAsync<PagedResult<SaleResponse>>(
             $"/api/v1/sales?customerId={customer.Id:D}&status=Confirmed", Ct);
         Assert.Equal(5, history!.Items.Count);
+    }
+
+    [Fact]
+    public async Task Venta_con_factura_fisica_conserva_su_comprobante_y_coteja_totales_para_el_ats()
+    {
+        var codes = CreatePostingAccountCodes();
+        await using var api = new ErpApiFactory(db);
+        using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        using var pacifico = api.ClientFor(DevelopmentSeeder.BrunoEmail, DevelopmentSeeder.TenantPacificoId);
+        var date = new DateOnly(2067, 3, 5);
+        await CreatePeriodAsync(andina, date.Year, date.Month);
+        await CreatePostingAccountsAsync(andina, codes);
+        var (product, warehouse) = await CreateStockedProductAsync(api, andina);
+        var customer = await CreateCustomerAsync(andina);
+        var fiscal = new SaleFiscalDocumentRequest("01", "F", "001", "002", "000000007", "1234567890", false,
+            0m, 5m, 0m, 0m, ["01"]);
+        const string confirmUrl = "/api/v1/sales/confirm";
+        var request = new ConfirmSaleRequest(customer.Id, date, Guid.NewGuid().ToString("D"), warehouse.Id,
+            [new SaleLineRequest(product.Id, 1m)], FiscalDocument: fiscal);
+
+        using var invalid = await andina.PostAsJsonAsync(confirmUrl, request with { FiscalDocument = fiscal with { ZeroRateBase = 4m } }, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
+        Assert.Equal("ats_sale_fiscal_totals_mismatch", (await invalid.Content.ReadFromJsonAsync<JsonObject>(Ct))?["code"]?.GetValue<string>());
+        using var simulated = await andina.PostAsJsonAsync(confirmUrl, request with { SimulateElectronicInvoice = true }, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, simulated.StatusCode);
+        Assert.Equal("sale_fiscal_simulation_conflict", (await simulated.Content.ReadFromJsonAsync<JsonObject>(Ct))?["code"]?.GetValue<string>());
+        using var response = await andina.PostAsJsonAsync(confirmUrl, request, Ct);
+        response.EnsureSuccessStatusCode();
+        var sale = (await response.Content.ReadFromJsonAsync<SaleResponse>(Ct))!;
+        var saved = (await andina.GetFromJsonAsync<SaleResponse>($"/api/v1/sales/{sale.Id:D}", Ct))!;
+        Assert.Equal("000000007", saved.FiscalDocument!.Sequential);
+        Assert.Equal(customer.IdentificationNumber, saved.FiscalDocument.CustomerIdentificationNumber);
+        Assert.Equal(5m, saved.Total);
+        using var foreignSale = await pacifico.GetAsync($"/api/v1/sales/{sale.Id:D}", Ct);
+        Assert.Equal(HttpStatusCode.NotFound, foreignSale.StatusCode);
+        const string previewUrl = "/api/v1/reporting/ats/preview?year=2067&month=3";
+        var period = (await andina.GetFromJsonAsync<AtsPreviewResponse>(previewUrl, Ct))!;
+        var source = Assert.Single(period.Documents, row => row.DocumentId == sale.Id);
+        Assert.Empty(source.Issues);
+        Assert.False(period.CanExport);
+        var foreign = (await pacifico.GetFromJsonAsync<AtsPreviewResponse>(previewUrl, Ct))!;
+        Assert.DoesNotContain(foreign.Documents, row => row.DocumentId == sale.Id);
+
+        const string exportUrl = "/api/v1/reporting/ats/export";
+        var export = new AtsExportRequest(2067, 3, PeriodReviewed: true);
+        using var unreviewed = await andina.PostAsJsonAsync(exportUrl, export with { PeriodReviewed = false }, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, unreviewed.StatusCode);
+        var reviewed = (await andina.GetFromJsonAsync<AtsPreviewResponse>(previewUrl + "&periodReviewed=true", Ct))!;
+        Assert.True(reviewed.CanExport, string.Join("; ", reviewed.Issues.Concat(reviewed.Documents.SelectMany(row => row.Issues))));
+        using var foreignExport = await pacifico.PostAsJsonAsync(exportUrl, export, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, foreignExport.StatusCode);
+        using var downloaded = await andina.PostAsJsonAsync(exportUrl, export, Ct);
+        downloaded.EnsureSuccessStatusCode();
+        Assert.Equal("application/xml", downloaded.Content.Headers.ContentType?.MediaType);
+        var bytes = await downloaded.Content.ReadAsByteArrayAsync(Ct);
+        using var stream = new MemoryStream(bytes);
+        var xml = await XDocument.LoadAsync(stream, LoadOptions.None, Ct);
+        Assert.Empty(AtsSchemaValidator.Validate(xml));
+        Assert.Equal("5.00", xml.Root!.Element("totalVentas")!.Value);
+        Assert.Equal("COMERCIAL ANDINA DEMO SA", xml.Root.Element("razonSocial")!.Value);
+        var digest = Convert.ToHexString(SHA256.HashData(bytes));
+        Assert.True(await HasAtsExportAsync(DevelopmentSeeder.TenantAndinaId, new DateOnly(2067, 3, 1), digest));
+        Assert.False(await HasAtsExportAsync(DevelopmentSeeder.TenantPacificoId, new DateOnly(2067, 3, 1), digest));
+
+        var withholdingUrl = $"/api/v1/sales/{sale.Id:D}/received-withholdings";
+        var withholdingRequest = new RegisterReceivedWithholdingRequest(date.AddMonths(1), "9876543210", 0.50m, 0m);
+        using var foreignWrite = await pacifico.PostAsJsonAsync(withholdingUrl, withholdingRequest, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, foreignWrite.StatusCode);
+        using var excessVat = await andina.PostAsJsonAsync(withholdingUrl, withholdingRequest with { Vat = 0.01m }, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, excessVat.StatusCode);
+        using var registered = await andina.PostAsJsonAsync(withholdingUrl, withholdingRequest, Ct);
+        registered.EnsureSuccessStatusCode();
+        var withholding = (await registered.Content.ReadFromJsonAsync<SaleReceivedWithholdingResponse>(Ct))!;
+        using var replay = await andina.PostAsJsonAsync(withholdingUrl, withholdingRequest, Ct);
+        replay.EnsureSuccessStatusCode();
+        Assert.Equal(withholding, await replay.Content.ReadFromJsonAsync<SaleReceivedWithholdingResponse>(Ct));
+        using var conflict = await andina.PostAsJsonAsync(withholdingUrl, withholdingRequest with { IncomeTax = 0.60m }, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+        Assert.Single((await andina.GetFromJsonAsync<SaleReceivedWithholdingResponse[]>(withholdingUrl, Ct))!);
+
+        var march = (await andina.GetFromJsonAsync<AtsPreviewResponse>(previewUrl, Ct))!;
+        Assert.DoesNotContain(march.Documents, row => row.DocumentId == withholding.Id);
+        const string aprilUrl = "/api/v1/reporting/ats/preview?year=2067&month=4";
+        var april = (await andina.GetFromJsonAsync<AtsPreviewResponse>(aprilUrl, Ct))!;
+        var reported = Assert.Single(april.Documents, row => row.DocumentId == withholding.Id);
+        Assert.Equal(sale.Id, reported.OriginDocumentId);
+        Assert.Equal(0.50m, reported.IncomeTaxWithheld);
+        Assert.Contains(reported.Issues, issue => issue.Code == "ats_sale_withholding_group_unavailable");
+        var foreignApril = (await pacifico.GetFromJsonAsync<AtsPreviewResponse>(aprilUrl, Ct))!;
+        Assert.DoesNotContain(foreignApril.Documents, row => row.DocumentId == withholding.Id);
+
+        using var canceled = await andina.PostAsJsonAsync($"/api/v1/sales/{sale.Id:D}/cancel",
+            new CancelSaleRequest(Guid.NewGuid(), date, "Anulación de prueba", RefundConfirmed: true), Ct);
+        canceled.EnsureSuccessStatusCode();
+        var corrected = (await andina.GetFromJsonAsync<AtsPreviewResponse>(previewUrl + "&periodReviewed=true", Ct))!;
+        var cancellation = Assert.Single(corrected.Documents, row => row.Kind == "saleCancellation" && row.OriginDocumentId == sale.Id);
+        Assert.Contains(cancellation.Issues, issue => issue.Code == "ats_correction_fiscal_support_missing");
+        Assert.False(corrected.CanExport);
+        var unrelated = (await pacifico.GetFromJsonAsync<AtsPreviewResponse>(previewUrl, Ct))!;
+        Assert.DoesNotContain(unrelated.Documents, row => row.DocumentId == cancellation.DocumentId);
+        using var blocked = await andina.PostAsJsonAsync(exportUrl, export, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, blocked.StatusCode);
+    }
+
+    private async Task<bool> HasAtsExportAsync(Guid tenantId, DateOnly month, string sha256)
+    {
+        await using var connection = new NpgsqlConnection(db.AppConnectionString);
+        await connection.OpenAsync(Ct);
+        await using var transaction = await connection.BeginTransactionAsync(Ct);
+        await using var tenant = new NpgsqlCommand("SELECT set_config('app.tenant_id', @tenant, true)", connection, transaction);
+        tenant.Parameters.AddWithValue("tenant", tenantId.ToString("D"));
+        await tenant.ExecuteNonQueryAsync(Ct);
+        await using var command = new NpgsqlCommand("""
+            SELECT EXISTS (SELECT 1 FROM platform.ats_exports WHERE month = @month AND sha256 = @sha256 AND normative_version <> '')
+            """, connection, transaction);
+        command.Parameters.AddWithValue("month", month);
+        command.Parameters.AddWithValue("sha256", sha256);
+        return (bool)(await command.ExecuteScalarAsync(Ct))!;
+    }
+
+    [Fact]
+    public async Task Cobro_bancario_aplica_al_saldo_con_asiento_y_reintento_idempotente()
+    {
+        var codes = CreatePostingAccountCodes();
+        await using var api = new ErpApiFactory(db);
+        using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        using var pacifico = api.ClientFor(DevelopmentSeeder.BrunoEmail, DevelopmentSeeder.TenantPacificoId);
+        var date = new DateOnly(2064, 3, 5);
+        await CreatePeriodAsync(andina, date.Year, date.Month);
+        await CreatePostingAccountsAsync(andina, codes);
+        const string bankUrl = "/api/v1/purchase-bank-accounts";
+        using var bankResponse = await andina.PostAsJsonAsync(bankUrl, new CreatePurchaseBankAccountRequest("Banco de cobros", "0123", codes.Cash), Ct);
+        bankResponse.EnsureSuccessStatusCode();
+        var bank = (await bankResponse.Content.ReadFromJsonAsync<PurchaseBankAccountResponse>(Ct))!;
+        var (product, warehouse) = await CreateStockedProductAsync(api, andina);
+        var customer = await CreateCustomerAsync(andina);
+        using var saleResponse = await andina.PostAsJsonAsync("/api/v1/sales/confirm",
+            new ConfirmSaleRequest(customer.Id, date, Guid.NewGuid().ToString("D"), warehouse.Id,
+                [new SaleLineRequest(product.Id, 2m)], IsCredit: true, DueDate: date.AddDays(10)), Ct);
+        saleResponse.EnsureSuccessStatusCode();
+        var sale = (await saleResponse.Content.ReadFromJsonAsync<SaleResponse>(Ct))!;
+        var url = $"/api/v1/sales/{sale.Id:D}/collections";
+        var request = new RegisterSaleCollectionRequest(Guid.NewGuid(), date, 4m, bank.Id, " DEP-001 ");
+        using var foreignSale = await pacifico.PostAsJsonAsync(url, request, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, foreignSale.StatusCode);
+
+        using var created = await andina.PostAsJsonAsync(url, request, Ct);
+        created.EnsureSuccessStatusCode();
+        var collection = (await created.Content.ReadFromJsonAsync<SaleCollectionResponse>(Ct))!;
+        Assert.Equal(6m, collection.BalanceAfter);
+        Assert.Equal("DEP-001", collection.Reference);
+        using var retry = await andina.PostAsJsonAsync(url, request, Ct);
+        retry.EnsureSuccessStatusCode();
+        Assert.Equal(collection, await retry.Content.ReadFromJsonAsync<SaleCollectionResponse>(Ct));
+        using var excess = await andina.PostAsJsonAsync(url, request with { IdempotencyKey = Guid.NewGuid(), Amount = 7m }, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, excess.StatusCode);
+        var journal = (await andina.GetFromJsonAsync<JournalEntryResponse>(
+            $"/api/v1/journal-entries/{collection.JournalEntryId:D}", Ct))!;
+        Assert.Equal(collection.Id, journal.SourceDocumentId);
+        Assert.Equal("collection", journal.SourceDocumentType);
+        Assert.Contains(journal.Lines, line => line.AccountCode == codes.Cash && line.Debit == 4m && line.Credit == 0m);
+        Assert.Contains(journal.Lines, line => line.AccountCode == codes.Receivable && line.Credit == 4m && line.Debit == 0m);
+        await AssertBankCollectionReconciliationAsync(andina, pacifico, bank.Id, collection);
+
+        var statementUrl = $"/api/v1/sales/customers/{customer.Id:D}/statement";
+        Assert.Equal(6m, (await andina.GetFromJsonAsync<CustomerStatement>(statementUrl, Ct))!.Outstanding);
+        using var settled = await andina.PostAsJsonAsync(url,
+            request with { IdempotencyKey = Guid.NewGuid(), Amount = 6m, Reference = "DEP-002" }, Ct);
+        settled.EnsureSuccessStatusCode();
+        Assert.Empty((await andina.GetFromJsonAsync<CustomerStatement>(statementUrl, Ct))!.Items);
+    }
+
+    private static async Task AssertBankCollectionReconciliationAsync(HttpClient andina, HttpClient pacifico, Guid bankId,
+        SaleCollectionResponse collection)
+    {
+        var root = $"/api/v1/purchase-bank-accounts/{bankId:D}";
+        using var import = await andina.PostAsJsonAsync($"{root}/statements/import", new BankStatementCsvRequest("""
+            date,reference,amount,description
+            2064-03-05,dep-001,4.00,Cobro
+            2064-03-06,DEP-OTRO,4.00,Otro cobro
+            """), Ct);
+        import.EnsureSuccessStatusCode();
+        var route = $"{root}/reconciliation/movements";
+        var movements = (await andina.GetFromJsonAsync<PagedResult<BankMovementResponse>>(route, Ct))!.Items;
+        var target = Assert.Single(movements, row => row.Reference == "dep-001");
+        var other = Assert.Single(movements, row => row.Id != target.Id);
+        var candidatesUrl = $"{route}/{target.Id:D}/collection-candidates";
+        var candidates = (await andina.GetFromJsonAsync<PagedResult<BankCollectionInfo>>(candidatesUrl, Ct))!;
+        Assert.Equal(collection.Id, Assert.Single(candidates.Items).Id);
+
+        var request = new ReconcileBankCollectionRequest(collection.Id);
+        var matchUrl = $"{route}/{target.Id:D}/match-collection";
+        using var foreign = await pacifico.PostAsJsonAsync(matchUrl, request, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+        using var linked = await andina.PostAsJsonAsync(matchUrl, request, Ct);
+        linked.EnsureSuccessStatusCode();
+        var reconciled = (await linked.Content.ReadFromJsonAsync<BankMovementResponse>(Ct))!;
+        Assert.Equal(collection.Id, reconciled.CollectionId);
+        Assert.Equal(collection.JournalEntryId, reconciled.JournalEntryId);
+        using var retry = await andina.PostAsJsonAsync(matchUrl, request, Ct);
+        retry.EnsureSuccessStatusCode();
+        Assert.Equal(reconciled, await retry.Content.ReadFromJsonAsync<BankMovementResponse>(Ct));
+        using var duplicate = await andina.PostAsJsonAsync($"{route}/{other.Id:D}/match-collection", request, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        var reconciledPage = (await andina.GetFromJsonAsync<PagedResult<BankMovementResponse>>($"{route}?reconciled=true", Ct))!;
+        Assert.Equal(reconciled, Assert.Single(reconciledPage.Items));
+        var otherCandidates = (await andina.GetFromJsonAsync<PagedResult<BankCollectionInfo>>(
+            $"{route}/{other.Id:D}/collection-candidates", Ct))!;
+        Assert.Empty(otherCandidates.Items);
     }
 
     [Fact]
@@ -518,29 +743,29 @@ public sealed class SalesApiTests(PostgresFixture db)
         var postingCodes = CreatePostingAccountCodes();
         await using var api = new ErpApiFactory(db);
         using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
-        await EnsureOpenYearAsync(andina, 2026);
+        await CreatePeriodAsync(andina, 2063, 11);
         await CreatePostingAccountsAsync(andina, postingCodes);
         var (product, warehouse) = await CreateStockedProductAsync(api, andina);
         var customer = await CreateCustomerAsync(andina);
 
-        var firstRequest = new ConfirmSaleRequest(customer.Id, new DateOnly(2026, 11, 20),
+        var firstRequest = new ConfirmSaleRequest(customer.Id, new DateOnly(2063, 11, 20),
             $"sales-report-first:{Guid.NewGuid():D}", warehouse.Id, [new SaleLineRequest(product.Id, 1m)]);
-        var secondRequest = new ConfirmSaleRequest(customer.Id, new DateOnly(2026, 11, 21),
+        var secondRequest = new ConfirmSaleRequest(customer.Id, new DateOnly(2063, 11, 21),
             $"sales-report-second:{Guid.NewGuid():D}", warehouse.Id, [new SaleLineRequest(product.Id, 2m)]);
 
         Assert.Equal(HttpStatusCode.OK, (await andina.PostAsJsonAsync("/api/v1/sales/confirm", firstRequest, Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await andina.PostAsJsonAsync("/api/v1/sales/confirm", secondRequest, Ct)).StatusCode);
 
         var oneDay = await andina.GetFromJsonAsync<SalesReportResponse>(
-            "/api/v1/sales/report?from=2026-11-20&to=2026-11-20&page=1&pageSize=20", Ct);
-        Assert.Equal(new DateOnly(2026, 11, 20), oneDay!.From);
+            "/api/v1/sales/report?from=2063-11-20&to=2063-11-20&page=1&pageSize=20", Ct);
+        Assert.Equal(new DateOnly(2063, 11, 20), oneDay!.From);
         Assert.Equal(1, oneDay.Summary.Count);
         Assert.Equal(5m, oneDay.Summary.Total);
         Assert.Equal(1, oneDay.Items.TotalCount);
-        Assert.Equal(new DateOnly(2026, 11, 20), Assert.Single(oneDay.Items.Items).SaleDate);
+        Assert.Equal(new DateOnly(2063, 11, 20), Assert.Single(oneDay.Items.Items).SaleDate);
 
         var paged = await andina.GetFromJsonAsync<SalesReportResponse>(
-            "/api/v1/sales/report?from=2026-11-20&to=2026-11-21&page=1&pageSize=1", Ct);
+            "/api/v1/sales/report?from=2063-11-20&to=2063-11-21&page=1&pageSize=1", Ct);
         Assert.Equal(2, paged!.Summary.Count);
         Assert.Equal(15m, paged.Summary.Total);
         Assert.Equal(2, paged.Items.TotalCount);
@@ -548,7 +773,7 @@ public sealed class SalesApiTests(PostgresFixture db)
         Assert.Equal(1, paged.Items.PageSize);
 
         using var invalid = await andina.GetAsync(
-            "/api/v1/sales/report?from=2026-11-22&to=2026-11-20&page=1&pageSize=20", Ct);
+            "/api/v1/sales/report?from=2063-11-22&to=2063-11-20&page=1&pageSize=20", Ct);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
         var problem = await invalid.Content.ReadFromJsonAsync<Dictionary<string, System.Text.Json.JsonElement>>(Ct);
         Assert.Equal("sales_report_range_invalid", problem!["code"].GetString());
@@ -585,9 +810,24 @@ public sealed class SalesApiTests(PostgresFixture db)
         await CreatePostingAccountsAsync(andina, postingCodes);
         var (product, warehouse) = await CreateStockedProductAsync(api, andina);
         var customer = await CreateCustomerAsync(andina);
+        var issuer = await GetDefaultIssuerAsync(andina);
         var idempotencyKey = $"sales-rollback:{Guid.NewGuid():D}";
-        var request = new ConfirmSaleRequest(customer.Id, new DateOnly(2098, 12, 1),
-            idempotencyKey, warehouse.Id, [new SaleLineRequest(product.Id, 2m)], SimulateElectronicInvoice: true);
+        // BudgetApiTests conserva abierto 2098 en la base compartida; usa un año exclusivo
+        // para que esta prueba siga verificando "período inexistente" en toda la solución.
+        var request = new ConfirmSaleRequest(customer.Id, new DateOnly(2079, 12, 1),
+            idempotencyKey, warehouse.Id, [new SaleLineRequest(product.Id, 2m)],
+            issuer.EstablishmentId, issuer.EmissionPointId, SimulateElectronicInvoice: true);
+
+        await using var scope = api.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantSession>()
+            .ConfirmTenant(DevelopmentSeeder.TenantAndinaId, []);
+        var sales = scope.ServiceProvider.GetRequiredService<SalesDbContext>();
+        var sequences = sales.InvoiceSequences.AsNoTracking()
+            .OrderBy(sequence => sequence.EstablishmentId)
+            .ThenBy(sequence => sequence.EmissionPointId)
+            .ThenBy(sequence => sequence.DocumentTypeCode)
+            .Select(sequence => new { sequence.EstablishmentId, sequence.EmissionPointId, sequence.DocumentTypeCode, sequence.LastNumber });
+        var sequencesBefore = await sales.InTenantTransactionAsync(token => sequences.ToListAsync(token), Ct);
 
         using var response = await andina.PostAsJsonAsync("/api/v1/sales/confirm", request, Ct);
 
@@ -598,10 +838,6 @@ public sealed class SalesApiTests(PostgresFixture db)
             $"/api/v1/stock?search={product.Sku}&warehouseId={warehouse.Id:D}", Ct);
         Assert.Equal(10m, Assert.Single(stock!.Items.Items).QuantityOnHand);
 
-        await using var scope = api.Services.CreateAsyncScope();
-        scope.ServiceProvider.GetRequiredService<TenantSession>()
-            .ConfirmTenant(DevelopmentSeeder.TenantAndinaId, []);
-        var sales = scope.ServiceProvider.GetRequiredService<SalesDbContext>();
         var inventory = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
         var accounting = scope.ServiceProvider.GetRequiredService<AccountingDbContext>();
         Assert.Equal(0, await sales.InTenantTransactionAsync(
@@ -610,8 +846,8 @@ public sealed class SalesApiTests(PostgresFixture db)
             token => inventory.InventoryMovements.CountAsync(movement => movement.IdempotencyKey == idempotencyKey, token), Ct));
         Assert.Equal(0, await accounting.InTenantTransactionAsync(
             token => accounting.JournalEntries.CountAsync(entry => entry.IdempotencyKey == idempotencyKey, token), Ct));
-        Assert.Equal(0, await sales.InTenantTransactionAsync(
-            token => sales.InvoiceSequences.CountAsync(token), Ct));
+        var sequencesAfter = await sales.InTenantTransactionAsync(token => sequences.ToListAsync(token), Ct);
+        Assert.Equal(sequencesBefore, sequencesAfter);
     }
 
     [Fact]
@@ -623,12 +859,14 @@ public sealed class SalesApiTests(PostgresFixture db)
         await CreatePostingAccountsAsync(andina, codes);
         var (product, warehouse) = await CreateStockedProductAsync(api, andina);
         var customer = await CreateCustomerAsync(andina);
+        var issuer = await GetDefaultIssuerAsync(andina);
         var year = Interlocked.Increment(ref _invoicePeriodYear);
         await CreatePeriodAsync(andina, year, 1);
         var date = new DateOnly(year, 1, 15);
         var requests = Enumerable.Range(0, 2).Select(index => new ConfirmSaleRequest(customer.Id, date,
             $"sales-sri-race:{Guid.NewGuid():D}", warehouse.Id,
-            [new SaleLineRequest(product.Id, 1m)], SimulateElectronicInvoice: true)).ToArray();
+            [new SaleLineRequest(product.Id, 1m)], issuer.EstablishmentId, issuer.EmissionPointId,
+            SimulateElectronicInvoice: true)).ToArray();
 
         var responses = await Task.WhenAll(requests.Select(request => andina.PostAsJsonAsync(
             "/api/v1/sales/confirm", request, Ct)));
@@ -822,6 +1060,15 @@ public sealed class SalesApiTests(PostgresFixture db)
         Assert.Equal(expectedSaleIds.Count, movementCount);
     }
 
+    private static async Task<(Guid EstablishmentId, Guid EmissionPointId)> GetDefaultIssuerAsync(HttpClient client)
+    {
+        var taxpayers = await client.GetFromJsonAsync<List<TaxpayerResponse>>("/api/v1/tenant/taxpayers", Ct);
+        var establishment = taxpayers!.SelectMany(taxpayer => taxpayer.Establishments)
+            .First(item => item.IsActive);
+        var emissionPoint = establishment.EmissionPoints.First(item => item.IsActive);
+        return (establishment.Id, emissionPoint.Id);
+    }
+
     private static async Task<AccountingPeriodResponse> CreatePeriodAsync(HttpClient client, int year, int month)
     {
         using var response = await client.PostAsJsonAsync("/api/v1/accounting/periods", new { year, month }, Ct);
@@ -866,7 +1113,7 @@ public sealed class SalesApiTests(PostgresFixture db)
             token => accounting.JournalEntries.CountAsync(entry => entry.IdempotencyKey == idempotencyKey, token), Ct));
     }
 
-    private static async Task<CustomerResponse> CreateCustomerAsync(HttpClient client)
+    private static async Task<CustomerResponse> CreateCustomerAsync(HttpClient client, string? ruc = null)
     {
         var digits = new int[10];
         digits[0] = 1;
@@ -883,7 +1130,7 @@ public sealed class SalesApiTests(PostgresFixture db)
         digits[9] = (10 - sum % 10) % 10;
         var number = string.Concat(digits);
         using var response = await client.PostAsJsonAsync("/api/v1/customers",
-            new SaveCustomerRequest("05", number, "Cliente de venta", null, null, null), Ct);
+            new SaveCustomerRequest(ruc is null ? "05" : "04", ruc ?? number, "Cliente de venta", null, null, null), Ct);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<CustomerResponse>(Ct))!;
     }

@@ -67,6 +67,13 @@ public sealed class SaveProductRequestValidator : AbstractValidator<SaveProductR
         RuleFor(x => x.MinStock)
             .Null().WithMessage("El stock mínimo solo aplica a artículos que controlan inventario.")
             .When(x => !ResolvesTracking(x));
+        RuleFor(x => x.TrackingMode).Cascade(CascadeMode.Stop)
+            .Must(m => TrackingModeParser.TryParse(m, out _))
+            .WithMessage("El modo de trazabilidad debe ser None, Lot o Serial.")
+            .Must((request, mode) => !TrackingModeParser.TryParse(mode, out var parsed)
+                || parsed == InventoryTrackingMode.None
+                || ResolvesTracking(request))
+            .WithMessage("Solo los artículos que controlan inventario pueden configurar trazabilidad por lote o serie.");
     }
 
     /// <summary>Mismo valor por defecto que el dominio: producto controla inventario, servicio no.</summary>
@@ -141,5 +148,22 @@ internal static class KindParser
             && !int.TryParse(value, out _)
             && Enum.TryParse(value.Trim(), ignoreCase: true, out kind)
             && Enum.IsDefined(kind);
+    }
+}
+
+internal static class TrackingModeParser
+{
+    public static bool TryParse(string? value, out InventoryTrackingMode mode)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            mode = InventoryTrackingMode.None;
+            return true;
+        }
+
+        mode = default;
+        return !int.TryParse(value, out _)
+            && Enum.TryParse(value.Trim(), ignoreCase: true, out mode)
+            && Enum.IsDefined(mode);
     }
 }

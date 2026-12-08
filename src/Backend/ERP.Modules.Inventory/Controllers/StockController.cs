@@ -71,4 +71,36 @@ public sealed class StockController(WarehouseService warehouses, StockReportServ
         [FromQuery] int page = 1, [FromQuery] int pageSize = PageRequest.DefaultPageSize,
         [FromQuery] Guid? movementId = null, CancellationToken ct = default) =>
         reports.GetKardexAsync(productId, warehouseId, from, to, new PageRequest(page, pageSize), movementId, ct);
+
+    /// <summary>Saldos por lote de un artículo en una bodega, ordenados por FEFO.</summary>
+    [HttpGet(ApiRoutes.V1 + "/products/{productId:guid}/lots")]
+    [RequirePermission(InventoryPermissions.KardexRead)]
+    public Task<ProductLotsResponse> Lots(
+        Guid productId,
+        [FromQuery] Guid? warehouseId = null,
+        [FromQuery] bool onlyAvailable = false,
+        [FromQuery] DateOnly? asOf = null,
+        CancellationToken ct = default) =>
+        reports.GetLotsAsync(productId, warehouseId, onlyAvailable, asOf, ct);
+
+    /// <summary>Propuesta FEFO para despachar una cantidad solicitada desde lotes vigentes.</summary>
+    [HttpGet(ApiRoutes.V1 + "/products/{productId:guid}/fefo")]
+    [RequirePermission(InventoryPermissions.KardexRead)]
+    public Task<FefoProposalResponse> ProposeFefo(
+        Guid productId,
+        [FromQuery] decimal quantity,
+        [FromQuery] Guid? warehouseId = null,
+        [FromQuery] DateOnly? date = null,
+        CancellationToken ct = default) =>
+        reports.ProposeFefoAsync(productId, warehouseId, quantity, date, ct);
+
+    /// <summary>Series registradas para un artículo con su estado y bodega.</summary>
+    [HttpGet(ApiRoutes.V1 + "/products/{productId:guid}/serials")]
+    [RequirePermission(InventoryPermissions.KardexRead)]
+    public Task<ProductSerialsResponse> Serials(
+        Guid productId,
+        [FromQuery] Guid? warehouseId = null,
+        [FromQuery] string? status = null,
+        CancellationToken ct = default) =>
+        reports.GetSerialsAsync(productId, warehouseId, status, ct);
 }

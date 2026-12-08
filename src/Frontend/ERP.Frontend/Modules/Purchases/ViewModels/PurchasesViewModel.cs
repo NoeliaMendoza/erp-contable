@@ -20,24 +20,35 @@ public sealed partial class PurchasesViewModel : ViewModelBase
         _inventory = inventory;
         CanRegister = session.Can("purchases.documents.register");
         CanRead = session.Can("purchases.documents.read");
+        CanSelectWarehouse = session.Can("inventory.kardex.read");
         Corrections = new DocumentCorrectionViewModel(true, _purchases.CorrectAsync);
         _ = InitializeAsync();
     }
 
     public bool CanRegister { get; }
     public bool CanRead { get; }
+    public bool CanSelectWarehouse { get; }
     public bool CanViewPurchases => CanRead || CanRegister;
     public DocumentCorrectionViewModel Corrections { get; }
     public ObservableCollection<SupplierItem> Suppliers { get; } = [];
     public ObservableCollection<ProductItem> Products { get; } = [];
+    public ObservableCollection<WarehouseItem> Warehouses { get; } = [];
     public ObservableCollection<PurchaseDraftLine> Lines { get; } = [];
     public ObservableCollection<PurchaseItem> Purchases { get; } = [];
 
     [ObservableProperty] public partial SupplierItem? SelectedSupplier { get; set; }
     [ObservableProperty] public partial ProductItem? SelectedProduct { get; set; }
+    [ObservableProperty] public partial WarehouseItem? SelectedWarehouse { get; set; }
     [ObservableProperty] public partial PurchaseDraftLine? SelectedLine { get; set; }
     [ObservableProperty] public partial string QuantityText { get; set; } = "1";
+    [ObservableProperty] public partial string? LotCode { get; set; }
+    [ObservableProperty] public partial DateTime? LotExpiration { get; set; }
+    [ObservableProperty] public partial string? SerialNumbersText { get; set; }
     [ObservableProperty] public partial string UnitCostText { get; set; } = "0.00";
+    [ObservableProperty] public partial bool IsCredit { get; set; }
+    [ObservableProperty] public partial DateTime? DueDate { get; set; }
+    [ObservableProperty] public partial bool IncludeFiscalDocument { get; set; }
+    [ObservableProperty] public partial PurchaseFiscalForm FiscalForm { get; private set; } = new();
     [ObservableProperty] public partial string? Search { get; set; }
     [ObservableProperty] public partial string? SuccessMessage { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanGoPrevious)), NotifyPropertyChangedFor(nameof(CanGoNext))]
@@ -65,6 +76,13 @@ public sealed partial class PurchasesViewModel : ViewModelBase
                 foreach (var supplier in (await suppliersTask).Items) Suppliers.Add(supplier);
                 Products.Clear();
                 foreach (var product in (await productsTask).Items.Where(item => item.TracksInventory)) Products.Add(product);
+                if (CanSelectWarehouse)
+                {
+                    var warehouses = await _inventory.ListWarehousesAsync();
+                    Warehouses.Clear();
+                    foreach (var warehouse in warehouses.Where(w => w.IsActive)) Warehouses.Add(warehouse);
+                    SelectedWarehouse = Warehouses.FirstOrDefault(w => w.IsDefault);
+                }
             }
         });
         if (CanRead) await LoadAsync();
@@ -89,13 +107,54 @@ public sealed partial class PurchasesViewModel : ViewModelBase
             ErrorMessage = "Ingrese un costo unitario válido con máximo 4 decimales.";
             return;
         }
-        if (Lines.Any(line => line.Product.Id == SelectedProduct.Id))
+        var existing = Lines.FirstOrDefault(line => line.Product.Id == SelectedProduct.Id);
+        if (existing is not null && !SelectedProduct.TracksLots)
         {
             ErrorMessage = "El artículo ya está agregado; cada artículo aparece una sola vez.";
             return;
         }
 
-        Lines.Add(new PurchaseDraftLine(SelectedProduct, quantity, unitCost));
+        PurchaseLotRequest[]? lots = null;
+        if (SelectedProduct.TracksLots)
+        {
+            if (string.IsNullOrWhiteSpace(LotCode) || LotExpiration is not { } expiration)
+            {
+                ErrorMessage = "Indique el código y el vencimiento del lote.";
+                return;
+            }
+            lots = [new PurchaseLotRequest(LotCode.Trim(), quantity, DateOnly.FromDateTime(expiration))];
+        }
+        var serials = SelectedProduct.TracksSerials
+            ? SerialNumbersText?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? []
+            : null;
+        if (serials is not null && serials.Length != quantity)
+        {
+            ErrorMessage = "Ingrese un número de serie por unidad, con una serie por línea.";
+            return;
+        }
+
+        if (existing is not null && lots is not null)
+        {
+            var existingLots = existing.Lots ?? [];
+            if (existing.UnitCost != unitCost || existingLots.Any(lot =>
+                    string.Equals(lot.LotCode, lots[0].LotCode, StringComparison.OrdinalIgnoreCase)))
+            {
+                ErrorMessage = "Use un código distinto por lote y el mismo costo unitario para los lotes del artículo en esta compra.";
+                return;
+            }
+            Lines[Lines.IndexOf(existing)] = existing with
+            {
+                Quantity = existing.Quantity + quantity,
+                Lots = [.. existingLots, .. lots],
+            };
+        }
+        else
+        {
+            Lines.Add(new PurchaseDraftLine(SelectedProduct, quantity, unitCost, lots, serials));
+        }
+        LotCode = null;
+        LotExpiration = null;
+        SerialNumbersText = null;
         OnPropertyChanged(nameof(DraftTotal));
         ErrorMessage = null;
     }
@@ -122,18 +181,55 @@ public sealed partial class PurchasesViewModel : ViewModelBase
             ErrorMessage = "Agregue al menos un artículo.";
             return;
         }
+        if (IsCredit && DueDate is null)
+        {
+            ErrorMessage = "Indique la fecha de vencimiento de la compra a crédito.";
+            return;
+        }
+
+        var includeIncome = IncludeFiscalDocument && FiscalForm.IncomeWithholding.Include;
+        var includeVat = IncludeFiscalDocument && FiscalForm.VatWithholding.Include;
+        var incomeWithholding = includeIncome ? FiscalForm.IncomeWithholding.Read() : null;
+        var vatWithholding = includeVat ? FiscalForm.VatWithholding.Read() : null;
+        if ((includeIncome && incomeWithholding is null) || (includeVat && vatWithholding is null))
+        {
+            ErrorMessage = "Complete el comprobante de retención y agregue todos los conceptos antes de registrar la compra.";
+            return;
+        }
+
+        var fiscalDocument = IncludeFiscalDocument ? FiscalForm.Read(incomeWithholding, vatWithholding) : null;
+        var registrationDate = IncludeFiscalDocument && FiscalForm.RegistrationDate is { } registration
+            ? DateOnly.FromDateTime(registration) : (DateOnly?)null;
+        if (IncludeFiscalDocument && (fiscalDocument is null || registrationDate is null))
+        {
+            ErrorMessage = "Complete los datos fiscales y la fecha de registro. Ingrese cero en los importes que no apliquen.";
+            return;
+        }
 
         await RunAsync(async () =>
         {
+            DateOnly? dueDate = IsCredit && DueDate is { } date ? DateOnly.FromDateTime(date) : null;
             var created = await _purchases.RegisterPurchaseAsync(new RegisterPurchaseRequest(SelectedSupplier.Id,
-                null, Lines.Select(line => new PurchaseLineRequest(
-                    line.Product.Id, line.Quantity, line.UnitCost)).ToArray()));
+                registrationDate,
+                Lines.Select(line => new PurchaseLineRequest(
+                    line.Product.Id,
+                    line.Quantity,
+                    line.UnitCost,
+                    line.Lots,
+                    line.SerialNumbers)).ToArray(),
+                dueDate,
+                WarehouseId: SelectedWarehouse?.Id,
+                FiscalDocument: fiscalDocument));
             SuccessMessage = $"Borrador {created.Number} registrado por USD {created.TotalCost:0.00}.";
             if (!CanRead) Purchases.Insert(0, created);
             Search = null;
             Page = 1;
             Lines.Clear();
             SelectedSupplier = null;
+            IsCredit = false;
+            DueDate = null;
+            IncludeFiscalDocument = false;
+            FiscalForm = new PurchaseFiscalForm();
             OnPropertyChanged(nameof(DraftTotal));
         });
         if (ErrorMessage is null && CanRead) await LoadAsync();
@@ -172,7 +268,8 @@ public sealed partial class PurchasesViewModel : ViewModelBase
         if (CanRegister && purchase is { Status: "Confirmed" })
         {
             Corrections.Open(purchase.Id, purchase.Number, purchase.PurchaseDate,
-                purchase.Lines.Select(l => new CorrectionLineInput(l.Id, l.Name, l.Quantity)).ToList());
+                purchase.Lines.Select(l => new CorrectionLineInput(l.Id, l.Name, l.Quantity,
+                    Products.FirstOrDefault(p => p.Id == l.ProductId)?.TrackingMode ?? "None")).ToList());
         }
     }
 
@@ -203,7 +300,10 @@ public sealed partial class PurchasesViewModel : ViewModelBase
     }
 }
 
-public sealed record PurchaseDraftLine(ProductItem Product, decimal Quantity, decimal UnitCost)
+public sealed record PurchaseDraftLine(ProductItem Product, decimal Quantity, decimal UnitCost,
+    IReadOnlyList<PurchaseLotRequest>? Lots = null, IReadOnlyList<string>? SerialNumbers = null)
 {
+    public string LotSummary => string.Join(" · ", (Lots ?? []).Select(lot => $"{lot.LotCode} × {lot.Quantity:0.####}"));
+
     public decimal LineCost => decimal.Round(Quantity * UnitCost, 2, MidpointRounding.AwayFromZero);
 }

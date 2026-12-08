@@ -168,15 +168,24 @@ Queda abierto, y no depende de #17:
     `IAccountingPeriodService`, `period_not_found` y `period_closed` 422, reintentos preservados antes de validar período,
     lectura bajo `FOR SHARE` en transacción activa sin caché de `ChangeTracker`, cierre acotado y cancelable con
     `period_close_busy` 409, y rollback entre módulos en Ventas y Compras). Ver [acc04-periodos-diseno.md](acc04-periodos-diseno.md) §9.
-  - **Balance de comprobación y asientos manuales (entrega complementaria de #36 para revisión de Noe):** aunque #36
-    figura cerrada en GitHub, en `feature/accounting-manual-balance` quedan implementados y probados el contrato
-    `ITrialBalanceService` (reutilizable por el futuro #55), `GET /api/v1/accounting/trial-balance`,
+  - **Balance de comprobación y asientos manuales:** integrados en `main` mediante PR #80, incluido el contrato
+    `ITrialBalanceService` (reutilizado por #55), `GET /api/v1/accounting/trial-balance`,
     `POST /api/v1/accounting/manual-entries` (con `accounting.entries.post`, identidad estable `operationId`, empresa y
     origen `accounting / manual` controlados en servidor) y las pantallas «Balance de comprobación» y «Asiento manual».
 - **PR #78 (reversos, devoluciones y ajustes de inventario):** ya integrado en `main` (`ReverseAsync`, `PostPurchaseReturnAsync`,
   `PostSaleReturnAsync`, `PostInventoryAdjustmentAsync` y `ValidateZeroSaleReturnAsync`); estos asientos ya participan en el
   libro diario y en el balance de comprobación.
-- **ACC-05 (#55, libro mayor y estados financieros iniciales):** implementados en `feature/accounting-mayor-estados`
-  (sobre la base del PR #80 ya integrado): `IGeneralLedgerService`,
+- **ACC-05 (#55, libro mayor y estados financieros iniciales):** integrados en `main` mediante PR #82: `IGeneralLedgerService`,
   `IFinancialStatementsService`, endpoints `/api/v1/accounting/ledger` y `/api/v1/accounting/statements/*`, y pantallas
   con navegación al mayor, detalle del asiento y documento de origen. Ver [acc05-mayor-estados.md](acc05-mayor-estados.md).
+
+- **PRES-01 (#66, centros de costos y presupuesto):** centros por empresa con baja lógica, centro opcional en
+  líneas de ingresos/costos/gastos, presupuestos mensuales por cuenta/centro y ejecución conciliada incluyendo
+  «sin centro». Publica `IBudgetExecutionService`, API y pantallas. No modifica servicios comerciales ni Reportes.
+  Política confirmada por Joel: bloquear presupuesto en meses cerrados o con ejecución contabilizada;
+  se documenta para revisión de Noe. Ver [pres01-centros-presupuesto.md](pres01-centros-presupuesto.md).
+
+- **PROD-01 (#71, API de producción para #75):** `IProductionAccountingService` valida las cuentas de
+  materiales/terminados e indirectos y registra la capitalización en la transacción compartida de Inventory.
+  La receta fija los códigos, el cierre usa costos reales y la anulación conserva el asiento original con
+  reverso enlazado. Ver [contratos, ejemplos y migración](prod01-produccion.md).

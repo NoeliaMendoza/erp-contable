@@ -41,7 +41,10 @@
         </Grid>
 
         <DockPanel>
-          <Button DockPanel.Dock="Right" Content="Agregar línea" Command="{Binding AddLineCommand}" />
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+            <Button Content="Actualizar centros" Command="{Binding LoadCentersCommand}" IsVisible="{Binding CanReadCenters}" />
+            <Button Content="Agregar línea" Command="{Binding AddLineCommand}" />
+          </StackPanel>
           <StackPanel Spacing="2">
             <TextBlock Classes="h2" Text="Líneas del asiento" VerticalAlignment="Center" />
             <TextBlock Classes="muted small"
@@ -50,18 +53,19 @@
         </DockPanel>
 
         <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-          <StackPanel MinWidth="920" Spacing="6">
-            <Grid ColumnDefinitions="300,120,120,*,90" ColumnSpacing="8">
+          <StackPanel MinWidth="1120" Spacing="6">
+            <Grid ColumnDefinitions="300,120,120,*,200,90" ColumnSpacing="8">
               <TextBlock Classes="muted" Text="Cuenta activa (movible)" />
               <TextBlock Grid.Column="1" Classes="muted" Text="Debe" />
               <TextBlock Grid.Column="2" Classes="muted" Text="Haber" />
               <TextBlock Grid.Column="3" Classes="muted" Text="Detalle" />
-              <TextBlock Grid.Column="4" Classes="muted" Text="Acción" />
+              <TextBlock Grid.Column="4" Classes="muted" Text="Centro opcional" />
+              <TextBlock Grid.Column="5" Classes="muted" Text="Acción" />
             </Grid>
             <ItemsControl ItemsSource="{Binding Lines}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ManualJournalLineDraft">
-                  <Grid ColumnDefinitions="300,120,120,*,90" ColumnSpacing="8" Margin="0,2">
+                  <Grid ColumnDefinitions="300,120,120,*,200,90" ColumnSpacing="8" Margin="0,2">
                     <Grid>
                       <ComboBox ItemsSource="{Binding $parent[UserControl].((vm:ManualJournalViewModel)DataContext).SelectableAccounts}"
                                 SelectedItem="{Binding SelectedAccount}"
@@ -83,7 +87,12 @@
                              AutomationProperties.Name="Haber de la línea" />
                     <TextBox Grid.Column="3" Text="{Binding Memo}" MaxLength="200"
                              PlaceholderText="Detalle opcional" AutomationProperties.Name="Detalle de la línea" />
-                    <Button Grid.Column="4" Content="Quitar" CommandParameter="{Binding}"
+                    <ComboBox Grid.Column="4" SelectedItem="{Binding SelectedCenter}" IsEnabled="{Binding CanAssignCenter}"
+                        IsVisible="{Binding $parent[UserControl].((vm:ManualJournalViewModel)DataContext).CanReadCenters}"
+                        ItemsSource="{Binding $parent[UserControl].((vm:ManualJournalViewModel)DataContext).CostCenters}">
+                      <ComboBox.ItemTemplate><DataTemplate x:DataType="acc:CostCenterChoice"><TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button Grid.Column="5" Content="Quitar" CommandParameter="{Binding}"
                             Command="{Binding $parent[UserControl].((vm:ManualJournalViewModel)DataContext).RemoveLineCommand}" />
                   </Grid>
                 </DataTemplate>

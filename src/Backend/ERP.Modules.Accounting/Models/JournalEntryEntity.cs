@@ -63,19 +63,21 @@ public sealed class JournalEntryLineEntity : ITenantOwned
     public int LineNumber { get; private set; }
 
     public Guid AccountId { get; private set; }
+    public Guid? CostCenterId { get; private set; }
     public string AccountCode { get; private set; } = string.Empty;
     public decimal Debit { get; private set; }
     public decimal Credit { get; private set; }
     public string? Memo { get; private set; }
 
     public static JournalEntryLineEntity Create(Guid tenantId, Guid entryId, int lineNumber,
-        Guid accountId, string accountCode, decimal debit, decimal credit, string? memo) => new()
+        Guid accountId, string accountCode, decimal debit, decimal credit, string? memo, Guid? costCenterId = null) => new()
         {
             Id = Guid.CreateVersion7(),
             TenantId = tenantId,
             JournalEntryId = entryId,
             LineNumber = lineNumber,
             AccountId = accountId,
+            CostCenterId = costCenterId,
             AccountCode = accountCode,
             Debit = debit,
             Credit = credit,

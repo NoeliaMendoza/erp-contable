@@ -37,10 +37,22 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<Establishment> Establishments => Set<Establishment>();
 
     public DbSet<EmissionPoint> EmissionPoints => Set<EmissionPoint>();
+    internal DbSet<AtsExportEvent> AtsExports => Set<AtsExportEvent>();
+
+    public DbSet<PlatformAuditEntry> AuditEntries => Set<PlatformAuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
+
+        modelBuilder.Entity<AtsExportEvent>(b =>
+        {
+            b.ToTable("ats_exports");
+            b.Property(row => row.Ruc).HasMaxLength(13).IsRequired();
+            b.Property(row => row.NormativeVersion).HasMaxLength(160).IsRequired();
+            b.Property(row => row.Sha256).HasMaxLength(64).IsRequired();
+            b.HasIndex(row => new { row.TenantId, row.Month });
+        });
 
         modelBuilder.Entity<Tenant>(b =>
         {
@@ -168,6 +180,19 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
                 .HasForeignKey(x => new { x.TenantId, x.EstablishmentId })
                 .HasPrincipalKey(e => new { e.TenantId, e.Id })
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PlatformAuditEntry>(b =>
+        {
+            b.ToTable("audit_entries");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.TenantId, x.AtUtc });
+            b.HasIndex(x => new { x.TenantId, x.ActorUserId, x.AtUtc });
+            b.HasIndex(x => new { x.TenantId, x.Action, x.AtUtc });
+            b.Property(x => x.Action).HasMaxLength(100).IsRequired();
+            b.Property(x => x.Reference).HasMaxLength(200);
+            b.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<AppUser>().WithMany().HasForeignKey(x => x.ActorUserId).OnDelete(DeleteBehavior.SetNull);
         });
 
         // Filtros de tenant y demás convenciones comunes (después de configurar las entidades).

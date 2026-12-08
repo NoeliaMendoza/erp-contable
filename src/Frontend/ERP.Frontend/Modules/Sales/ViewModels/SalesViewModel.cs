@@ -32,6 +32,7 @@ public sealed partial class SalesViewModel : ViewModelBase
         CanApproveOrders = session.Can("sales.orders.approve");
         CanDeliverOrders = session.Can("sales.orders.deliver");
         CanCloseOrders = session.Can("sales.orders.close");
+        CanReadTraceability = session.Can("inventory.kardex.read");
         Corrections = new DocumentCorrectionViewModel(false, _api.CorrectAsync);
         _ = InitializeAsync();
     }
@@ -47,6 +48,8 @@ public sealed partial class SalesViewModel : ViewModelBase
     public bool CanDeliverOrders { get; }
     public bool CanCloseOrders { get; }
     public bool CanCreateSalesOrProformas => CanConfirm || CanWriteProformas;
+    public bool CanReadTraceability { get; }
+    public bool CanConsultStock => CanReadTraceability && SelectedProduct is { } product && (product.TracksLots || product.TracksSerials);
     public DocumentCorrectionViewModel Corrections { get; }
     public ObservableCollection<ProductItem> Products { get; } = [];
     public ObservableCollection<CustomerItem> Customers { get; } = [];
@@ -57,6 +60,7 @@ public sealed partial class SalesViewModel : ViewModelBase
     public ObservableCollection<SalesOrderListItem> Orders { get; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanConsultStock))]
     public partial ProductItem? SelectedProduct { get; set; }
 
     [ObservableProperty] public partial CustomerItem? SelectedCustomer { get; set; }
@@ -66,8 +70,26 @@ public sealed partial class SalesViewModel : ViewModelBase
     [ObservableProperty]
     public partial string QuantityText { get; set; } = "1";
 
+    [ObservableProperty]
+    public partial string? SerialNumbersText { get; set; }
+
+    [ObservableProperty]
+    public partial string? StockAvailability { get; set; }
+
+    partial void OnSelectedProductChanged(ProductItem? value)
+    {
+        StockAvailability = null;
+        SerialNumbersText = null;
+    }
+
+    partial void OnSelectedWarehouseChanged(WarehouseItem? value) => StockAvailability = null;
+
+    partial void OnQuantityTextChanged(string value) => StockAvailability = null;
+
     [ObservableProperty] public partial string DiscountText { get; set; } = "0";
     [ObservableProperty] public partial bool IsCredit { get; set; }
+    [ObservableProperty] public partial bool IncludeFiscalDocument { get; set; }
+    [ObservableProperty] public partial SaleFiscalForm FiscalForm { get; private set; } = new();
     [ObservableProperty] public partial string DueDateText { get; set; } = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     [ObservableProperty] public partial CustomerStatement? Statement { get; set; }
     [ObservableProperty] public partial string SearchText { get; set; } = string.Empty;
@@ -80,6 +102,13 @@ public sealed partial class SalesViewModel : ViewModelBase
     [ObservableProperty] public partial string DeliveryQuantityText { get; set; } = "1";
     [ObservableProperty] public partial string OrderReviewReason { get; set; } = string.Empty;
     [ObservableProperty] public partial string CloseOrderReason { get; set; } = string.Empty;
+    [ObservableProperty] public partial SaleResponse? WithholdingSale { get; private set; }
+    [ObservableProperty] public partial DateTime? WithholdingDate { get; set; }
+    [ObservableProperty] public partial string? WithholdingAuthorization { get; set; }
+    [ObservableProperty] public partial decimal? WithholdingIncomeTax { get; set; } = 0m;
+    [ObservableProperty] public partial decimal? WithholdingVat { get; set; } = 0m;
+    [ObservableProperty] public partial string? WithholdingMessage { get; private set; }
+    public ObservableCollection<ReceivedWithholdingItem> ReceivedWithholdings { get; } = [];
     public IReadOnlyList<string> SaleStatuses { get; } = ["Todos", "Confirmed", "Draft"];
 
     [ObservableProperty]
@@ -153,8 +182,9 @@ public sealed partial class SalesViewModel : ViewModelBase
             ErrorMessage = "Seleccione un producto e ingrese cantidad y descuento válidos.";
             return;
         }
-        DraftLines.Add(new SalesDraftLine(SelectedProduct, quantity, discount));
+        DraftLines.Add(new SalesDraftLine(SelectedProduct, quantity, discount, ReadSerials(SelectedProduct)));
         SelectedProduct = null;
+        SerialNumbersText = null;
         QuantityText = "1";
         DiscountText = "0";
         OnPropertyChanged(nameof(DraftTotal));
@@ -167,6 +197,45 @@ public sealed partial class SalesViewModel : ViewModelBase
         if (line is not null) DraftLines.Remove(line);
         OnPropertyChanged(nameof(DraftTotal));
     }
+
+    private string[]? ReadSerials(ProductItem product) => product.TracksSerials
+        ? SerialNumbersText?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? []
+        : null;
+
+    [RelayCommand]
+    private Task ConsultStockAsync() => RunAsync(async () =>
+    {
+        if (!CanConsultStock || SelectedProduct is not { } product || SelectedWarehouse is not { } warehouse)
+            return;
+
+        var enteredQuantity = QuantityText;
+        string message;
+        if (product.TracksSerials)
+        {
+            var stock = await _inventory.GetAvailableSerialsAsync(product.Id, warehouse.Id);
+            message = stock.Serials.Count == 0
+                ? "No hay series disponibles en esta bodega."
+                : $"Disponibles: {string.Join(", ", stock.Serials.Select(serial => serial.SerialNumber))}";
+        }
+        else
+        {
+            if (!decimal.TryParse(enteredQuantity, out var quantity) || quantity <= 0m)
+            {
+                ErrorMessage = "Ingrese una cantidad válida para consultar los lotes.";
+                return;
+            }
+
+            var proposal = await _inventory.ProposeFefoAsync(product.Id, warehouse.Id, quantity);
+            message = proposal.Allocations.Count == 0
+                ? "No hay lotes vigentes con saldo en esta bodega."
+                : $"Propuesta: {string.Join(", ", proposal.Allocations.Select(lot => $"{lot.LotCode} × {lot.AllocatedQuantity:0.####} · vence {lot.ExpirationDate:dd/MM/yyyy}"))}";
+            if (proposal.AllocatedQuantity > 0m && proposal.AllocatedQuantity < quantity)
+                message += $" · Solo hay {proposal.AllocatedQuantity:0.####} disponibles.";
+        }
+
+        if (SelectedProduct == product && SelectedWarehouse == warehouse && QuantityText == enteredQuantity)
+            StockAvailability = message;
+    });
 
     [RelayCommand]
     private Task ConfirmAsync() => RunAsync(async () =>
@@ -199,7 +268,7 @@ public sealed partial class SalesViewModel : ViewModelBase
         if (lines.Count == 0 && SelectedProduct is not null
             && decimal.TryParse(QuantityText, out var currentQuantity) && currentQuantity > 0
             && decimal.TryParse(DiscountText, out var currentDiscount) && currentDiscount >= 0)
-            lines.Add(new SalesDraftLine(SelectedProduct, currentQuantity, currentDiscount));
+            lines.Add(new SalesDraftLine(SelectedProduct, currentQuantity, currentDiscount, ReadSerials(SelectedProduct)));
         if (lines.Count == 0)
         {
             ErrorMessage = SelectedProduct is null
@@ -207,11 +276,26 @@ public sealed partial class SalesViewModel : ViewModelBase
                 : "Ingrese cantidad y descuento válidos para la línea.";
             return;
         }
+        if (lines.Any(line => line.Product.TracksSerials && line.SerialNumbers?.Count != line.Quantity))
+        {
+            ErrorMessage = "Ingrese un número de serie por unidad, con una serie por línea.";
+            return;
+        }
+
+        var fiscalDocument = IncludeFiscalDocument ? FiscalForm.Read() : null;
+        var fiscalDate = IncludeFiscalDocument && FiscalForm.Date is { } date
+            ? DateOnly.FromDateTime(date)
+            : (DateOnly?)null;
+        if (IncludeFiscalDocument && (fiscalDocument is null || fiscalDate is null))
+        {
+            ErrorMessage = "Complete los datos de la factura y su fecha. Ingrese cero en los importes que no apliquen.";
+            return;
+        }
         DateOnly? dueDate = null;
         if (IsCredit)
         {
             if (!DateOnly.TryParse(DueDateText, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDueDate)
-                || parsedDueDate < DateOnly.FromDateTime(DateTime.Today))
+                || parsedDueDate < (fiscalDate ?? DateOnly.FromDateTime(DateTime.Today)))
             {
                 ErrorMessage = "Ingrese un vencimiento válido para la venta a crédito.";
                 return;
@@ -227,9 +311,17 @@ public sealed partial class SalesViewModel : ViewModelBase
         CanSubmit = false;
         try
         {
-            var request = new ConfirmSaleRequest(SelectedCustomer.Id, null, _idempotencyKey,
-                SelectedWarehouse.Id, lines.Select(line => new SaleLineRequest(line.Product.Id,
-                    line.Quantity, line.Discount)).ToList(), isCredit: IsCredit, dueDate: dueDate);
+            var saleLines = lines.Select(line => new SaleLineRequest(line.Product.Id, line.Quantity, line.Discount)
+            {
+                SerialNumbers = line.SerialNumbers,
+            }).ToList();
+
+            var request = new ConfirmSaleRequest(SelectedCustomer.Id, fiscalDate, _idempotencyKey,
+                SelectedWarehouse.Id, saleLines, simulateElectronicInvoice: !IncludeFiscalDocument,
+                isCredit: IsCredit, dueDate: dueDate)
+            {
+                FiscalDocument = fiscalDocument,
+            };
             var sale = await _api.ConfirmAsync(request);
             LastSale = sale;
             SuccessMessage = sale.Status == "Confirmed"
@@ -238,6 +330,8 @@ public sealed partial class SalesViewModel : ViewModelBase
             _idempotencyKey = Guid.CreateVersion7().ToString();
             DraftLines.Clear();
             IsCredit = false;
+            IncludeFiscalDocument = false;
+            FiscalForm = new SaleFiscalForm();
             Statement = null;
             SalesPage = 1;
             if (CanRead)
@@ -260,6 +354,8 @@ public sealed partial class SalesViewModel : ViewModelBase
         QuantityText = "1";
         DiscountText = "0";
         IsCredit = false;
+        IncludeFiscalDocument = false;
+        FiscalForm = new SaleFiscalForm();
         DueDateText = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         DraftLines.Clear();
         Statement = null;
@@ -276,9 +372,61 @@ public sealed partial class SalesViewModel : ViewModelBase
         if (CanConfirm && sale is { CanBeCorrected: true })
         {
             Corrections.Open(sale.Id, sale.Number, sale.SaleDate,
-                sale.Lines.Select(l => new CorrectionLineInput(l.Id, l.Name, l.Quantity)).ToList());
+                sale.Lines.Select(l => new CorrectionLineInput(l.Id, l.Name, l.Quantity,
+                    Products.FirstOrDefault(p => p.Id == l.ProductId)?.TrackingMode ?? "None")).ToList());
         }
     }
+
+    [RelayCommand]
+    private Task OpenWithholdingsAsync(SaleResponse? sale) => RunAsync(async () =>
+    {
+        if (!CanRead || sale is not { IsConfirmed: true })
+            return;
+
+        CloseWithholdings();
+        var items = await _api.ListReceivedWithholdingsAsync(sale.Id);
+        foreach (var item in items)
+            ReceivedWithholdings.Add(item);
+        WithholdingDate = DateTime.Today;
+        WithholdingAuthorization = null;
+        WithholdingIncomeTax = 0m;
+        WithholdingVat = 0m;
+        WithholdingSale = sale;
+    });
+
+    [RelayCommand]
+    private void CloseWithholdings()
+    {
+        WithholdingSale = null;
+        WithholdingMessage = null;
+        ReceivedWithholdings.Clear();
+    }
+
+    [RelayCommand]
+    private Task RegisterWithholdingAsync() => RunAsync(async () =>
+    {
+        if (!CanConfirm || WithholdingSale is not { } sale)
+            return;
+
+        WithholdingMessage = null;
+        var authorization = WithholdingAuthorization?.Trim() ?? string.Empty;
+        if (WithholdingDate is not { } date || authorization.Length is < 10 or > 49 || !authorization.All(char.IsAsciiDigit)
+            || WithholdingIncomeTax is not { } incomeTax || WithholdingVat is not { } vat
+            || incomeTax < 0m || vat < 0m || incomeTax + vat == 0m)
+        {
+            ErrorMessage = "Indique la fecha, la autorización y al menos un importe positivo de retención.";
+            return;
+        }
+
+        var item = await _api.RegisterReceivedWithholdingAsync(sale.Id,
+            new ReceivedWithholdingInput(DateOnly.FromDateTime(date), authorization, incomeTax, vat));
+        if (!ReceivedWithholdings.Any(row => row.Id == item.Id))
+            ReceivedWithholdings.Add(item);
+        WithholdingAuthorization = null;
+        WithholdingIncomeTax = 0m;
+        WithholdingVat = 0m;
+        WithholdingMessage = "Retención guardada.";
+    });
 
     [RelayCommand]
     private Task LoadSalesAsync() => RunAsync(LoadSalesCoreAsync);
@@ -473,7 +621,8 @@ public sealed partial class SalesViewModel : ViewModelBase
     }
 }
 
-public sealed record SalesDraftLine(ERP.Frontend.Modules.Inventory.ProductItem Product, decimal Quantity, decimal Discount)
+public sealed record SalesDraftLine(ERP.Frontend.Modules.Inventory.ProductItem Product, decimal Quantity, decimal Discount,
+    IReadOnlyList<string>? SerialNumbers = null)
 {
     public decimal TaxRate => Product.VatTreatment == "Standard" ? 15m : 0m;
     public decimal LineSubtotal => decimal.Round(Quantity * Product.Price - Discount, 2);

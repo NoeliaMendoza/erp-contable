@@ -122,8 +122,18 @@
               <TextBox Text="{Binding MinStockText}" PlaceholderText="10" AutomationProperties.Name="Stock mínimo" />
             </controls:FormField.FieldContent>
           </controls:FormField>
-          <TextBlock Grid.Column="2" Classes="muted small" TextWrapping="Wrap" VerticalAlignment="Bottom" Margin="0,0,0,6"
-                     Text="Desmarque si no lleva existencias (por ejemplo, productos por encargo). Los servicios nunca controlan inventario." />
+          <controls:FormField Grid.Column="2" Label="Trazabilidad" IsEnabled="{Binding TracksInventory}">
+            <controls:FormField.FieldContent>
+              <ComboBox ItemsSource="{Binding TrackingModes}" SelectedItem="{Binding SelectedTrackingMode}"
+                        AutomationProperties.Name="Trazabilidad">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:TrackingModeOption">
+                    <TextBlock Text="{Binding Label}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </controls:FormField.FieldContent>
+          </controls:FormField>
         </Grid>
 
         <!-- Descripción y guardar -->

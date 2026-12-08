@@ -36,6 +36,8 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, Frontend
     public ReportingDashboardViewModel ReportingDashboard() =>
         new(new SalesApi(api), new InventoryApi(api), new JournalReportApi(api));
 
+    public AtsPreviewViewModel AtsPreview() => new(new AtsApi(api));
+
     public BranchesViewModel Branches() => new(api, session);
 
     public MembershipRolesViewModel MembershipRoles() => new(api, session);
@@ -96,12 +98,18 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, Frontend
     }
 
     public ManualJournalViewModel AccountingManualJournal() =>
-        new(new ManualJournalApi(api), new AccountingApi(api), session);
+        new(new ManualJournalApi(api), new AccountingApi(api), session, costCentersApi: new BudgetApi(api));
+
+    public CostCentersViewModel AccountingCostCenters() => new(new BudgetApi(api), session);
+
+    public BudgetsViewModel AccountingBudgets() => new(new BudgetApi(api), session);
 
     public PostingAccountsViewModel AccountingPostingAccounts() =>
         new(new PostingAccountsApi(api), new AccountingApi(api), session);
 
     public PeriodsViewModel AccountingPeriods() => new(new PeriodsApi(api), session);
+
+    public FixedAssetsViewModel AccountingFixedAssets() => new(new FixedAssetsApi(api), session);
 
     // Inventario (Mendoza)
     public UnitsViewModel InventoryUnits() => new(new InventoryApi(api), session);
@@ -116,6 +124,8 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, Frontend
     public CustomersViewModel Customers() => new(new SalesApi(api), session);
     public SuppliersViewModel PurchaseSuppliers() => new(new PurchasesApi(api), session);
     public PurchasesViewModel Purchases() => new(new PurchasesApi(api), new InventoryApi(api), session);
+    public PayablesViewModel PurchasePayables() => new(new PurchasesApi(api), session);
+    public BankTreasuryViewModel PurchaseBankTreasury() => new(new BankTreasuryApi(api));
 }
 
 /// <summary>Módulos funcionales conocidos por el escritorio (el código coincide con tenant_features en la API).</summary>
@@ -123,8 +133,5 @@ public sealed record FrontendModule(string FeatureCode, string Title, string Own
 
 public static class FrontendModules
 {
-    public static readonly IReadOnlyList<FrontendModule> Pending =
-    [
-        new("reporting", "Reportes", "Integrante 6", "Dashboard, reportes PDF/Excel y conciliaciones internas."),
-    ];
+    public static readonly IReadOnlyList<FrontendModule> Pending = [];
 }

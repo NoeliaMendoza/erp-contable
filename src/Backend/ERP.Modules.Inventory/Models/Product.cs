@@ -24,7 +24,8 @@ public sealed record ProductData(
     string? Description = null,
     decimal? Cost = null,
     bool? TracksInventory = null,
-    decimal? MinStock = null);
+    decimal? MinStock = null,
+    InventoryTrackingMode TrackingMode = InventoryTrackingMode.None);
 
 /// <summary>
 /// Artículo del catálogo: producto (mercadería) o servicio.
@@ -81,6 +82,8 @@ public sealed class Product : ITenantOwned
     public decimal? Cost { get; private set; }
 
     public bool TracksInventory { get; private set; }
+
+    public InventoryTrackingMode TrackingMode { get; private set; }
 
     public decimal? MinStock { get; private set; }
 
@@ -185,6 +188,17 @@ public sealed class Product : ITenantOwned
             throw new DomainException("product_service_tracks_inventory", "Un servicio no controla inventario.");
         }
 
+        if (!Enum.IsDefined(data.TrackingMode))
+        {
+            throw new DomainException("product_tracking_invalid", "El modo de trazabilidad debe ser None, Lot o Serial.");
+        }
+
+        if (data.TrackingMode != InventoryTrackingMode.None && !tracksInventory)
+        {
+            throw new DomainException("product_tracking_requires_inventory",
+                "Solo los artículos que controlan inventario pueden configurar trazabilidad por lote o serie.");
+        }
+
         if (data.MinStock is { } minStock)
         {
             if (!tracksInventory)
@@ -213,6 +227,7 @@ public sealed class Product : ITenantOwned
         Description = string.IsNullOrEmpty(description) ? null : description;
         Cost = data.Cost;
         TracksInventory = tracksInventory;
+        TrackingMode = data.TrackingMode;
         MinStock = data.MinStock;
     }
 

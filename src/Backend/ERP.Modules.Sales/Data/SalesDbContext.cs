@@ -1,3 +1,4 @@
+using System.Text.Json;
 using ERP.BuildingBlocks.Tenancy;
 using ERP.Infrastructure.Persistence;
 using ERP.Infrastructure.Tenancy;
@@ -23,6 +24,8 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options, ITe
     public DbSet<SalesOrderLine> OrderLines => Set<SalesOrderLine>();
     public DbSet<SalesOrderDelivery> Deliveries => Set<SalesOrderDelivery>();
     public DbSet<SalesOrderDeliveryLine> DeliveryLines => Set<SalesOrderDeliveryLine>();
+    public DbSet<SaleCollection> SaleCollections => Set<SaleCollection>();
+    public DbSet<SaleReceivedWithholding> ReceivedWithholdings => Set<SaleReceivedWithholding>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -45,6 +48,38 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options, ITe
             b.Property(x => x.Subtotal).HasPrecision(18, 2);
             b.Property(x => x.TaxTotal).HasPrecision(18, 2);
             b.Property(x => x.Total).HasPrecision(18, 2);
+            b.Property(x => x.FiscalDocument).HasColumnType("jsonb").HasConversion(
+                document => JsonSerializer.Serialize(document, (JsonSerializerOptions?)null),
+                json => JsonSerializer.Deserialize<SaleFiscalDocument>(json, (JsonSerializerOptions?)null));
+        });
+        modelBuilder.Entity<SaleReceivedWithholding>(b =>
+        {
+            b.ToTable("received_withholdings", table => table.HasCheckConstraint("ck_received_withholdings_amount",
+                "income_tax >= 0 AND vat >= 0 AND (income_tax > 0 OR vat > 0)"));
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.TenantId, x.SaleId, x.Authorization }).IsUnique();
+            b.HasIndex(x => new { x.TenantId, x.WithholdingDate });
+            b.Property(x => x.Authorization).HasMaxLength(49).IsRequired();
+            b.Property(x => x.IncomeTax).HasPrecision(18, 2);
+            b.Property(x => x.Vat).HasPrecision(18, 2);
+            b.HasOne<Sale>().WithMany().HasForeignKey(x => new { x.TenantId, x.SaleId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<SaleCollection>(b =>
+        {
+            b.ToTable("sale_collections", table =>
+            {
+                table.HasCheckConstraint("ck_sale_collections_amount", "amount > 0 AND balance_after >= 0");
+                table.HasCheckConstraint("ck_sale_collections_reference", "length(btrim(reference)) > 0");
+            });
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
+            b.HasIndex(x => new { x.TenantId, x.JournalEntryId }).IsUnique();
+            b.Property(x => x.Amount).HasPrecision(18, 2);
+            b.Property(x => x.BalanceAfter).HasPrecision(18, 2);
+            b.Property(x => x.Reference).HasMaxLength(SaleCollection.ReferenceMaxLength).IsRequired();
+            b.HasOne<Sale>().WithMany().HasForeignKey(x => new { x.TenantId, x.SaleId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<SalesInvoiceSequence>(b =>
         {

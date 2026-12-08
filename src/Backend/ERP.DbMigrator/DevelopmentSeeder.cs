@@ -123,6 +123,7 @@ public sealed class DevelopmentSeeder(DatabaseMigrator migrator, string? demoPas
     [
         .. PlatformPermissions.ReadOnly,
         AccountingPermissions.AccountsRead,
+        AccountingPermissions.FixedAssetsRead,
         InventoryPermissions.UnitsRead,
         InventoryPermissions.ProductsRead,
         InventoryPermissions.CategoriesRead,
