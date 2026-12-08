@@ -281,11 +281,6 @@ namespace ERP.Modules.Sales.Data.Migrations
                 schema: "sales",
                 table: "proformas",
                 columns: new[] { "tenant_id", "customer_id" });
-
-            foreach (var table in new[] { "proformas", "proforma_lines", "orders", "order_lines", "order_deliveries", "order_delivery_lines" })
-                migrationBuilder.Sql(RlsSql.EnableTenantIsolation("sales", table));
-
-            migrationBuilder.Sql($"REVOKE DELETE ON sales.proformas, sales.proforma_lines, sales.orders, sales.order_lines, sales.order_deliveries, sales.order_delivery_lines FROM {RlsSql.RuntimeRole};");
         }
 
         /// <inheritdoc />
