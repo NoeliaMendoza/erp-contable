@@ -8,10 +8,11 @@ public enum ProductKind
 {
     Product = 1,
     Service = 2,
+    Kit = 3,
 }
 
 /// <summary>Datos editables de la ficha del artículo (lo que llega del formulario).</summary>
-/// <param name="TracksInventory">null = valor por defecto según el tipo: producto sí, servicio no.</param>
+/// <param name="TracksInventory">null = valor por defecto según el tipo: producto sí, servicio o kit no.</param>
 public sealed record ProductData(
     string Sku,
     string Name,
@@ -25,7 +26,8 @@ public sealed record ProductData(
     decimal? Cost = null,
     bool? TracksInventory = null,
     decimal? MinStock = null,
-    InventoryTrackingMode TrackingMode = InventoryTrackingMode.None);
+    InventoryTrackingMode TrackingMode = InventoryTrackingMode.None,
+    Guid? VariantGroupId = null);
 
 /// <summary>
 /// Artículo del catálogo: producto (mercadería) o servicio.
@@ -86,6 +88,8 @@ public sealed class Product : ITenantOwned
     public InventoryTrackingMode TrackingMode { get; private set; }
 
     public decimal? MinStock { get; private set; }
+
+    public Guid? VariantGroupId { get; private set; }
 
     public bool IsActive { get; private set; }
 
@@ -163,7 +167,7 @@ public sealed class Product : ITenantOwned
 
         if (!Enum.IsDefined(data.Kind))
         {
-            throw new DomainException("product_kind_invalid", "El tipo debe ser Product (producto) o Service (servicio).");
+            throw new DomainException("product_kind_invalid", "El tipo debe ser Product (producto), Service (servicio) o Kit (kit comercial).");
         }
 
         if (!Enum.IsDefined(data.VatTreatment))
@@ -186,6 +190,16 @@ public sealed class Product : ITenantOwned
         if (tracksInventory && data.Kind == ProductKind.Service)
         {
             throw new DomainException("product_service_tracks_inventory", "Un servicio no controla inventario.");
+        }
+
+        if (tracksInventory && data.Kind == ProductKind.Kit)
+        {
+            throw new DomainException("product_kit_tracks_inventory", "Un kit no tiene saldo propio ni controla inventario directo.");
+        }
+
+        if (data.VariantGroupId is not null && data.Kind != ProductKind.Product)
+        {
+            throw new DomainException("product_variant_kind_invalid", "Las variantes deben ser productos independientes.");
         }
 
         if (!Enum.IsDefined(data.TrackingMode))
@@ -229,6 +243,7 @@ public sealed class Product : ITenantOwned
         TracksInventory = tracksInventory;
         TrackingMode = data.TrackingMode;
         MinStock = data.MinStock;
+        VariantGroupId = data.VariantGroupId == Guid.Empty ? null : data.VariantGroupId;
     }
 
     private static void RequireAmount(decimal value, string code, string label, int scale)

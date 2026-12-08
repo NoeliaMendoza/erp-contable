@@ -32,15 +32,28 @@ public enum InventoryTrackingMode
     Serial = 2,
 }
 
+/// <summary>Componente de un kit comercial (INV-07). Solo productos normales existentes con control de stock.</summary>
+public sealed record KitComponentSummary(
+    Guid ComponentProductId,
+    string Code,
+    string Name,
+    string UnitCode,
+    bool IsActive,
+    bool TracksInventory,
+    decimal Quantity,
+    InventoryTrackingMode TrackingMode = InventoryTrackingMode.None);
+
 /// <param name="Code">SKU (código principal en la factura).</param>
 /// <param name="Barcode">Código de barras / código auxiliar; null si no tiene.</param>
-/// <param name="TracksInventory">false para servicios y artículos sin control de stock: no generan movimientos.</param>
+/// <param name="TracksInventory">false para servicios, kits y artículos sin control de stock: no tienen saldo propio.</param>
 /// <param name="Price">Precio de venta de la ficha, sin IVA.</param>
 /// <param name="Cost">
 /// Costo referencial de la ficha (para margen). No es el costo de inventario: el costo de una salida lo calcula
 /// Inventario y lo devuelve en <see cref="InventoryMovementResult.TotalCost"/> (ACUERDO-01 y ACUERDO-02).
 /// </param>
 /// <param name="TrackingMode">Modo de trazabilidad individual: None, Lot o Serial (INV-06).</param>
+/// <param name="IsKit">true cuando el artículo es un kit compuesto por productos normales (INV-07).</param>
+/// <param name="KitComponents">Componentes requeridos por cada unidad del kit cuando <paramref name="IsKit"/> es true.</param>
 public sealed record ProductSummary(
     Guid ProductId,
     string Code,
@@ -53,7 +66,9 @@ public sealed record ProductSummary(
     string? Barcode,
     decimal Price,
     decimal? Cost,
-    InventoryTrackingMode TrackingMode = InventoryTrackingMode.None);
+    InventoryTrackingMode TrackingMode = InventoryTrackingMode.None,
+    bool IsKit = false,
+    IReadOnlyList<KitComponentSummary>? KitComponents = null);
 
 /// <summary>
 /// Existencias de un artículo en una bodega de la empresa activa. Se calculan a partir de los movimientos; nunca se digitan.
@@ -179,4 +194,45 @@ public interface IInventoryReturnService
 {
     Task<IReadOnlyList<Guid>> GetOriginalProductIdsAsync(Guid originalMovementId, string sourceModule, CancellationToken cancellationToken);
     Task<InventoryMovementResult> RegisterReturnAsync(InventoryReturnRequest request, CancellationToken cancellationToken);
+}
+
+/// <summary>Resumen de lista de precios comercial de la empresa activa (INV-07).</summary>
+public sealed record PriceListSummary(
+    Guid PriceListId,
+    string Code,
+    string Name,
+    DateOnly? ValidFrom,
+    DateOnly? ValidTo,
+    bool IsActive);
+
+/// <summary>Consulta de precio sugerido por artículo, cantidad, fecha y lista asignada al cliente.</summary>
+public sealed record SuggestedPriceQuery(
+    Guid ProductId,
+    decimal Quantity,
+    DateOnly Date,
+    Guid? PriceListId = null);
+
+/// <summary>Precio sugerido resuelto según lista vigente y tramo de cantidad, o precio base del artículo.</summary>
+public sealed record SuggestedPriceResult(
+    Guid ProductId,
+    decimal Quantity,
+    DateOnly Date,
+    decimal UnitPrice,
+    decimal BaseProductPrice,
+    Guid? AppliedPriceListId,
+    string? AppliedPriceListCode,
+    string? AppliedPriceListName,
+    decimal? AppliedMinQuantity);
+
+/// <summary>Catálogo de listas de precios y resolución de precios comerciales para Ventas (INV-07).</summary>
+public interface IPriceListCatalog
+{
+    Task<PriceListSummary?> GetByIdAsync(Guid priceListId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<PriceListSummary>> GetByIdsAsync(IReadOnlyCollection<Guid> priceListIds, CancellationToken cancellationToken);
+
+    Task<SuggestedPriceResult> ResolveSuggestedPriceAsync(SuggestedPriceQuery query, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<SuggestedPriceResult>> ResolveSuggestedPricesAsync(
+        IReadOnlyCollection<SuggestedPriceQuery> queries, CancellationToken cancellationToken);
 }

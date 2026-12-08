@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ERP.Modules.Inventory.Services;
 
-/// <summary>Casos de uso del catálogo de productos y servicios. No calcula existencias.</summary>
-public sealed class ProductService(InventoryDbContext db, ITenantContext tenant, TimeProvider clock)
+/// <summary>Casos de uso del catálogo de productos, servicios, kits y variantes.</summary>
+public sealed partial class ProductService(InventoryDbContext db, ITenantContext tenant, TimeProvider clock)
 {
     private const string BarcodeIndex = "ix_products_tenant_id_barcode";
 
@@ -38,7 +38,6 @@ public sealed class ProductService(InventoryDbContext db, ITenantContext tenant,
 
             if (page.Term is { } term)
             {
-                // También por código de barras: al escanear con lector se encuentra el artículo directamente.
                 var pattern = SearchPattern.Contains(term);
                 query = query.Where(p =>
                     EF.Functions.ILike(p.Sku, pattern, "\\")
@@ -47,27 +46,99 @@ public sealed class ProductService(InventoryDbContext db, ITenantContext tenant,
             }
 
             var total = await query.CountAsync(ct);
-            var items = await Project(query.OrderBy(p => p.Sku).ThenBy(p => p.Id).Skip(page.Skip).Take(page.SafePageSize))
+            var rows = await query.OrderBy(p => p.Sku).ThenBy(p => p.Id)
+                .Skip(page.Skip).Take(page.SafePageSize)
+                .Join(db.Units.AsNoTracking(), p => p.UnitId, u => u.Id, (p, u) => new
+                {
+                    Product = p,
+                    UnitCode = u.Code,
+                    UnitName = u.Name,
+                    CategoryName = db.Categories.Where(c => c.Id == p.CategoryId).Select(c => c.Name).FirstOrDefault(),
+                })
                 .ToListAsync(ct);
+
+            var productIds = rows.Select(r => r.Product.Id).ToArray();
+            var (variantsByProduct, componentsByKit) = await LoadCatalogMetadataAsync(productIds, ct);
+
+            var items = rows.Select(r => new ProductResponse(
+                    r.Product.Id,
+                    r.Product.Sku,
+                    r.Product.Name,
+                    r.Product.Kind.ToString(),
+                    r.Product.UnitId,
+                    r.UnitCode,
+                    r.UnitName,
+                    r.Product.Price,
+                    r.Product.IsActive,
+                    r.Product.VatTreatment.ToString(),
+                    r.Product.CategoryId,
+                    r.CategoryName,
+                    r.Product.Barcode,
+                    r.Product.Description,
+                    r.Product.Cost,
+                    r.Product.TracksInventory,
+                    r.Product.MinStock,
+                    r.Product.TrackingMode.ToString(),
+                    r.Product.VariantGroupId,
+                    variantsByProduct.GetValueOrDefault(r.Product.Id),
+                    r.Product.Kind == ProductKind.Kit ? componentsByKit.GetValueOrDefault(r.Product.Id) ?? [] : null))
+                .ToList();
             return new PagedResult<ProductResponse>(items, total, page.SafePage, page.SafePageSize);
         }, cancellationToken);
 
     public Task<ProductResponse> GetAsync(Guid id, CancellationToken cancellationToken) =>
         db.InTenantTransactionAsync(async ct =>
-            await Project(db.Products.AsNoTracking().Where(p => p.Id == id)).SingleOrDefaultAsync(ct)
-            ?? throw new NotFoundException("Artículo", id),
-            cancellationToken);
+        {
+            var row = await db.Products.AsNoTracking()
+                .Where(p => p.Id == id)
+                .Join(db.Units.AsNoTracking(), p => p.UnitId, u => u.Id, (p, u) => new
+                {
+                    Product = p,
+                    UnitCode = u.Code,
+                    UnitName = u.Name,
+                    CategoryName = db.Categories.Where(c => c.Id == p.CategoryId).Select(c => c.Name).FirstOrDefault(),
+                })
+                .SingleOrDefaultAsync(ct)
+                ?? throw new NotFoundException("Artículo", id);
+
+            var (variantsByProduct, componentsByKit) = await LoadCatalogMetadataAsync([id], ct);
+            return new ProductResponse(
+                row.Product.Id,
+                row.Product.Sku,
+                row.Product.Name,
+                row.Product.Kind.ToString(),
+                row.Product.UnitId,
+                row.UnitCode,
+                row.UnitName,
+                row.Product.Price,
+                row.Product.IsActive,
+                row.Product.VatTreatment.ToString(),
+                row.Product.CategoryId,
+                row.CategoryName,
+                row.Product.Barcode,
+                row.Product.Description,
+                row.Product.Cost,
+                row.Product.TracksInventory,
+                row.Product.MinStock,
+                row.Product.TrackingMode.ToString(),
+                row.Product.VariantGroupId,
+                variantsByProduct.GetValueOrDefault(id),
+                row.Product.Kind == ProductKind.Kit ? componentsByKit.GetValueOrDefault(id) ?? [] : null);
+        }, cancellationToken);
 
     public Task<ProductResponse> CreateAsync(SaveProductRequest request, CancellationToken cancellationToken) =>
         db.InTenantTransactionAsync(async ct =>
         {
+            var tenantId = tenant.RequireTenantId();
             var unit = await RequireAssignableUnitAsync(request.UnitId, currentUnitId: null, ct);
             var category = await RequireAssignableCategoryAsync(request.CategoryId, currentCategoryId: null, ct);
-            var product = Product.Create(Guid.CreateVersion7(), tenant.RequireTenantId(), ToData(request), clock.GetUtcNow(), tenant.UserId);
+            var product = Product.Create(Guid.CreateVersion7(), tenantId, ToData(request), clock.GetUtcNow(), tenant.UserId);
             await EnsureCodesAvailableAsync(product.Sku, product.Barcode, null, ct);
+
+            var kitResponses = await SyncKitComponentsAsync(tenantId, product, request.KitComponents, existingComponentIds: [], isCreate: true, ct);
             db.Products.Add(product);
             await SaveAsync(product, ct);
-            return ToResponse(product, unit, category);
+            return ToResponse(product, unit, category, variantAttributes: null, kitResponses);
         }, cancellationToken);
 
     public Task<ProductResponse> UpdateAsync(Guid id, SaveProductRequest request, CancellationToken cancellationToken) =>
@@ -77,9 +148,15 @@ public sealed class ProductService(InventoryDbContext db, ITenantContext tenant,
             await db.Database.ExecuteSqlAsync(
                 $"SELECT id FROM inventory.products WHERE tenant_id = {tenantId} AND id = {id} FOR UPDATE", ct);
             var product = await FindAsync(id, ct);
+            var nextKind = ParseKind(request.Kind);
+            await ValidateKindTransitionAsync(product, nextKind, request.KitComponents, ct);
+
             var data = ToData(request) with
             {
-                TrackingMode = request.TrackingMode is null ? product.TrackingMode : ParseTrackingMode(request.TrackingMode),
+                TrackingMode = request.TrackingMode is null
+                    ? (nextKind == ProductKind.Product ? product.TrackingMode : InventoryTrackingMode.None)
+                    : ParseTrackingMode(request.TrackingMode),
+                VariantGroupId = nextKind == ProductKind.Product ? product.VariantGroupId : null,
             };
             if (product.TrackingMode != data.TrackingMode
                 && await db.InventoryMovementLines.AsNoTracking().AnyAsync(l => l.ProductId == id, ct))
@@ -88,12 +165,35 @@ public sealed class ProductService(InventoryDbContext db, ITenantContext tenant,
                     "No se puede cambiar el modo de trazabilidad de un artículo que ya registra movimientos.");
             }
 
+            if (nextKind == ProductKind.Product
+                && (data.TracksInventory == false || data.TrackingMode == InventoryTrackingMode.Serial)
+                && await db.ProductKitComponents.AnyAsync(c => c.ComponentProductId == id, ct))
+            {
+                throw new ConflictException("kit_component_tracking_locked",
+                    "Retire el artículo de sus kits antes de desactivar su inventario o cambiar a control por serie.");
+            }
+
             var unit = await RequireAssignableUnitAsync(request.UnitId, product.UnitId, ct);
             var category = await RequireAssignableCategoryAsync(request.CategoryId, product.CategoryId, ct);
             await EnsureCodesAvailableAsync(Product.NormalizeSku(request.Sku), Product.NormalizeBarcode(request.Barcode), id, ct);
+
+            var existingKitComponents = await db.ProductKitComponents
+                .Where(c => c.KitProductId == id)
+                .ToListAsync(ct);
+            var existingIds = existingKitComponents.Select(c => c.ComponentProductId).ToHashSet();
+
             product.Update(data, clock.GetUtcNow(), tenant.UserId);
+            if (existingKitComponents.Count > 0)
+            {
+                db.ProductKitComponents.RemoveRange(existingKitComponents);
+                await SaveAsync(product, ct);
+            }
+
+            var kitResponses = await SyncKitComponentsAsync(tenantId, product, request.KitComponents, existingIds, isCreate: false, ct);
             await SaveAsync(product, ct);
-            return ToResponse(product, unit, category);
+
+            var (variantsByProduct, _) = await LoadCatalogMetadataAsync([id], ct);
+            return ToResponse(product, unit, category, variantsByProduct.GetValueOrDefault(id), kitResponses);
         }, cancellationToken);
 
     /// <summary>Baja lógica. Reactivar exige que su unidad (y su categoría, si tiene) estén activas.</summary>
@@ -120,14 +220,15 @@ public sealed class ProductService(InventoryDbContext db, ITenantContext tenant,
 
             product.SetActive(isActive, clock.GetUtcNow(), tenant.UserId);
             await db.SaveChangesAsync(ct);
-            return ToResponse(product, unit, category);
+            var (variantsByProduct, componentsByKit) = await LoadCatalogMetadataAsync([id], ct);
+            return ToResponse(
+                product,
+                unit,
+                category,
+                variantsByProduct.GetValueOrDefault(id),
+                product.Kind == ProductKind.Kit ? componentsByKit.GetValueOrDefault(id) ?? [] : null);
         }, cancellationToken);
 
-    /// <summary>
-    /// La unidad debe existir en la empresa activa (el filtro de tenant y RLS ocultan las ajenas, así que un
-    /// ID de otra empresa se trata igual que uno inexistente) y estar activa. Se permite conservar la unidad
-    /// actual aunque se haya desactivado después.
-    /// </summary>
     private async Task<Unit> RequireAssignableUnitAsync(Guid unitId, Guid? currentUnitId, CancellationToken ct)
     {
         var unit = await db.Units.SingleOrDefaultAsync(u => u.Id == unitId, ct)
@@ -141,7 +242,6 @@ public sealed class ProductService(InventoryDbContext db, ITenantContext tenant,
         return unit;
     }
 
-    /// <summary>Misma política que la unidad, pero la categoría es opcional.</summary>
     private async Task<Category?> RequireAssignableCategoryAsync(Guid? categoryId, Guid? currentCategoryId, CancellationToken ct)
     {
         if (categoryId is null || categoryId == Guid.Empty)
@@ -202,7 +302,7 @@ public sealed class ProductService(InventoryDbContext db, ITenantContext tenant,
     private static ProductKind ParseKind(string kind) =>
         KindParser.TryParse(kind, out var parsed)
             ? parsed
-            : throw new DomainException("product_kind_invalid", "El tipo debe ser Product (producto) o Service (servicio).");
+            : throw new DomainException("product_kind_invalid", "El tipo debe ser Product (producto), Service (servicio) o Kit (kit comercial).");
 
     private static VatTreatment ParseVat(string? value) =>
         VatTreatmentParser.TryParse(value, out var parsed)
@@ -215,14 +315,13 @@ public sealed class ProductService(InventoryDbContext db, ITenantContext tenant,
     private static ConflictException DuplicateBarcode(string barcode) =>
         new("product_barcode_duplicated", $"Ya existe un artículo con el código de barras '{barcode}' en esta empresa.");
 
-    private IQueryable<ProductResponse> Project(IQueryable<Product> products) =>
-        products.Join(db.Units, p => p.UnitId, u => u.Id, (p, u) => new ProductResponse(
-            p.Id, p.Sku, p.Name, p.Kind.ToString(), p.UnitId, u.Code, u.Name, p.Price, p.IsActive,
-            p.VatTreatment.ToString(), p.CategoryId,
-            db.Categories.Where(c => c.Id == p.CategoryId).Select(c => c.Name).FirstOrDefault(),
-            p.Barcode, p.Description, p.Cost, p.TracksInventory, p.MinStock, p.TrackingMode.ToString()));
-
-    private static ProductResponse ToResponse(Product p, Unit u, Category? c) =>
+    private static ProductResponse ToResponse(
+        Product p,
+        Unit u,
+        Category? c,
+        IReadOnlyList<ProductVariantAttributeDto>? variantAttributes = null,
+        IReadOnlyList<KitComponentResponse>? kitComponents = null) =>
         new(p.Id, p.Sku, p.Name, p.Kind.ToString(), p.UnitId, u.Code, u.Name, p.Price, p.IsActive,
-            p.VatTreatment.ToString(), p.CategoryId, c?.Name, p.Barcode, p.Description, p.Cost, p.TracksInventory, p.MinStock, p.TrackingMode.ToString());
+            p.VatTreatment.ToString(), p.CategoryId, c?.Name, p.Barcode, p.Description, p.Cost, p.TracksInventory, p.MinStock,
+            p.TrackingMode.ToString(), p.VariantGroupId, variantAttributes, kitComponents);
 }

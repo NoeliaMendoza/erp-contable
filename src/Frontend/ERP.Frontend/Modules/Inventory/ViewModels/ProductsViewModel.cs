@@ -11,10 +11,10 @@ namespace ERP.Frontend.Modules.Inventory.ViewModels;
 public sealed record KindOption(string? Value, string Label)
 {
     public static readonly IReadOnlyList<KindOption> Filters =
-        [new(null, "Todos"), new("Product", "Productos"), new("Service", "Servicios")];
+        [new(null, "Todos"), new("Product", "Productos"), new("Service", "Servicios"), new("Kit", "Kits")];
 
     public static readonly IReadOnlyList<KindOption> FormKinds =
-        [new("Product", "Producto"), new("Service", "Servicio")];
+        [new("Product", "Producto"), new("Service", "Servicio"), new("Kit", "Kit")];
 }
 
 /// <summary>Opción de categoría para selectores: Id null = "sin categoría" (formulario) o "todas" (filtro).</summary>
@@ -43,6 +43,9 @@ public sealed partial class ProductsViewModel : ViewModelBase
         FormCategory = NoCategory;
         CategoryFilters.Add(AllCategories);
         FormCategories.Add(NoCategory);
+        VariantCategory = NoCategory;
+        SelectedTrackingMode = TrackingModes[0];
+        VariantTrackingMode = TrackingModes[0];
         _ = InitializeAsync();
     }
 
@@ -122,6 +125,7 @@ public sealed partial class ProductsViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsProduct))]
+    [NotifyPropertyChangedFor(nameof(IsKit))]
     public partial KindOption FormKind { get; set; }
 
     [ObservableProperty]
@@ -192,8 +196,10 @@ public sealed partial class ProductsViewModel : ViewModelBase
 
     public string FormTitle => Editing is null ? "Nuevo producto o servicio" : $"Editar {Editing.Sku}";
 
-    /// <summary>Un servicio nunca controla inventario: la casilla y el stock mínimo solo aplican a productos.</summary>
+    /// <summary>Un servicio y un kit nunca tienen saldo propio: la casilla y el stock mínimo solo aplican a productos normales.</summary>
     public bool IsProduct => FormKind?.Value == "Product";
+
+    public bool IsKit => FormKind?.Value == "Kit";
 
     /// <summary>Margen sobre el precio de venta, solo informativo: (precio − costo) / precio.</summary>
     public string MarginText =>
@@ -212,6 +218,16 @@ public sealed partial class ProductsViewModel : ViewModelBase
         if (!TracksInventory)
         {
             MinStockText = null;
+        }
+
+        if (value?.Value == "Kit")
+        {
+            SyncEligibleKitComponents();
+        }
+        else
+        {
+            FormKitComponents.Clear();
+            KitComponentsError = null;
         }
     }
 
@@ -279,6 +295,11 @@ public sealed partial class ProductsViewModel : ViewModelBase
 
             TotalCount = result.TotalCount;
             TotalPages = result.TotalPages;
+            if (IsKit)
+            {
+                SyncEligibleKitComponents();
+            }
+
             OnPropertyChanged(nameof(IsEmpty));
         });
     }
@@ -338,6 +359,20 @@ public sealed partial class ProductsViewModel : ViewModelBase
         TracksInventory = product.TracksInventory;
         MinStockText = product.MinStock?.ToString(CultureInfo.CurrentCulture);
         SelectedTrackingMode = TrackingModes.FirstOrDefault(mode => mode.Value == product.TrackingMode) ?? TrackingModes[0];
+        FormKitComponents.Clear();
+        if (product.KitComponents is { Count: > 0 })
+        {
+            foreach (var comp in product.KitComponents)
+            {
+                FormKitComponents.Add(new KitComponentDraft(comp.ComponentProductId, comp.Sku, comp.Name, comp.UnitCode, comp.Quantity));
+            }
+        }
+
+        if (product.IsKit)
+        {
+            SyncEligibleKitComponents();
+        }
+
         ClearMessages();
     }
 
@@ -358,6 +393,9 @@ public sealed partial class ProductsViewModel : ViewModelBase
         TracksInventory = true;
         MinStockText = null;
         SelectedTrackingMode = TrackingModes[0];
+        FormKitComponents.Clear();
+        ComponentQuantityText = "1";
+        SelectedComponentProduct = null;
         ClearMessages();
     }
 
@@ -460,6 +498,22 @@ public sealed partial class ProductsViewModel : ViewModelBase
             valid = false;
         }
 
+        IReadOnlyList<SaveKitComponent>? kitComponents = null;
+        if (IsKit)
+        {
+            if (FormKitComponents.Count == 0)
+            {
+                KitComponentsError = "Agregue al menos un producto componente al kit.";
+                valid = false;
+            }
+            else
+            {
+                kitComponents = FormKitComponents
+                    .Select(c => new SaveKitComponent(c.ProductId, c.Quantity))
+                    .ToList();
+            }
+        }
+
         if (!valid)
         {
             return false;
@@ -469,7 +523,7 @@ public sealed partial class ProductsViewModel : ViewModelBase
             Sku, Name, FormKind.Value!, FormUnit!.Id, price, FormVat!.Value, FormCategory?.Id,
             string.IsNullOrWhiteSpace(Barcode) ? null : Barcode,
             string.IsNullOrWhiteSpace(Description) ? null : Description,
-            cost, tracks, minStock, tracks ? SelectedTrackingMode?.Value ?? "None" : "None");
+            cost, tracks, minStock, tracks ? SelectedTrackingMode?.Value ?? "None" : "None", kitComponents);
         return true;
     }
 
@@ -511,6 +565,7 @@ public sealed partial class ProductsViewModel : ViewModelBase
         BarcodeError = null;
         DescriptionError = null;
         MinStockError = null;
+        KitComponentsError = null;
     }
 }
 

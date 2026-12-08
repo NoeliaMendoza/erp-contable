@@ -82,6 +82,16 @@ public sealed class SalesController(SaleService service) : ApiControllerBase
     public Task<CustomerStatement> CustomerStatement(Guid customerId, CancellationToken ct) =>
         service.GetCustomerStatementAsync(customerId, ct);
 
+    [HttpGet("suggested-price")]
+    [RequirePermission(SalesPermissions.InvoicesIssue)]
+    public Task<SuggestedSalePriceResponse> SuggestedPrice(
+        [FromQuery] Guid customerId,
+        [FromQuery] Guid productId,
+        [FromQuery] decimal quantity = 1m,
+        [FromQuery] DateOnly? date = null,
+        CancellationToken ct = default) =>
+        service.GetSuggestedPriceAsync(customerId, productId, quantity, date, ct);
+
     /// <summary>Ventas confirmadas agrupadas por el período solicitado para Reporting.</summary>
     [HttpGet("report")]
     [RequirePermission(SalesPermissions.InvoicesRead)]

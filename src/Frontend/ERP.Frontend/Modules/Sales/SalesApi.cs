@@ -16,6 +16,9 @@ public sealed class SaleLineRequest(Guid productId, decimal quantity, decimal di
     public decimal Discount { get; init; } = discount;
 
     public IReadOnlyList<string>? SerialNumbers { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? UnitPrice { get; init; }
 }
 
 public sealed class ConfirmSaleRequest(Guid customerId, DateOnly? saleDate,
@@ -54,10 +57,53 @@ public sealed record ReceivedWithholdingItem(Guid Id, Guid SaleId, DateOnly With
     public string Display => $"{WithholdingDate:dd/MM/yyyy} · Autorización {Authorization} · Renta USD {IncomeTax:N2} · IVA USD {Vat:N2}";
 }
 
-public sealed record SaleLineResponse(Guid Id, Guid ProductId, string Sku, string Name, decimal Quantity,
-    decimal UnitPrice, decimal Discount, decimal TaxRate, decimal TaxAmount, decimal LineTotal)
+public sealed record SaleLineComponentItem(
+    Guid ComponentProductId,
+    string Sku,
+    string Name,
+    decimal QuantityPerKit,
+    decimal TotalQuantity);
+
+public sealed record SaleLineResponse(
+    Guid Id,
+    Guid ProductId,
+    string Sku,
+    string Name,
+    decimal Quantity,
+    decimal UnitPrice,
+    decimal Discount,
+    decimal TaxRate,
+    decimal TaxAmount,
+    decimal LineTotal,
+    Guid? PriceListId = null,
+    string? PriceListCode = null,
+    decimal? SuggestedUnitPrice = null,
+    bool PriceOverridden = false,
+    IReadOnlyList<SaleLineComponentItem>? KitComponents = null)
 {
-    public string Display => $"{Name} · {Quantity:N2} × USD {UnitPrice:N2} · descuento USD {Discount:N2} · IVA {TaxRate:N0}% (USD {TaxAmount:N2}) · USD {LineTotal:N2}";
+    public string Display
+    {
+        get
+        {
+            var text = $"{Name} · {Quantity:N2} × USD {UnitPrice:N2} · descuento USD {Discount:N2} · IVA {TaxRate:N0}% (USD {TaxAmount:N2}) · USD {LineTotal:N2}";
+            if (!string.IsNullOrWhiteSpace(PriceListCode))
+            {
+                text += $" · Lista {PriceListCode}";
+            }
+
+            if (PriceOverridden)
+            {
+                text += " · Precio autorizado";
+            }
+
+            if (KitComponents is { Count: > 0 })
+            {
+                text += $" · Kit ({string.Join(", ", KitComponents.Select(c => $"{c.TotalQuantity:0.####}×{c.Sku}"))})";
+            }
+
+            return text;
+        }
+    }
 }
 
 public sealed record SaleResponse(Guid Id, string Number, string CustomerName, Guid? CustomerId,
@@ -124,11 +170,25 @@ public sealed record CustomerItem(
     string? Phone,
     string? Address,
     bool IsActive,
-    string? IdentificationWarning)
+    string? IdentificationWarning,
+    Guid? PriceListId = null,
+    string? PriceListCode = null,
+    string? PriceListName = null)
 {
     public string Status => IsActive ? "Activo" : "Inactivo";
 
-    public string Display => $"{Name} — {IdentificationOption.All.FirstOrDefault(type => type.Value == IdentificationType)?.Label ?? IdentificationType} {IdentificationNumber}";
+    public string PriceListLabel => string.IsNullOrWhiteSpace(PriceListCode)
+        ? "Sin lista"
+        : $"{PriceListCode} — {PriceListName}";
+
+    public string Display
+    {
+        get
+        {
+            var baseText = $"{Name} — {IdentificationOption.All.FirstOrDefault(type => type.Value == IdentificationType)?.Label ?? IdentificationType} {IdentificationNumber}";
+            return string.IsNullOrWhiteSpace(PriceListCode) ? baseText : $"{baseText} · Lista {PriceListCode}";
+        }
+    }
 }
 
 public sealed record SaveCustomer(
@@ -137,7 +197,21 @@ public sealed record SaveCustomer(
     string Name,
     string? Email,
     string? Phone,
-    string? Address);
+    string? Address,
+    Guid? PriceListId = null);
+
+public sealed record SuggestedSalePrice(
+    Guid CustomerId,
+    Guid ProductId,
+    decimal Quantity,
+    DateOnly Date,
+    decimal SuggestedUnitPrice,
+    decimal BaseProductPrice,
+    Guid? PriceListId,
+    string? PriceListCode,
+    string? PriceListName,
+    decimal? AppliedMinQuantity,
+    bool CanOverridePrice);
 
 public sealed record IdentificationOption(string Value, string Label)
 {
@@ -312,4 +386,15 @@ public sealed class SalesApi(ErpApiClient api)
     public Task<SalesOrderResponse> CloseOrderAsync(Guid id, string reason, CancellationToken ct = default) =>
         api.SendJsonAsync<SalesOrderResponse>(HttpMethod.Post,
             $"api/v1/sales/orders/{id:D}/close", new CloseSalesOrderRequest(reason), ct);
+    public Task<SuggestedSalePrice> GetSuggestedPriceAsync(
+        Guid customerId, Guid productId, decimal quantity, DateOnly? date = null, CancellationToken ct = default)
+    {
+        var query = $"api/v1/sales/suggested-price?customerId={customerId:D}&productId={productId:D}&quantity={quantity.ToString(CultureInfo.InvariantCulture)}";
+        if (date is { } d)
+        {
+            query += $"&date={d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+        }
+
+        return api.GetAsync<SuggestedSalePrice>(query, ct);
+    }
 }

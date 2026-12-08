@@ -33,7 +33,9 @@ public static class InventoryModule
         services.AddScoped<PhysicalCountService>();
         services.AddScoped<ProductionRecipeService>();
         services.AddScoped<ProductionOrderService>();
+        services.AddScoped<PriceListService>();
         services.AddScoped<IProductCatalog, ProductCatalog>();
+        services.AddScoped<IPriceListCatalog>(sp => sp.GetRequiredService<PriceListService>());
         services.AddScoped<InventoryStockService>();
         services.AddScoped<IStockQueryService>(sp => sp.GetRequiredService<InventoryStockService>());
         services.AddScoped<IInventoryMovementService>(sp => sp.GetRequiredService<InventoryStockService>());
@@ -56,6 +58,8 @@ public static class InventoryPermissions
     public const string ProductsWrite = "inventory.products.write";
     public const string CategoriesRead = "inventory.categories.read";
     public const string CategoriesWrite = "inventory.categories.write";
+    public const string PriceListsRead = "inventory.pricelists.read";
+    public const string PriceListsWrite = "inventory.pricelists.write";
 
     public const string WarehousesManage = "inventory.warehouses.manage";
 
@@ -80,6 +84,8 @@ public sealed class InventoryPermissionProvider : IPermissionProvider
         new(InventoryPermissions.ProductsWrite, InventoryModule.Module, "Crear, editar y desactivar productos y servicios"),
         new(InventoryPermissions.CategoriesRead, InventoryModule.Module, "Consultar categorías del catálogo"),
         new(InventoryPermissions.CategoriesWrite, InventoryModule.Module, "Crear, editar y desactivar categorías del catálogo"),
+        new(InventoryPermissions.PriceListsRead, InventoryModule.Module, "Consultar listas de precios y precios sugeridos"),
+        new(InventoryPermissions.PriceListsWrite, InventoryModule.Module, "Crear, editar y desactivar listas de precios"),
         new(InventoryPermissions.WarehousesManage, InventoryModule.Module, "Administrar bodegas"),
         new(InventoryPermissions.MovementsRegister, InventoryModule.Module, "Registrar movimientos de inventario"),
         new(InventoryPermissions.KardexRead, InventoryModule.Module, "Consultar kardex y existencias"),

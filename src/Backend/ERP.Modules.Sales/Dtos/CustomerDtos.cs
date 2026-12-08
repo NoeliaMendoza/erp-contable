@@ -11,7 +11,10 @@ public sealed record CustomerResponse(
     string? Phone,
     string? Address,
     bool IsActive,
-    string? IdentificationWarning);
+    string? IdentificationWarning,
+    Guid? PriceListId = null,
+    string? PriceListCode = null,
+    string? PriceListName = null);
 
 public sealed record SaveCustomerRequest(
     [property: JsonRequired] string IdentificationType,
@@ -19,6 +22,7 @@ public sealed record SaveCustomerRequest(
     [property: JsonRequired] string Name,
     string? Email,
     string? Phone,
-    string? Address);
+    string? Address,
+    Guid? PriceListId = null);
 
 public sealed record ChangeCustomerStatusRequest(bool IsActive);

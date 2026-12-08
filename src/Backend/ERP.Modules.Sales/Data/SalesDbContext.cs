@@ -14,6 +14,7 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options, ITe
     public const string Schema = "sales";
     public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<SaleLine> SaleLines => Set<SaleLine>();
+    public DbSet<SaleLineComponent> SaleLineComponents => Set<SaleLineComponent>();
     public DbSet<SaleReturn> SaleReturns => Set<SaleReturn>();
     public DbSet<SaleReturnLine> SaleReturnLines => Set<SaleReturnLine>();
     public DbSet<SalesInvoiceSequence> InvoiceSequences => Set<SalesInvoiceSequence>();
@@ -89,6 +90,7 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options, ITe
         });
         modelBuilder.Entity<SaleLine>(b =>
         {
+            b.Property(x => x.LotAllocationsJson).HasColumnType("jsonb");
             b.ToTable("sale_lines");
             b.HasKey(x => x.Id);
             b.HasAlternateKey(x => new { x.TenantId, x.SaleId, x.Id });
@@ -100,8 +102,33 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options, ITe
             b.Property(x => x.TaxRate).HasPrecision(8, 4);
             b.Property(x => x.TaxAmount).HasPrecision(18, 2);
             b.Property(x => x.LineTotal).HasPrecision(18, 2);
+            b.Property(x => x.PriceListCode).HasMaxLength(30);
+            b.Property(x => x.SuggestedUnitPrice).HasPrecision(18, 4);
             b.HasOne<Sale>().WithMany(s => s.Lines).HasForeignKey(x => new { x.TenantId, x.SaleId })
                 .HasPrincipalKey(s => new { s.TenantId, s.Id }).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<SaleLineComponent>(b =>
+        {
+            b.ToTable("sale_line_components", t =>
+            {
+                t.HasCheckConstraint(
+                    "ck_sale_line_components_quantities",
+                    "quantity_per_kit > 0 AND total_quantity > 0");
+            });
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.TenantId, x.SaleLineId, x.ComponentProductId }).IsUnique();
+            b.Property(x => x.ComponentSku).HasMaxLength(40).IsRequired();
+            b.Property(x => x.ComponentName).HasMaxLength(200).IsRequired();
+            b.Property(x => x.QuantityPerKit).HasPrecision(18, 4);
+            b.Property(x => x.TotalQuantity).HasPrecision(18, 4);
+            b.HasOne<SaleLine>().WithMany(l => l.Components)
+                .HasForeignKey(x => new { x.TenantId, x.SaleId, x.SaleLineId })
+                .HasPrincipalKey(l => new { l.TenantId, l.SaleId, l.Id })
+                .OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<Sale>().WithMany()
+                .HasForeignKey(x => new { x.TenantId, x.SaleId })
+                .HasPrincipalKey(s => new { s.TenantId, s.Id })
+                .OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<SaleReturn>(b =>
         {
@@ -119,6 +146,7 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options, ITe
         });
         modelBuilder.Entity<SaleReturnLine>(b =>
         {
+            b.Property(x => x.LotAllocationsJson).HasColumnType("jsonb");
             b.ToTable("sale_return_lines", t =>
             {
                 t.HasCheckConstraint("ck_sale_return_lines_amounts", "quantity > 0 AND subtotal >= 0 AND tax >= 0 AND discount >= 0");

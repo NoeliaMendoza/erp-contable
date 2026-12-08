@@ -17,6 +17,134 @@ public sealed record CategoryItem(Guid Id, string Name, bool IsActive)
     public string Status => IsActive ? "Activa" : "Inactiva";
 }
 
+public sealed record SaveKitComponent(Guid ComponentProductId, decimal Quantity);
+
+public sealed record KitComponentItem(
+    Guid ComponentProductId,
+    string Sku,
+    string Name,
+    string UnitCode,
+    bool IsActive,
+    decimal Quantity)
+{
+    public string Display => $"{Quantity:0.####} {UnitCode} × {Sku} — {Name}";
+}
+
+public sealed record KitComponentAvailabilityItem(
+    Guid ProductId,
+    string Sku,
+    string Name,
+    string UnitCode,
+    bool IsActive,
+    string TrackingMode,
+    decimal RequiredQuantity,
+    decimal AvailableStock,
+    decimal MaxKitsByComponent,
+    decimal AverageCost)
+{
+    public string Display =>
+        $"{Sku} ({Name}): requiere {RequiredQuantity:0.####} {UnitCode} · stock {AvailableStock:0.####} · alcanza para {MaxKitsByComponent:0} kits";
+}
+
+public sealed record KitAvailability(
+    Guid KitProductId,
+    string Sku,
+    string Name,
+    string UnitCode,
+    decimal Price,
+    bool IsActive,
+    WarehouseItem Warehouse,
+    decimal MaxAvailable,
+    decimal EstimatedUnitCost,
+    IReadOnlyList<KitComponentAvailabilityItem> Components);
+
+public sealed record VariantAttributeItem(string Name, string Value);
+
+public sealed record VariantAttributeAxis(string Name, IReadOnlyList<string> Values);
+
+public sealed record VariantItemOverride(
+    IReadOnlyList<VariantAttributeItem> Attributes,
+    string? Sku = null,
+    string? Name = null,
+    decimal? Price = null,
+    decimal? Cost = null,
+    string? Barcode = null,
+    decimal? MinStock = null);
+
+public sealed record GenerateVariants(
+    string BaseSku,
+    string BaseName,
+    Guid UnitId,
+    decimal Price,
+    string VatTreatment,
+    IReadOnlyList<VariantAttributeAxis> Attributes,
+    Guid? VariantGroupId = null,
+    Guid? CategoryId = null,
+    string? Description = null,
+    decimal? Cost = null,
+    bool TracksInventory = true,
+    decimal? MinStock = null,
+    string? TrackingMode = null,
+    IReadOnlyList<VariantItemOverride>? Overrides = null);
+
+public sealed record GeneratedVariants(Guid VariantGroupId, IReadOnlyList<ProductItem> Variants);
+
+public sealed record SavePriceListTier(Guid ProductId, decimal MinQuantity, decimal UnitPrice);
+
+public sealed record SavePriceList(
+    string Code,
+    string Name,
+    string? Description = null,
+    DateOnly? ValidFrom = null,
+    DateOnly? ValidTo = null,
+    IReadOnlyList<SavePriceListTier>? Items = null);
+
+public sealed record PriceListTierItem(
+    Guid Id,
+    Guid ProductId,
+    string ProductSku,
+    string ProductName,
+    string UnitCode,
+    decimal MinQuantity,
+    decimal UnitPrice)
+{
+    public string Display => $"{ProductSku} — {ProductName} · desde {MinQuantity:0.####} {UnitCode}: USD {UnitPrice:0.00##}";
+}
+
+public sealed record PriceListRecord(
+    Guid Id,
+    string Code,
+    string Name,
+    string? Description,
+    DateOnly? ValidFrom,
+    DateOnly? ValidTo,
+    bool IsActive,
+    IReadOnlyList<PriceListTierItem> Items)
+{
+    public string Status => IsActive ? "Activa" : "Inactiva";
+
+    public string ValidityLabel => (ValidFrom, ValidTo) switch
+    {
+        (null, null) => "Vigencia abierta",
+        ({ } from, null) => $"Desde {from:dd/MM/yyyy}",
+        (null, { } to) => $"Hasta {to:dd/MM/yyyy}",
+        ({ } from, { } to) => $"{from:dd/MM/yyyy} al {to:dd/MM/yyyy}",
+    };
+
+    public string Display => $"{Code} — {Name} ({ValidityLabel})";
+}
+
+public sealed record SuggestedPriceItem(
+    Guid ProductId,
+    decimal Quantity,
+    DateOnly Date,
+    decimal SuggestedUnitPrice,
+    decimal BaseProductPrice,
+    Guid? AppliedPriceListId,
+    string? AppliedPriceListCode,
+    string? AppliedPriceListName,
+    decimal? AppliedMinQuantity);
+
 public sealed record ProductItem(
     Guid Id,
     string Sku,
@@ -35,9 +163,19 @@ public sealed record ProductItem(
     decimal? Cost,
     bool TracksInventory,
     decimal? MinStock,
-    string TrackingMode = "None")
+    string TrackingMode = "None",
+    Guid? VariantGroupId = null,
+    IReadOnlyList<VariantAttributeItem>? VariantAttributes = null,
+    IReadOnlyList<KitComponentItem>? KitComponents = null)
 {
-    public string KindLabel => Kind == "Service" ? "Servicio" : "Producto";
+    public string KindLabel => Kind switch
+    {
+        "Service" => "Servicio",
+        "Kit" => "Kit",
+        _ => "Producto",
+    };
+
+    public bool IsKit => Kind == "Kit";
 
     public bool TracksLots => TrackingMode == "Lot";
 
@@ -49,9 +187,29 @@ public sealed record ProductItem(
 
     public bool HasBarcode => !string.IsNullOrWhiteSpace(Barcode);
 
-    public string SubtitleLabel => HasBarcode
-        ? $"{CategoryLabel} · {VatLabel} · Cód. barras: {Barcode}"
-        : $"{CategoryLabel} · {VatLabel}";
+    public string SubtitleLabel
+    {
+        get
+        {
+            var parts = new List<string> { CategoryLabel, VatLabel };
+            if (HasBarcode)
+            {
+                parts.Add($"Cód. barras: {Barcode}");
+            }
+
+            if (VariantAttributes is { Count: > 0 })
+            {
+                parts.Add("Variante: " + string.Join(", ", VariantAttributes.Select(a => $"{a.Name}={a.Value}")));
+            }
+
+            if (KitComponents is { Count: > 0 })
+            {
+                parts.Add("Componentes: " + string.Join(", ", KitComponents.Select(c => $"{c.Quantity:0.####}×{c.Sku}")));
+            }
+
+            return string.Join(" · ", parts);
+        }
+    }
 
     public string Status => IsActive ? "Activo" : "Inactivo";
 }
@@ -73,7 +231,8 @@ public sealed record SaveProduct(
     decimal? Cost,
     bool TracksInventory,
     decimal? MinStock,
-    string TrackingMode = "None");
+    string TrackingMode = "None",
+    IReadOnlyList<SaveKitComponent>? KitComponents = null);
 
 /// <summary>
 /// Tratamiento de IVA. El porcentaje NO se muestra ni se guarda aquí: Ventas lo resuelve con la tarifa vigente
@@ -335,6 +494,48 @@ public sealed class InventoryApi(ErpApiClient api)
 
     public Task<ProductItem> SetProductStatusAsync(Guid id, bool isActive, CancellationToken ct = default) =>
         api.SendJsonAsync<ProductItem>(HttpMethod.Patch, $"api/v1/products/{id}/status", new ChangeStatus(isActive), ct);
+
+    public Task<KitAvailability> GetKitAvailabilityAsync(Guid kitId, Guid? warehouseId = null, CancellationToken ct = default)
+    {
+        var query = warehouseId is { } wid ? $"?warehouseId={wid:D}" : string.Empty;
+        return api.GetAsync<KitAvailability>($"api/v1/products/{kitId:D}/kit-availability{query}", ct);
+    }
+
+    public Task<GeneratedVariants> GenerateVariantsAsync(GenerateVariants request, CancellationToken ct = default) =>
+        api.SendJsonAsync<GeneratedVariants>(HttpMethod.Post, "api/v1/products/variants/generate", request, ct);
+
+    public Task<PagedResult<PriceListRecord>> ListPriceListsAsync(
+        int page, int pageSize, string? search, bool? isActive, CancellationToken ct = default) =>
+        api.GetAsync<PagedResult<PriceListRecord>>($"api/v1/price-lists?{Query(page, pageSize, search, isActive, null)}", ct);
+
+    public Task<PriceListRecord> GetPriceListAsync(Guid id, CancellationToken ct = default) =>
+        api.GetAsync<PriceListRecord>($"api/v1/price-lists/{id:D}", ct);
+
+    public Task<PriceListRecord> CreatePriceListAsync(SavePriceList request, CancellationToken ct = default) =>
+        api.SendJsonAsync<PriceListRecord>(HttpMethod.Post, "api/v1/price-lists", request, ct);
+
+    public Task<PriceListRecord> UpdatePriceListAsync(Guid id, SavePriceList request, CancellationToken ct = default) =>
+        api.SendJsonAsync<PriceListRecord>(HttpMethod.Put, $"api/v1/price-lists/{id:D}", request, ct);
+
+    public Task<PriceListRecord> SetPriceListStatusAsync(Guid id, bool isActive, CancellationToken ct = default) =>
+        api.SendJsonAsync<PriceListRecord>(HttpMethod.Patch, $"api/v1/price-lists/{id:D}/status", new ChangeStatus(isActive), ct);
+
+    public Task<SuggestedPriceItem> GetSuggestedPriceAsync(
+        Guid productId, decimal quantity, Guid? priceListId, DateOnly? date = null, CancellationToken ct = default)
+    {
+        var query = $"api/v1/price-lists/suggested-price?productId={productId:D}&quantity={quantity.ToString(CultureInfo.InvariantCulture)}";
+        if (priceListId is { } lid)
+        {
+            query += $"&priceListId={lid:D}";
+        }
+
+        if (date is { } d)
+        {
+            query += $"&date={d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+        }
+
+        return api.GetAsync<SuggestedPriceItem>(query, ct);
+    }
 
     public Task<List<WarehouseItem>> ListWarehousesAsync(CancellationToken ct = default) =>
         api.GetAsync<List<WarehouseItem>>("api/v1/warehouses", ct);

@@ -97,6 +97,11 @@ public sealed partial class ShellViewModel : ViewModelBase
                 AddEntry(inventory, "Categorías", "◇", pages.InventoryCategories);
             }
 
+            if (session.Can("inventory.pricelists.read"))
+            {
+                AddEntry(inventory, "Listas de precios", "¤", pages.InventoryPriceLists);
+            }
+
             if (session.Can("inventory.units.read"))
             {
                 AddEntry(inventory, "Unidades", "◌", pages.InventoryUnits);

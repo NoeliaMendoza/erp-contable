@@ -437,6 +437,130 @@ namespace ERP.Modules.Inventory.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.PriceList", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<DateOnly?>("ValidFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("valid_from");
+
+                    b.Property<DateOnly?>("ValidTo")
+                        .HasColumnType("date")
+                        .HasColumnName("valid_to");
+
+                    b.HasKey("Id")
+                        .HasName("pk_price_lists");
+
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_price_lists_tenant_id_id");
+
+                    b.HasIndex("TenantId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_price_lists_tenant_id_code");
+
+                    b.HasIndex("TenantId", "IsActive", "ValidFrom", "ValidTo")
+                        .HasDatabaseName("ix_price_lists_tenant_id_is_active_valid_from_valid_to");
+
+                    b.ToTable("price_lists", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_price_lists_code", "length(btrim(code)) > 0");
+
+                            t.HasCheckConstraint("ck_price_lists_name", "length(btrim(name)) > 0");
+
+                            t.HasCheckConstraint("ck_price_lists_validity", "valid_from IS NULL OR valid_to IS NULL OR valid_from <= valid_to");
+                        });
+                });
+
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.PriceListItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("MinQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("min_quantity");
+
+                    b.Property<Guid>("PriceListId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_list_id");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("unit_price");
+
+                    b.HasKey("Id")
+                        .HasName("pk_price_list_items");
+
+                    b.HasIndex("TenantId", "ProductId")
+                        .HasDatabaseName("ix_price_list_items_tenant_id_product_id");
+
+                    b.HasIndex("TenantId", "PriceListId", "ProductId", "MinQuantity")
+                        .IsUnique()
+                        .HasDatabaseName("ix_price_list_items_tenant_id_price_list_id_product_id_min_qua");
+
+                    b.ToTable("price_list_items", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_price_list_items_amounts", "min_quantity > 0 AND unit_price >= 0");
+                        });
+                });
+
             modelBuilder.Entity("ERP.Modules.Inventory.Models.Product", b =>
                 {
                     b.Property<Guid>("Id")
@@ -531,6 +655,10 @@ namespace ERP.Modules.Inventory.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("updated_by");
 
+                    b.Property<Guid?>("VariantGroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("variant_group_id");
+
                     b.Property<string>("VatTreatment")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -558,9 +686,56 @@ namespace ERP.Modules.Inventory.Data.Migrations
                     b.HasIndex("TenantId", "UnitId")
                         .HasDatabaseName("ix_products_tenant_id_unit_id");
 
+                    b.HasIndex("TenantId", "VariantGroupId")
+                        .HasDatabaseName("ix_products_tenant_id_variant_group_id");
+
                     b.ToTable("products", "inventory", t =>
                         {
+                            t.HasCheckConstraint("ck_products_kind_stock", "kind IN ('Product', 'Service', 'Kit') AND (kind = 'Product' OR NOT tracks_inventory)");
+
                             t.HasCheckConstraint("ck_products_tracking_mode", "tracking_mode IN ('None', 'Lot', 'Serial') AND (tracking_mode = 'None' OR tracks_inventory)");
+                        });
+                });
+
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.ProductKitComponent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ComponentProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("component_product_id");
+
+                    b.Property<Guid>("KitProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("kit_product_id");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("quantity");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_product_kit_components");
+
+                    b.HasIndex("TenantId", "ComponentProductId")
+                        .HasDatabaseName("ix_product_kit_components_tenant_id_component_product_id");
+
+                    b.HasIndex("TenantId", "KitProductId", "ComponentProductId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_product_kit_components_tenant_id_kit_product_id_component_p");
+
+                    b.ToTable("product_kit_components", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_product_kit_components_no_self", "kit_product_id <> component_product_id");
+
+                            t.HasCheckConstraint("ck_product_kit_components_quantity", "quantity > 0");
                         });
                 });
 
@@ -628,6 +803,46 @@ namespace ERP.Modules.Inventory.Data.Migrations
                             t.HasCheckConstraint("ck_product_serials_number", "length(btrim(serial_number)) > 0");
 
                             t.HasCheckConstraint("ck_product_serials_status", "status IN ('Available', 'Sold', 'ReturnedToSupplier')");
+                        });
+                });
+
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.ProductVariantAttribute", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AttributeName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("attribute_name");
+
+                    b.Property<string>("AttributeValue")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("attribute_value");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_product_variant_attributes");
+
+                    b.HasIndex("TenantId", "ProductId", "AttributeName")
+                        .IsUnique()
+                        .HasDatabaseName("ix_product_variant_attributes_tenant_id_product_id_attribute_n");
+
+                    b.ToTable("product_variant_attributes", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_product_variant_attributes_text", "length(btrim(attribute_name)) > 0 AND length(btrim(attribute_value)) > 0");
                         });
                 });
 
@@ -1383,6 +1598,25 @@ namespace ERP.Modules.Inventory.Data.Migrations
                         .HasConstraintName("fk_physical_counts_warehouses_tenant_id_warehouse_id");
                 });
 
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.PriceListItem", b =>
+                {
+                    b.HasOne("ERP.Modules.Inventory.Models.PriceList", null)
+                        .WithMany("Items")
+                        .HasForeignKey("TenantId", "PriceListId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_price_list_items_price_lists_tenant_id_price_list_id");
+
+                    b.HasOne("ERP.Modules.Inventory.Models.Product", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ProductId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_price_list_items_products_tenant_id_product_id");
+                });
+
             modelBuilder.Entity("ERP.Modules.Inventory.Models.Product", b =>
                 {
                     b.HasOne("ERP.Modules.Inventory.Models.Category", null)
@@ -1399,6 +1633,25 @@ namespace ERP.Modules.Inventory.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_products_units_tenant_id_unit_id");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.ProductKitComponent", b =>
+                {
+                    b.HasOne("ERP.Modules.Inventory.Models.Product", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ComponentProductId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_product_kit_components_products_tenant_id_component_product");
+
+                    b.HasOne("ERP.Modules.Inventory.Models.Product", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "KitProductId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_product_kit_components_products_tenant_id_kit_product_id");
                 });
 
             modelBuilder.Entity("ERP.Modules.Inventory.Models.ProductSerial", b =>
@@ -1418,6 +1671,17 @@ namespace ERP.Modules.Inventory.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_product_serials_warehouses_tenant_id_warehouse_id");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.ProductVariantAttribute", b =>
+                {
+                    b.HasOne("ERP.Modules.Inventory.Models.Product", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ProductId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_product_variant_attributes_products_tenant_id_product_id");
                 });
 
             modelBuilder.Entity("ERP.Modules.Inventory.Models.ProductionOrder", b =>
@@ -1575,6 +1839,11 @@ namespace ERP.Modules.Inventory.Data.Migrations
                     b.Navigation("Lots");
 
                     b.Navigation("Serials");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.PriceList", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("ERP.Modules.Inventory.Models.ProductionOrder", b =>

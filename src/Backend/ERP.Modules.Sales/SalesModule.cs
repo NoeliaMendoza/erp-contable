@@ -51,6 +51,7 @@ public static class SalesPermissions
     public const string CustomersWrite = "sales.customers.write";
     public const string InvoicesRead = "sales.invoices.read";
     public const string InvoicesIssue = "sales.invoices.issue";
+    public const string PricesOverride = "sales.prices.override";
     public const string ReceivablesRead = "sales.receivables.read";
     public const string ProformasRead = "sales.proformas.read";
     public const string ProformasWrite = "sales.proformas.write";
@@ -71,6 +72,7 @@ public sealed class SalesPermissionProvider : IPermissionProvider
         new(SalesPermissions.CustomersManage, SalesModule.Module, "Administrar clientes"),
         new(SalesPermissions.InvoicesRead, SalesModule.Module, "Consultar documentos de venta"),
         new(SalesPermissions.InvoicesIssue, SalesModule.Module, "Emitir documentos de venta"),
+        new(SalesPermissions.PricesOverride, SalesModule.Module, "Modificar el precio unitario sugerido al emitir ventas"),
         new(SalesPermissions.ReceivablesRead, SalesModule.Module, "Consultar cuentas por cobrar"),
         new(SalesPermissions.ProformasRead, SalesModule.Module, "Consultar proformas"),
         new(SalesPermissions.ProformasWrite, SalesModule.Module, "Crear y convertir proformas"),

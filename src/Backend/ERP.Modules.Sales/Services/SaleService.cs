@@ -17,6 +17,7 @@ namespace ERP.Modules.Sales.Services;
 public sealed partial class SaleService(
     SalesDbContext db,
     IProductCatalog products,
+    IPriceListCatalog priceLists,
     IInventoryMovementService inventory,
     IInventoryReturnService inventoryReturns,
     IAccountingPostingService accounting,
@@ -33,6 +34,37 @@ public sealed partial class SaleService(
 {
     private const string InvoiceDocumentTypeCode = "01";
 
+    public Task<SuggestedSalePriceResponse> GetSuggestedPriceAsync(
+        Guid customerId, Guid productId, decimal quantity, DateOnly? date, CancellationToken ct) =>
+        db.InTenantTransactionAsync(async token =>
+        {
+            if (quantity <= 0m || decimal.Round(quantity, 4) != quantity)
+            {
+                throw new DomainException("sale_quantity_invalid", "La cantidad debe ser mayor que cero y tener máximo 4 decimales.");
+            }
+
+            var customer = await db.Customers.AsNoTracking()
+                .SingleOrDefaultAsync(c => c.Id == customerId, token)
+                ?? throw new NotFoundException("Cliente", customerId);
+
+            var effectiveDate = date ?? DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+            var suggested = await priceLists.ResolveSuggestedPriceAsync(
+                new SuggestedPriceQuery(productId, quantity, effectiveDate, customer.PriceListId), token);
+
+            return new SuggestedSalePriceResponse(
+                customer.Id,
+                productId,
+                quantity,
+                effectiveDate,
+                suggested.UnitPrice,
+                suggested.BaseProductPrice,
+                suggested.AppliedPriceListId,
+                suggested.AppliedPriceListCode,
+                suggested.AppliedPriceListName,
+                suggested.AppliedMinQuantity,
+                tenant.HasPermission(SalesPermissions.PricesOverride));
+        }, ct);
+
     public Task<SaleResponse> ConfirmAsync(ConfirmSaleRequest request, CancellationToken ct) =>
         ConfirmCoreAsync(request, null, ct);
 
@@ -44,7 +76,7 @@ public sealed partial class SaleService(
         IReadOnlyList<OrderPriceSnapshot>? priceSnapshots, CancellationToken ct)
     {
         var tenantId = tenant.RequireTenantId();
-        if (request.Lines.Count == 0)
+        if (request.Lines is not { Count: > 0 } || request.Lines.Any(line => line is null))
             throw new DomainException("sale_no_lines", "La venta debe tener al menos una línea.");
         if (priceSnapshots is not null && priceSnapshots.Count != request.Lines.Count)
             throw new DomainException("sales_order_price_snapshot_invalid", "Los precios aprobados no corresponden a las líneas entregadas.");
@@ -53,7 +85,9 @@ public sealed partial class SaleService(
 
         return await db.InSharedTenantTransactionAsync(sharedTransaction, async transactionCt =>
         {
-            var existing = await db.Sales.Include(s => s.Lines)
+            var existing = await db.Sales
+                .Include(s => s.Lines).ThenInclude(l => l.Components)
+                .AsSplitQuery()
                 .SingleOrDefaultAsync(s => s.IdempotencyKey == request.IdempotencyKey.Trim(), transactionCt);
             if (existing is not null)
                 return ToResponse(existing);
@@ -70,21 +104,69 @@ public sealed partial class SaleService(
             if (catalogById.Count != ids.Length)
                 throw new DomainException("sale_article_unavailable", "Uno o más artículos no existen o no están activos en esta empresa.");
 
+            foreach (var lineReq in request.Lines)
+            {
+                if (lineReq.Quantity <= 0m || decimal.Round(lineReq.Quantity, 4) != lineReq.Quantity)
+                    throw new DomainException("sale_quantity_invalid", "La cantidad debe ser mayor que cero y tener máximo 4 decimales.");
+                var p = catalogById[lineReq.ProductId];
+                if (!p.IsActive)
+                    throw new DomainException("sale_article_inactive", $"El artículo '{p.Name}' está inactivo.");
+            }
+
             var saleDate = request.SaleDate ?? DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+            var suggestedPrices = priceSnapshots is null
+                ? await priceLists.ResolveSuggestedPricesAsync(
+                    request.Lines.Select(l => new SuggestedPriceQuery(l.ProductId, l.Quantity, saleDate, customer.PriceListId)).ToArray(),
+                    transactionCt)
+                : null;
+
             var sale = Sale.Create(Guid.CreateVersion7(), tenantId, $"V-{Guid.CreateVersion7():N}".Substring(0, 30),
                 customer.Name, customer.Id, saleDate, request.IdempotencyKey, clock.GetUtcNow(), tenant.UserId,
                 request.IsCredit, request.DueDate);
             db.Sales.Add(sale);
 
             var taxCatalog = await taxRates.GetCatalogAsync(transactionCt);
+            var stockDemands = new List<StockDemandItem>();
             decimal subtotal = 0m;
             decimal taxTotal = 0m;
             for (var index = 0; index < request.Lines.Count; index++)
             {
                 var lineRequest = request.Lines[index];
                 var product = catalogById[lineRequest.ProductId];
-                if (!product.IsActive)
-                    throw new DomainException("sale_article_inactive", $"El artículo '{product.Name}' está inactivo.");
+                var suggested = suggestedPrices?[index];
+                var suggestedUnitPrice = priceSnapshots?[index].UnitPrice ?? suggested?.UnitPrice ?? product.Price;
+
+                decimal price;
+                var priceOverridden = false;
+                if (priceSnapshots is not null)
+                {
+                    price = priceSnapshots[index].UnitPrice;
+                }
+                else if (lineRequest.UnitPrice is { } requestedPrice)
+                {
+                    if (requestedPrice < 0m || decimal.Round(requestedPrice, 4) != requestedPrice)
+                        throw new DomainException("sale_price_invalid", "El precio no puede ser negativo y admite máximo 4 decimales.");
+
+                    if (requestedPrice != suggestedUnitPrice)
+                    {
+                        if (!tenant.HasPermission(SalesPermissions.PricesOverride))
+                        {
+                            throw new ForbiddenException("sale_price_override_forbidden",
+                                "No tiene permiso para modificar el precio sugerido en la venta.");
+                        }
+
+                        price = requestedPrice;
+                        priceOverridden = true;
+                    }
+                    else
+                    {
+                        price = suggestedUnitPrice;
+                    }
+                }
+                else
+                {
+                    price = suggestedUnitPrice;
+                }
 
                 var taxCode = product.VatTreatment switch
                 {
@@ -94,12 +176,74 @@ public sealed partial class SaleService(
                 var taxRate = priceSnapshots is null
                     ? taxCatalog.Resolve(TaxKind.Iva, taxCode, saleDate).Percentage
                     : priceSnapshots[index].TaxRate;
-                var price = priceSnapshots is null ? product.Price : priceSnapshots[index].UnitPrice;
                 var salesProduct = priceSnapshots is null
                     ? product
                     : product with { Code = priceSnapshots[index].Sku, Name = priceSnapshots[index].Name };
-                var line = SaleLine.Create(tenantId, sale.Id, salesProduct, lineRequest.Quantity, price,
-                    lineRequest.Discount, taxRate);
+                var line = SaleLine.Create(
+                    tenantId,
+                    sale.Id,
+                    salesProduct,
+                    lineRequest.Quantity,
+                    price,
+                    lineRequest.Discount,
+                    taxRate,
+                    suggested?.AppliedPriceListId,
+                    suggested?.AppliedPriceListCode,
+                    suggestedUnitPrice,
+                    priceOverridden);
+
+                if (product.IsKit)
+                {
+                    if (lineRequest.Lots is { Count: > 0 } || lineRequest.SerialNumbers is { Count: > 0 })
+                    {
+                        throw new DomainException("sale_kit_direct_tracking_not_allowed",
+                            "Un kit no tiene lotes ni números de serie propios; se descuentan sus componentes.");
+                    }
+
+                    if (product.KitComponents is not { Count: > 0 })
+                    {
+                        throw new DomainException("sale_kit_empty", $"El kit '{product.Name}' no tiene componentes configurados.");
+                    }
+
+                    foreach (var comp in product.KitComponents)
+                    {
+                        if (!comp.IsActive)
+                        {
+                            throw new DomainException("sale_kit_component_inactive",
+                                $"El componente '{comp.Name}' del kit '{product.Name}' está inactivo.");
+                        }
+
+                        var totalCompQty = lineRequest.Quantity * comp.Quantity;
+                        if (totalCompQty <= 0m || decimal.Round(totalCompQty, 4) != totalCompQty)
+                        {
+                            throw new DomainException("sale_kit_component_quantity_scale",
+                                $"La cantidad resultante del componente '{comp.Name}' supera los 4 decimales permitidos.");
+                        }
+
+                        line.AddComponent(SaleLineComponent.Create(
+                            tenantId, sale.Id, line.Id, comp.ComponentProductId, comp.Code, comp.Name, comp.Quantity, totalCompQty));
+                        if (!comp.TracksInventory || comp.TrackingMode == InventoryTrackingMode.Serial)
+                        {
+                            throw new DomainException("sale_kit_component_tracking_invalid",
+                                $"El componente '{comp.Name}' no admite el despacho como parte del kit.");
+                        }
+
+                        stockDemands.Add(new StockDemandItem(
+                            line.Id, comp.ComponentProductId, totalCompQty, comp.TrackingMode, null, null, FromKit: true));
+                    }
+                }
+                else if (product.TracksInventory)
+                {
+                    stockDemands.Add(new StockDemandItem(
+                        line.Id,
+                        product.ProductId,
+                        lineRequest.Quantity,
+                        product.TrackingMode,
+                        ToInventoryLots(lineRequest.Lots),
+                        lineRequest.SerialNumbers,
+                        FromKit: false));
+                }
+
                 sale.AddLine(line);
                 subtotal += decimal.Round(line.Quantity * line.UnitPrice - line.Discount, 2);
                 taxTotal += line.TaxAmount;
@@ -123,21 +267,34 @@ public sealed partial class SaleService(
             if (taxTotal > 0m)
                 requiredAccountFunctions.Add(PostingAccountFunction.VatPayable);
 
-            // Una línea de inventario por artículo mantiene el vínculo con la línea comercial trazable.
-            var inventoryLines = request.Lines
-                .Where(l => catalogById[l.ProductId].TracksInventory)
-                .GroupBy(l => l.ProductId)
+            var inventoryLines = stockDemands
+                .GroupBy(d => d.ProductId)
                 .Select(g =>
                 {
-                    if (catalogById[g.Key].TrackingMode != InventoryTrackingMode.None && g.Count() > 1)
+                    var mode = g.First().TrackingMode;
+                    if (mode != InventoryTrackingMode.None)
                     {
-                        throw new DomainException("sale_tracking_duplicate_product",
-                            "Agrupe las unidades de cada artículo con trazabilidad en una sola línea de venta.");
+                        if (g.Count(d => !d.FromKit) > 1)
+                        {
+                            throw new DomainException("sale_tracking_duplicate_product",
+                                "Agrupe las unidades de cada artículo con trazabilidad en una sola línea de venta.");
+                        }
+
+                        if (g.Any(d => d.FromKit) && g.Any(d => d.Lots is { Length: > 0 } || d.SerialNumbers is { Count: > 0 }))
+                        {
+                            throw new DomainException("sale_kit_component_explicit_tracking_conflict",
+                                "Cuando un artículo con lotes se vende también dentro de un kit, deje la selección de lotes en modo automático FEFO.");
+                        }
                     }
 
-                    return new InventoryMovementLine(g.Key, g.Sum(l => l.Quantity), null,
-                        g.SelectMany(l => ToInventoryLots(l.Lots) ?? []).ToArray(),
-                        g.SelectMany(l => l.SerialNumbers ?? []).ToArray());
+                    var lots = g.SelectMany(d => d.Lots ?? []).ToArray();
+                    var serials = g.SelectMany(d => d.SerialNumbers ?? []).ToArray();
+                    return new InventoryMovementLine(
+                        g.Key,
+                        g.Sum(d => d.Quantity),
+                        null,
+                        lots.Length > 0 ? lots : null,
+                        serials.Length > 0 ? serials : null);
                 })
                 .ToArray();
             if (inventoryLines.Length > 0)
@@ -161,6 +318,7 @@ public sealed partial class SaleService(
                     $"sales:invoice:{sale.Id:D}", "sales", "invoice", sale.Id, request.WarehouseId,
                     InventoryMovementKind.Salida, saleDate,
                     inventoryLines), transactionCt);
+                CaptureSaleLots(sale, stockDemands, stockResult);
             }
 
             var postingLines = new List<PostingLine>
@@ -254,7 +412,10 @@ public sealed partial class SaleService(
     public Task<SaleResponse> GetAsync(Guid id, CancellationToken ct) =>
         db.InTenantTransactionAsync(async token =>
         {
-            var sale = await db.Sales.Include(s => s.Lines).AsNoTracking()
+            var sale = await db.Sales
+                .Include(s => s.Lines).ThenInclude(l => l.Components)
+                .AsSplitQuery()
+                .AsNoTracking()
                 .SingleOrDefaultAsync(s => s.Id == id, token) ?? throw new NotFoundException("Venta", id);
             return ToResponse(sale);
         }, ct);
@@ -263,7 +424,9 @@ public sealed partial class SaleService(
         Guid? customerId = null, string? status = null) =>
         db.InTenantTransactionAsync(async token =>
         {
-            IQueryable<Sale> query = db.Sales.AsNoTracking().Include(s => s.Lines);
+            IQueryable<Sale> query = db.Sales.AsNoTracking()
+                .Include(s => s.Lines).ThenInclude(l => l.Components)
+                .AsSplitQuery();
             if (customerId is not null)
                 query = query.Where(s => s.CustomerId == customerId);
             if (!string.IsNullOrWhiteSpace(status))
@@ -386,6 +549,35 @@ public sealed partial class SaleService(
         sale.Id, sale.Number, sale.CustomerName, sale.CustomerId, sale.SaleDate, sale.Status.ToString(),
         sale.Subtotal, sale.TaxTotal, sale.Total, sale.ElectronicStatus, sale.StockMovementId, sale.JournalEntryId,
         sale.InvoiceSequential, sale.AccessKey, sale.EstablishmentCode, sale.EmissionPointCode,
-        sale.Lines.Select(l => new SaleLineResponse(l.Id, l.ProductId, l.Sku, l.Name, l.Quantity,
-            l.UnitPrice, l.Discount, l.TaxRate, l.TaxAmount, l.LineTotal)).ToList(), sale.IsCredit, sale.DueDate, sale.FiscalDocument);
+        sale.Lines.Select(l => new SaleLineResponse(
+            l.Id,
+            l.ProductId,
+            l.Sku,
+            l.Name,
+            l.Quantity,
+            l.UnitPrice,
+            l.Discount,
+            l.TaxRate,
+            l.TaxAmount,
+            l.LineTotal,
+            l.PriceListId,
+            l.PriceListCode,
+            l.SuggestedUnitPrice,
+            l.PriceOverridden,
+            l.Components.Count > 0
+                ? l.Components
+                    .OrderBy(c => c.ComponentSku, StringComparer.Ordinal)
+                    .Select(c => new SaleLineComponentResponse(c.ComponentProductId, c.ComponentSku, c.ComponentName, c.QuantityPerKit, c.TotalQuantity))
+                    .ToList()
+                : null)).ToList(),
+        sale.IsCredit, sale.DueDate, sale.FiscalDocument);
+
+    private sealed record StockDemandItem(
+        Guid SaleLineId,
+        Guid ProductId,
+        decimal Quantity,
+        InventoryTrackingMode TrackingMode,
+        InventoryLotAllocation[]? Lots,
+        IReadOnlyList<string>? SerialNumbers,
+        bool FromKit);
 }

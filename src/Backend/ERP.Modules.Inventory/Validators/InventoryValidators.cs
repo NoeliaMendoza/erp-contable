@@ -36,7 +36,7 @@ public sealed class SaveProductRequestValidator : AbstractValidator<SaveProductR
             .Must(n => !string.IsNullOrWhiteSpace(n)).WithMessage("Ingrese el nombre.")
             .Must(n => n.Trim().Length <= Product.NameMaxLength).WithMessage($"El nombre admite como máximo {Product.NameMaxLength} caracteres.");
         RuleFor(x => x.Kind).Must(k => KindParser.TryParse(k, out _))
-            .WithMessage("El tipo debe ser Product (producto) o Service (servicio).");
+            .WithMessage("El tipo debe ser Product (producto), Service (servicio) o Kit (kit comercial).");
         RuleFor(x => x.UnitId).NotEmpty().WithMessage("Seleccione una unidad de medida.");
         RuleFor(x => x.Price).Cascade(CascadeMode.Stop)
             .GreaterThanOrEqualTo(0).WithMessage("El precio no puede ser negativo.")
@@ -58,7 +58,9 @@ public sealed class SaveProductRequestValidator : AbstractValidator<SaveProductR
             .When(x => x.Cost is not null);
         RuleFor(x => x.TracksInventory)
             .Must((request, tracks) => tracks != true || !KindParser.TryParse(request.Kind, out var kind) || kind != ProductKind.Service)
-            .WithMessage("Un servicio no controla inventario.");
+            .WithMessage("Un servicio no controla inventario.")
+            .Must((request, tracks) => tracks != true || !KindParser.TryParse(request.Kind, out var kind) || kind != ProductKind.Kit)
+            .WithMessage("Un kit no tiene saldo propio ni controla inventario directo.");
         RuleFor(x => x.MinStock!.Value).Cascade(CascadeMode.Stop)
             .GreaterThanOrEqualTo(0).WithMessage("El stock mínimo no puede ser negativo.")
             .Must(m => decimal.Round(m, Product.QuantityScale) == m).WithMessage($"El stock mínimo admite como máximo {Product.QuantityScale} decimales.")
@@ -76,9 +78,50 @@ public sealed class SaveProductRequestValidator : AbstractValidator<SaveProductR
             .WithMessage("Solo los artículos que controlan inventario pueden configurar trazabilidad por lote o serie.");
     }
 
-    /// <summary>Mismo valor por defecto que el dominio: producto controla inventario, servicio no.</summary>
+    /// <summary>Mismo valor por defecto que el dominio: solo Product controla inventario por defecto.</summary>
     private static bool ResolvesTracking(SaveProductRequest request) =>
-        request.TracksInventory ?? !(KindParser.TryParse(request.Kind, out var kind) && kind == ProductKind.Service);
+        request.TracksInventory ?? (KindParser.TryParse(request.Kind, out var kind) && kind == ProductKind.Product);
+}
+
+public sealed class GenerateVariantsRequestValidator : AbstractValidator<GenerateVariantsRequest>
+{
+    public GenerateVariantsRequestValidator()
+    {
+        RuleFor(x => x.BaseSku).Cascade(CascadeMode.Stop)
+            .Must(s => !string.IsNullOrWhiteSpace(s)).WithMessage("Ingrese el SKU base.")
+            .Must(s => s.Trim().Length <= Product.SkuMaxLength).WithMessage($"El SKU base admite como máximo {Product.SkuMaxLength} caracteres.")
+            .Must(s => CodePattern.IsCode(s)).WithMessage("El SKU base solo admite letras, números, punto, guion y guion bajo.");
+        RuleFor(x => x.BaseName).Cascade(CascadeMode.Stop)
+            .Must(n => !string.IsNullOrWhiteSpace(n)).WithMessage("Ingrese el nombre base.")
+            .Must(n => n.Trim().Length <= Product.NameMaxLength).WithMessage($"El nombre base admite como máximo {Product.NameMaxLength} caracteres.");
+        RuleFor(x => x.UnitId).NotEmpty().WithMessage("Seleccione una unidad de medida.");
+        RuleFor(x => x.Price).Cascade(CascadeMode.Stop)
+            .GreaterThanOrEqualTo(0).WithMessage("El precio no puede ser negativo.")
+            .Must(p => decimal.Round(p, Product.PriceScale) == p)
+            .WithMessage($"El precio admite como máximo {Product.PriceScale} decimales.");
+        RuleFor(x => x.VatTreatment).Must(v => VatTreatmentParser.TryParse(v, out _))
+            .WithMessage("Seleccione el tratamiento de IVA: Standard, ZeroRated, Exempt o NotSubject.");
+        RuleFor(x => x.Attributes)
+            .Must(a => a is { Count: > 0 }).WithMessage("Seleccione al menos un atributo con valores para generar variantes.");
+    }
+}
+
+public sealed class SavePriceListRequestValidator : AbstractValidator<SavePriceListRequest>
+{
+    public SavePriceListRequestValidator()
+    {
+        RuleFor(x => x.Code).Cascade(CascadeMode.Stop)
+            .Must(c => !string.IsNullOrWhiteSpace(c)).WithMessage("Ingrese el código de la lista de precios.")
+            .Must(c => c.Trim().Length <= PriceList.CodeMaxLength).WithMessage($"El código admite como máximo {PriceList.CodeMaxLength} caracteres.")
+            .Must(c => CodePattern.IsCode(c)).WithMessage("El código solo admite letras, números, punto, guion y guion bajo.");
+        RuleFor(x => x.Name).Cascade(CascadeMode.Stop)
+            .Must(n => !string.IsNullOrWhiteSpace(n)).WithMessage("Ingrese el nombre de la lista de precios.")
+            .Must(n => n.Trim().Length <= PriceList.NameMaxLength).WithMessage($"El nombre admite como máximo {PriceList.NameMaxLength} caracteres.");
+        RuleFor(x => x.Description)
+            .Must(d => d!.Trim().Length <= PriceList.DescriptionMaxLength)
+            .WithMessage($"La descripción admite como máximo {PriceList.DescriptionMaxLength} caracteres.")
+            .When(x => x.Description is not null);
+    }
 }
 
 public sealed class SaveCategoryRequestValidator : AbstractValidator<SaveCategoryRequest>

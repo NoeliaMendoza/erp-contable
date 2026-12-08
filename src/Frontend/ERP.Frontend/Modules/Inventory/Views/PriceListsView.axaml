@@ -1,0 +1,195 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ERP.Frontend.Modules.Inventory.ViewModels"
+             xmlns:inv="using:ERP.Frontend.Modules.Inventory"
+             xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             x:Class="ERP.Frontend.Modules.Inventory.Views.PriceListsView"
+             x:DataType="vm:PriceListsViewModel">
+  <StackPanel Spacing="16">
+    <DockPanel>
+      <Button DockPanel.Dock="Right" Content="Actualizar" Command="{Binding LoadCommand}" />
+      <TextBlock Classes="h1" Text="Listas de precios" />
+    </DockPanel>
+    <TextBlock Classes="muted" TextWrapping="Wrap"
+               Text="Listas comerciales con vigencia opcional y escalas de precio por artículo y cantidad mínima. Se asignan a clientes en Ventas." />
+
+    <controls:FeedbackBar IsBusy="{Binding IsBusy}"
+                          ErrorMessage="{Binding ErrorMessage}"
+                          SuccessMessage="{Binding SuccessMessage}"
+                          RetryCommand="{Binding LoadCommand}" />
+
+    <Border Classes="card" IsVisible="{Binding CanWrite}">
+      <StackPanel Spacing="8">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="Cancelar" Command="{Binding NewPriceListCommand}" />
+          <TextBlock Classes="h2" Text="{Binding FormTitle}" />
+        </DockPanel>
+        <Grid ColumnDefinitions="1.2*,2*,1.4*,1.4*" ColumnSpacing="8">
+          <controls:FormField Grid.Column="0" Label="Código">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding Code}" PlaceholderText="MAYORISTA" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Grid.Column="1" Label="Nombre">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding Name}" PlaceholderText="Precios al por mayor" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Grid.Column="2" Label="Vigente desde (AAAA-MM-DD)">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding ValidFromText}" PlaceholderText="2026-01-01" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Grid.Column="3" Label="Vigente hasta (AAAA-MM-DD)">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding ValidToText}" PlaceholderText="2026-12-31" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+        </Grid>
+        <controls:FormField Label="Descripción (opcional)">
+          <controls:FormField.FieldContent>
+            <TextBox Text="{Binding Description}" PlaceholderText="Condiciones comerciales de la lista" />
+          </controls:FormField.FieldContent>
+        </controls:FormField>
+        <TextBlock FontWeight="SemiBold" Text="Escalas por artículo y cantidad mínima" />
+        <Grid ColumnDefinitions="2.5*,1*,1*,Auto" ColumnSpacing="8">
+          <controls:FormField Grid.Column="0" Label="Artículo">
+            <controls:FormField.FieldContent>
+              <ComboBox ItemsSource="{Binding Products}" SelectedItem="{Binding SelectedTierProduct}" HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="inv:ProductItem">
+                    <TextBlock Text="{Binding Name}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Grid.Column="1" Label="Desde cantidad">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding TierMinQuantityText}" PlaceholderText="10" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Grid.Column="2" Label="Precio unitario (USD)">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding TierUnitPriceText}" PlaceholderText="4,50" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <Button Grid.Column="3" Content="Agregar escala" Command="{Binding AddTierCommand}" VerticalAlignment="Bottom" />
+        </Grid>
+        <ItemsControl ItemsSource="{Binding FormTiers}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:PriceTierDraft">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,2">
+                <TextBlock Text="{Binding Display}" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Content="Quitar" CommandParameter="{Binding}"
+                        Command="{Binding $parent[UserControl].((vm:PriceListsViewModel)DataContext).RemoveTierCommand}" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Button Classes="primary" Content="Guardar lista" Command="{Binding SaveCommand}" HorizontalAlignment="Right" />
+      </StackPanel>
+    </Border>
+
+    <Border Classes="card">
+      <StackPanel Spacing="8">
+        <TextBlock Classes="h2" Text="Consultar precio sugerido" />
+        <Grid ColumnDefinitions="1.6*,1.8*,0.8*,1.2*,Auto" ColumnSpacing="8">
+          <controls:FormField Grid.Column="0" Label="Lista (opcional)">
+            <controls:FormField.FieldContent>
+              <ComboBox ItemsSource="{Binding PriceLists}" SelectedItem="{Binding SimPriceList}" HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="inv:PriceListRecord">
+                    <TextBlock Text="{Binding Display}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Grid.Column="1" Label="Artículo">
+            <controls:FormField.FieldContent>
+              <ComboBox ItemsSource="{Binding Products}" SelectedItem="{Binding SimProduct}" HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="inv:ProductItem">
+                    <TextBlock Text="{Binding Name}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Grid.Column="2" Label="Cantidad">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding SimQuantityText}" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Grid.Column="3" Label="Fecha (AAAA-MM-DD)">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding SimDateText}" PlaceholderText="Hoy" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <Button Grid.Column="4" Content="Calcular" Command="{Binding SimulateSuggestedPriceCommand}" VerticalAlignment="Bottom" />
+        </Grid>
+        <TextBlock Text="{Binding SimResultLabel}" IsVisible="{Binding SimResultLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      </StackPanel>
+    </Border>
+
+    <controls:ConfirmationDialog IsVisible="{Binding PendingToggle, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                 Title="Cambiar estado"
+                                 Message="{Binding PendingToggle.Code, StringFormat='¿Cambiar el estado de la lista {0}?'}"
+                                 IsBusy="{Binding IsBusy}"
+                                 ErrorMessage="{Binding ErrorMessage}"
+                                 ConfirmCommand="{Binding ConfirmToggleCommand}"
+                                 CancelCommand="{Binding CancelToggleCommand}" />
+
+    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+      <controls:SearchBox Grid.Column="0" SearchText="{Binding Search, Mode=TwoWay}"
+                          PlaceholderText="Buscar por código o nombre"
+                          ClearCommand="{Binding ClearSearchCommand}" />
+      <CheckBox Grid.Column="1" Content="Incluir inactivas" IsChecked="{Binding IncludeInactive}" />
+      <Button Grid.Column="2" Content="Buscar" Command="{Binding SearchNowCommand}" />
+    </Grid>
+
+    <Border Classes="card">
+      <StackPanel Spacing="6">
+        <controls:EmptyState IsVisible="{Binding IsEmpty}"
+                             Title="No hay listas de precios"
+                             Message="Cree una lista de precios para asignarla a clientes con escalas por cantidad." />
+        <ItemsControl ItemsSource="{Binding PriceLists}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="inv:PriceListRecord">
+              <StackPanel Spacing="3" Margin="0,4">
+                <Grid ColumnDefinitions="1.2*,2*,1.8*,1*,Auto" ColumnSpacing="8">
+                  <TextBlock Grid.Column="0" FontWeight="SemiBold" Text="{Binding Code}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Classes="muted small" Text="{Binding ValidityLabel}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="3" Classes="muted" Text="{Binding Status}" VerticalAlignment="Center" />
+                  <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6"
+                              IsVisible="{Binding $parent[UserControl].((vm:PriceListsViewModel)DataContext).CanWrite}">
+                    <Button Content="Editar" CommandParameter="{Binding}"
+                            Command="{Binding $parent[UserControl].((vm:PriceListsViewModel)DataContext).EditCommand}" />
+                    <Button Content="Activar / desactivar" CommandParameter="{Binding}"
+                            Command="{Binding $parent[UserControl].((vm:PriceListsViewModel)DataContext).AskToggleCommand}" />
+                  </StackPanel>
+                </Grid>
+                <ItemsControl ItemsSource="{Binding Items}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="inv:PriceListTierItem">
+                      <TextBlock Classes="muted small" Text="{Binding Display}" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
+
+    <controls:PaginationBar CurrentPage="{Binding Page}"
+                            TotalPages="{Binding TotalPages}"
+                            CanGoPrevious="{Binding CanGoPrevious}"
+                            CanGoNext="{Binding CanGoNext}"
+                            PreviousCommand="{Binding PreviousPageCommand}"
+                            NextCommand="{Binding NextPageCommand}" />
+  </StackPanel>
+</UserControl>

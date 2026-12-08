@@ -122,6 +122,8 @@ public sealed class Sale : ITenantOwned
 
 public sealed class SaleLine
 {
+    private readonly List<SaleLineComponent> _components = [];
+
     private SaleLine() { }
     public Guid Id { get; private set; }
     public Guid TenantId { get; private set; }
@@ -135,9 +137,28 @@ public sealed class SaleLine
     public decimal TaxRate { get; private set; }
     public decimal TaxAmount { get; private set; }
     public decimal LineTotal { get; private set; }
+    public Guid? PriceListId { get; private set; }
+    public string? PriceListCode { get; private set; }
+    public decimal SuggestedUnitPrice { get; private set; }
+    public bool PriceOverridden { get; private set; }
+    public IReadOnlyList<SaleLineComponent> Components => _components;
 
-    public static SaleLine Create(Guid tenantId, Guid saleId, ProductSummary product, decimal quantity, decimal unitPrice,
-        decimal discount, decimal taxRate)
+    public string? LotAllocationsJson { get; internal set; }
+
+    internal void AddComponent(SaleLineComponent component) => _components.Add(component);
+
+    public static SaleLine Create(
+        Guid tenantId,
+        Guid saleId,
+        ProductSummary product,
+        decimal quantity,
+        decimal unitPrice,
+        decimal discount,
+        decimal taxRate,
+        Guid? priceListId = null,
+        string? priceListCode = null,
+        decimal? suggestedUnitPrice = null,
+        bool priceOverridden = false)
     {
         if (quantity <= 0 || decimal.Round(quantity, 4) != quantity)
             throw new DomainException("sale_quantity_invalid", "La cantidad debe ser mayor que cero y tener máximo 4 decimales.");
@@ -163,6 +184,47 @@ public sealed class SaleLine
             TaxRate = taxRate,
             TaxAmount = taxAmount,
             LineTotal = baseAmount + taxAmount,
+            PriceListId = priceListId == Guid.Empty ? null : priceListId,
+            PriceListCode = string.IsNullOrWhiteSpace(priceListCode) ? null : priceListCode.Trim(),
+            SuggestedUnitPrice = suggestedUnitPrice ?? unitPrice,
+            PriceOverridden = priceOverridden,
         };
     }
+}
+
+public sealed class SaleLineComponent : ITenantOwned
+{
+    private SaleLineComponent() { }
+
+    public Guid Id { get; private set; }
+    public Guid TenantId { get; private set; }
+    public Guid SaleId { get; private set; }
+    public Guid SaleLineId { get; private set; }
+    public Guid ComponentProductId { get; private set; }
+    public string ComponentSku { get; private set; } = string.Empty;
+    public string ComponentName { get; private set; } = string.Empty;
+    public decimal QuantityPerKit { get; private set; }
+    public decimal TotalQuantity { get; private set; }
+
+    internal static SaleLineComponent Create(
+        Guid tenantId,
+        Guid saleId,
+        Guid saleLineId,
+        Guid componentProductId,
+        string componentSku,
+        string componentName,
+        decimal quantityPerKit,
+        decimal totalQuantity) =>
+        new()
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            SaleId = saleId,
+            SaleLineId = saleLineId,
+            ComponentProductId = componentProductId,
+            ComponentSku = componentSku,
+            ComponentName = componentName,
+            QuantityPerKit = quantityPerKit,
+            TotalQuantity = totalQuantity,
+        };
 }
