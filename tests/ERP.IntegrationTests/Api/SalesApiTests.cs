@@ -317,11 +317,12 @@ public sealed class SalesApiTests(PostgresFixture db)
     [Fact]
     public async Task Fallo_contable_revierte_entrega_venta_y_movimiento_de_inventario()
     {
+        var deliveryDate = new DateOnly(2074, 3, 15);
         var codes = CreatePostingAccountCodes();
         await using var api = new ErpApiFactory(db);
         using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
         await CreatePostingAccountsAsync(andina, codes);
-        var period = await CreatePeriodAsync(andina, 2032, 3);
+        var period = await CreatePeriodAsync(andina, deliveryDate.Year, deliveryDate.Month);
         await ClosePeriodAsync(andina, period.Id);
         var (product, warehouse) = await CreateStockedProductAsync(api, andina);
         var customer = await CreateCustomerAsync(andina);
@@ -335,8 +336,6 @@ public sealed class SalesApiTests(PostgresFixture db)
             new ConvertProformaRequest(), Ct);
         Assert.Equal(HttpStatusCode.OK, conversion.StatusCode);
         var order = (await conversion.Content.ReadFromJsonAsync<SalesOrderResponse>(Ct))!;
-        var deliveryDate = new DateOnly(2032, 3, 15);
-
         using var delivery = await andina.PostAsJsonAsync($"/api/v1/sales/orders/{order.Id:D}/deliveries",
             new ConfirmSalesOrderDeliveryRequest($"closed-period:{Guid.NewGuid():D}", warehouse.Id, deliveryDate,
                 [new DeliveryLineRequest(order.Lines[0].Id, 1m)]), Ct);
