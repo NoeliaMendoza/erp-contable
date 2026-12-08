@@ -86,7 +86,9 @@ public sealed class SalesProformaLine : ITenantOwned
         string sku, string name, bool tracksInventory, decimal quantity, decimal unitPrice, decimal discount, decimal taxRate)
     {
         if (quantity <= 0m || decimal.Round(quantity, 4) != quantity)
+        {
             throw new DomainException("sales_proforma_quantity_invalid", "La cantidad debe ser mayor que cero y admite hasta 4 decimales.");
+        }
         if (unitPrice < 0m || decimal.Round(unitPrice, 4) != unitPrice || discount < 0m
             || decimal.Round(discount, 2) != discount || taxRate < 0m)
             throw new DomainException("sales_proforma_amount_invalid", "El precio, descuento o impuesto de la línea no es válido.");

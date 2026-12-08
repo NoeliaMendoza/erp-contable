@@ -117,6 +117,24 @@ public sealed class SalesApiTests(PostgresFixture db)
         Assert.Equal(first.SaleId, retry.SaleId);
         Assert.Equal(first.StockMovementId, retry.StockMovementId);
 
+        var alteredRetryRequest = firstRequest with
+        {
+            Lines = [new DeliveryLineRequest(order.Lines[0].Id, 2m)],
+        };
+        using var alteredRetry = await andina.PostAsJsonAsync(
+            $"/api/v1/sales/orders/{order.Id:D}/deliveries", alteredRetryRequest, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, alteredRetry.StatusCode);
+        Assert.Equal("sales_delivery_idempotency_conflict", (await alteredRetry.Content
+            .ReadFromJsonAsync<Dictionary<string, System.Text.Json.JsonElement>>(Ct))!["code"].GetString());
+
+        var duplicateLineRequest = new ConfirmSalesOrderDeliveryRequest("delivery:duplicate-line", warehouse.Id, today,
+            [new DeliveryLineRequest(order.Lines[0].Id, 1m), new DeliveryLineRequest(order.Lines[0].Id, 1m)]);
+        using var duplicateLineResponse = await andina.PostAsJsonAsync(
+            $"/api/v1/sales/orders/{order.Id:D}/deliveries", duplicateLineRequest, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, duplicateLineResponse.StatusCode);
+        Assert.Equal("sales_delivery_duplicate_lines", (await duplicateLineResponse.Content
+            .ReadFromJsonAsync<Dictionary<string, System.Text.Json.JsonElement>>(Ct))!["code"].GetString());
+
         var overdelivery = new ConfirmSalesOrderDeliveryRequest("delivery:over", warehouse.Id, today,
             [new DeliveryLineRequest(order.Lines[0].Id, 3m)]);
         using var overdeliveryResponse = await andina.PostAsJsonAsync(
@@ -179,6 +197,85 @@ public sealed class SalesApiTests(PostgresFixture db)
         Assert.Equal("Se requiere autorización comercial", result.ReviewReason);
         Assert.NotNull(result.ReviewedBy);
         Assert.NotNull(result.ReviewedAtUtc);
+    }
+
+    [Fact]
+    public async Task Proforma_detalle_listado_conversion_reintento_y_aprobacion()
+    {
+        await using var api = new ErpApiFactory(db, new Dictionary<string, string>
+        {
+            ["Sales:Orders:ApprovalLimit"] = "10",
+        });
+        using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var (product, _) = await CreateStockedProductAsync(api, andina);
+        var customer = await CreateCustomerAsync(andina);
+        using var quoteResponse = await andina.PostAsJsonAsync("/api/v1/sales/proformas",
+            new CreateProformaRequest(customer.Id, today.AddDays(5),
+                [new ProformaLineRequest(product.Id, 3m)]), Ct);
+        Assert.Equal(HttpStatusCode.OK, quoteResponse.StatusCode);
+        var proforma = (await quoteResponse.Content.ReadFromJsonAsync<ProformaResponse>(Ct))!;
+
+        using var detailResponse = await andina.GetAsync($"/api/v1/sales/proformas/{proforma.Id:D}", Ct);
+        var detail = (await detailResponse.Content.ReadFromJsonAsync<ProformaResponse>(Ct))!;
+        Assert.Equal(proforma.Id, detail.Id);
+        Assert.Single(detail.Lines);
+        var proformaPage = await andina.GetFromJsonAsync<PagedResult<ProformaListItem>>(
+            "/api/v1/sales/proformas?page=1&pageSize=20", Ct);
+        Assert.Contains(proforma.Id, proformaPage!.Items.Select(item => item.Id));
+
+        using var conversion = await andina.PostAsJsonAsync($"/api/v1/sales/proformas/{proforma.Id:D}/convert",
+            new ConvertProformaRequest(), Ct);
+        Assert.Equal(HttpStatusCode.OK, conversion.StatusCode);
+        var order = (await conversion.Content.ReadFromJsonAsync<SalesOrderResponse>(Ct))!;
+        Assert.Equal("PendienteAprobacion", order.Status);
+
+        using var retry = await andina.PostAsJsonAsync($"/api/v1/sales/proformas/{proforma.Id:D}/convert",
+            new ConvertProformaRequest(), Ct);
+        var retried = (await retry.Content.ReadFromJsonAsync<SalesOrderResponse>(Ct))!;
+        Assert.Equal(order.Id, retried.Id);
+        var orderPage = await andina.GetFromJsonAsync<PagedResult<SalesOrderListItem>>(
+            "/api/v1/sales/orders?page=1&pageSize=20", Ct);
+        Assert.Contains(order.Id, orderPage!.Items.Select(item => item.Id));
+
+        using var approval = await andina.PostAsJsonAsync($"/api/v1/sales/orders/{order.Id:D}/approve",
+            new ReviewSalesOrderRequest("Autorizado por el supervisor"), Ct);
+        Assert.Equal(HttpStatusCode.OK, approval.StatusCode);
+        var approved = (await approval.Content.ReadFromJsonAsync<SalesOrderResponse>(Ct))!;
+        Assert.Equal("Aprobado", approved.Status);
+        Assert.Equal("Aprobado", approved.ReviewDecision);
+        Assert.Equal("Autorizado por el supervisor", approved.ReviewReason);
+        Assert.NotNull(approved.ReviewedBy);
+        Assert.NotNull(approved.ReviewedAtUtc);
+        using var orderDetail = await andina.GetAsync($"/api/v1/sales/orders/{order.Id:D}", Ct);
+        Assert.Equal(order.Id, (await orderDetail.Content.ReadFromJsonAsync<SalesOrderResponse>(Ct))!.Id);
+        await AssertNoOrderSaleOrMovementAsync(api, customer.Id, []);
+    }
+
+    [Fact]
+    public async Task Proforma_rechaza_vigencia_vencida_líneas_vacías_y_cliente_inexistente()
+    {
+        await using var api = new ErpApiFactory(db);
+        using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var customer = await CreateCustomerAsync(andina);
+        var line = new ProformaLineRequest(Guid.NewGuid(), 1m);
+
+        using var expired = await andina.PostAsJsonAsync("/api/v1/sales/proformas",
+            new CreateProformaRequest(customer.Id, today.AddDays(-1), [line]), Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, expired.StatusCode);
+        Assert.Equal("sales_proforma_validity_invalid", (await expired.Content
+            .ReadFromJsonAsync<Dictionary<string, System.Text.Json.JsonElement>>(Ct))!["code"].GetString());
+
+        using var empty = await andina.PostAsJsonAsync("/api/v1/sales/proformas",
+            new CreateProformaRequest(customer.Id, today, []), Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, empty.StatusCode);
+        Assert.Equal("sales_proforma_lines_required", (await empty.Content
+            .ReadFromJsonAsync<Dictionary<string, System.Text.Json.JsonElement>>(Ct))!["code"].GetString());
+
+        using var missingCustomer = await andina.PostAsJsonAsync("/api/v1/sales/proformas",
+            new CreateProformaRequest(Guid.NewGuid(), today, [line]), Ct);
+        Assert.Equal(HttpStatusCode.NotFound, missingCustomer.StatusCode);
     }
 
     [Fact]

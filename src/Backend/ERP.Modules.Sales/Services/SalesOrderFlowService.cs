@@ -222,7 +222,7 @@ public sealed class SalesOrderFlowService(
         }, ct);
 
     private async Task<SalesOrder?> LoadOrderAsync(Guid orderId, CancellationToken ct) =>
-        await db.Orders.Include(order => order.Lines).Include(order => order.Deliveries)
+        await db.Orders.AsSplitQuery().Include(order => order.Lines).Include(order => order.Deliveries)
             .ThenInclude(delivery => delivery.Lines).SingleOrDefaultAsync(order => order.Id == orderId, ct);
 
     private async Task<SalesOrder> LockOrderAsync(Guid orderId, CancellationToken ct)
@@ -236,10 +236,14 @@ public sealed class SalesOrderFlowService(
     private async Task<SalesOrderResponse> MapOrderAsync(SalesOrder order, CancellationToken ct)
     {
         if (order.Lines.Count == 0)
+        {
             await db.Entry(order).Collection(item => item.Lines).LoadAsync(ct);
+        }
         if (order.Deliveries.Count == 0)
+        {
             await db.Entry(order).Collection(item => item.Deliveries).Query()
                 .Include(delivery => delivery.Lines).LoadAsync(ct);
+        }
         var deliveryResponses = new List<SalesOrderDeliveryResponse>(order.Deliveries.Count);
         foreach (var delivery in order.Deliveries)
             deliveryResponses.Add(await MapDeliveryAsync(delivery, ct));
