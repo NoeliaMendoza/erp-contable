@@ -251,6 +251,11 @@ public sealed class InventoryKitsVariantsAndPricingApiTests(PostgresFixture db)
         using var replay = await andina.PostAsJsonAsync(route, request, Ct);
         Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
         Assert.True((await replay.Content.ReadFromJsonAsync<SaleReturnResponse>(Ct))!.AlreadyProcessed);
+        using var changedReplay = await andina.PostAsJsonAsync(route, request with
+        {
+            Lines = [new ReturnSaleLineRequest(kitLine.Id, 1m), new ReturnSaleLineRequest(looseLine.Id, 1m, [new("PRIMERO", 1m)])],
+        }, Ct);
+        await AssertDomainErrorAsync(changedReplay, HttpStatusCode.Conflict, "sale_return_idempotency_conflict");
         var balances = await andina.GetFromJsonAsync<ProductLotsResponse>(
             $"/api/v1/products/{component.Id:D}/lots?warehouseId={warehouse.Id:D}", Ct);
         Assert.Equal(2, balances!.Lots.Count);
@@ -368,6 +373,61 @@ public sealed class InventoryKitsVariantsAndPricingApiTests(PostgresFixture db)
         Assert.Equal(HttpStatusCode.OK, sellStockedVariant.StatusCode);
         Assert.Equal(3m, await GetOnHandAsync(andina, warehouse.Id, smallBlue.Sku));
         Assert.Equal(0m, await GetOnHandAsync(andina, warehouse.Id, mediumBlue.Sku));
+    }
+
+    [Fact]
+    public async Task Listas_de_precios_filtran_vigencia_rechazan_duplicados_y_aislan_por_empresa()
+    {
+        await using var api = new ErpApiFactory(db);
+        using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        using var pacifico = api.ClientFor(DevelopmentSeeder.BrunoEmail, DevelopmentSeeder.TenantPacificoId);
+        var unit = await CreateUnitAsync(andina);
+        var product = await CreateProductAsync(andina, unit.Id, "Product", 10m);
+        var code = $"LISTA-{ShortCode()}";
+        var activeDate = new DateOnly(2026, 11, 20);
+        var path = "/api/v1/price-lists";
+        var request = new SavePriceListRequest(code, "Mayoristas", ValidFrom: activeDate.AddDays(-3),
+            ValidTo: activeDate.AddDays(3), Items: [new(product.Id, 5m, 7m)]);
+        using var created = await andina.PostAsJsonAsync(path, request, Ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var list = (await created.Content.ReadFromJsonAsync<PriceListResponse>(Ct))!;
+        var listPath = $"{path}/{list.Id:D}";
+        Assert.Equal(code, (await andina.GetFromJsonAsync<PriceListResponse>(listPath, Ct))!.Code);
+        using var foreign = await pacifico.GetAsync(listPath, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+        var available = await andina.GetFromJsonAsync<PagedResult<PriceListResponse>>(
+            $"{path}?search={code}&isActive=true&activeOn=2026-11-20", Ct);
+        Assert.Equal(list.Id, Assert.Single(available!.Items).Id);
+        var expired = await andina.GetFromJsonAsync<PagedResult<PriceListResponse>>($"{path}?search={code}&activeOn=2026-12-01", Ct);
+        Assert.Empty(expired!.Items);
+
+        using var duplicate = await andina.PostAsJsonAsync(path, request, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        using var missingProduct = await andina.PostAsJsonAsync(path, request with
+        {
+            Code = $"LISTA-{ShortCode()}",
+            Items = [new(Guid.NewGuid(), 1m, 5m)],
+        }, Ct);
+        await AssertDomainErrorAsync(missingProduct, HttpStatusCode.UnprocessableEntity, "price_list_product_not_available");
+        using var emptyList = await andina.PostAsJsonAsync(path, new SavePriceListRequest($"LISTA-{ShortCode()}", "Sin escalas"), Ct);
+        Assert.Equal(HttpStatusCode.Created, emptyList.StatusCode);
+        var empty = (await emptyList.Content.ReadFromJsonAsync<PriceListResponse>(Ct))!;
+        using var duplicateUpdate = await andina.PutAsJsonAsync($"{path}/{empty.Id:D}", request, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, duplicateUpdate.StatusCode);
+
+        var quoteUrl = $"{path}/suggested-price?productId={product.Id:D}&quantity=5&priceListId={list.Id:D}";
+        var quote = await andina.GetFromJsonAsync<SuggestedPriceResponse>($"{quoteUrl}&date=2026-11-20", Ct);
+        Assert.Equal(7m, quote!.SuggestedUnitPrice);
+        using var deactivated = await andina.PatchAsJsonAsync($"{listPath}/status", new { isActive = false }, Ct);
+        Assert.Equal(HttpStatusCode.OK, deactivated.StatusCode);
+        Assert.False((await deactivated.Content.ReadFromJsonAsync<PriceListResponse>(Ct))!.IsActive);
+        var baseQuote = await andina.GetFromJsonAsync<SuggestedPriceResponse>($"{quoteUrl}&date=2026-11-20", Ct);
+        Assert.Equal(10m, baseQuote!.SuggestedUnitPrice);
+        Assert.Null(baseQuote.AppliedPriceListId);
+        var defaultDateQuote = await andina.GetFromJsonAsync<SuggestedPriceResponse>(quoteUrl, Ct);
+        Assert.Equal(10m, defaultDateQuote!.SuggestedUnitPrice);
+        using var invalidQuantity = await andina.GetAsync($"{path}/suggested-price?productId={product.Id:D}&quantity=0", Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, invalidQuantity.StatusCode);
     }
 
     [Fact]

@@ -274,6 +274,211 @@ public sealed class KitsVariantsAndPricingFrontendTests
         Assert.Equal(4.20m, vm.SuggestedUnitPrice);
     }
 
+    [Fact]
+    public async Task Listas_de_precios_permite_buscar_crear_editar_y_desactivar_con_escalas()
+    {
+        var product = new ProductItem(ComponentAId, "CUAD-01", "Cuaderno", "Product", UnitId, "UND", "Unidad",
+            5m, true, "ZeroRated", null, null, null, null, 3m, true, null);
+        var tier = new PriceListTierItem(Guid.NewGuid(), product.Id, product.Sku, product.Name, "UND", 5m, 4m);
+        var from = new DateOnly(2026, 12, 1);
+        var to = new DateOnly(2026, 12, 31);
+        var list = new PriceListRecord(PriceListId, "MAYOR", "Mayoristas", "Diciembre", from, to, true, [tier]);
+        var queries = new List<string>();
+        var saved = new List<SavePriceList>();
+        var session = CreateSession(["inventory.pricelists.write", "inventory.products.read"], ["inventory"]);
+        var api = new InventoryApi(CreateClient(session, [], req =>
+        {
+            if (req.RequestUri!.AbsolutePath == "/api/v1/products")
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(new PagedResult<ProductItem>([product], 1, 1, 100)));
+            if (req.Method == HttpMethod.Get)
+            {
+                queries.Add(req.RequestUri.Query);
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(new PagedResult<PriceListRecord>([list], 21, 1, 20)));
+            }
+            if (req.Method == HttpMethod.Patch)
+            {
+                using var payload = JsonDocument.Parse(req.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+                list = list with { IsActive = payload.RootElement.GetProperty("isActive").GetBoolean() };
+            }
+            else
+            {
+                var input = JsonSerializer.Deserialize<SavePriceList>(req.Content!.ReadAsStringAsync().GetAwaiter().GetResult(), JsonSerializerOptions.Web)!;
+                saved.Add(input);
+                list = list with { Name = input.Name, Description = input.Description };
+            }
+            return Json(HttpStatusCode.OK, JsonSerializer.Serialize(list));
+        }));
+
+        var vm = new PriceListsViewModel(api, session);
+        await WaitForIdleAsync(vm);
+        Assert.True(vm.CanWrite);
+        Assert.False(vm.IsEmpty);
+        Assert.Equal(product.Id, Assert.Single(vm.Products).Id);
+        Assert.False(vm.CanGoPrevious);
+        Assert.True(vm.CanGoNext);
+        await vm.PreviousPageCommand.ExecuteAsync(null);
+        await vm.NextPageCommand.ExecuteAsync(null);
+        Assert.False(vm.CanGoNext);
+        Assert.True(vm.CanGoPrevious);
+        await vm.NextPageCommand.ExecuteAsync(null);
+        await vm.PreviousPageCommand.ExecuteAsync(null);
+        vm.Search = "A & B";
+        vm.IncludeInactive = true;
+        await vm.SearchNowCommand.ExecuteAsync(null);
+        Assert.Contains("search=A%20%26%20B", queries[^1], StringComparison.Ordinal);
+        Assert.DoesNotContain("isActive", queries[^1], StringComparison.Ordinal);
+        vm.ClearSearchCommand.Execute(null);
+        Assert.Null(vm.Search);
+
+        vm.NewPriceListCommand.Execute(null);
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.NotNull(vm.ErrorMessage);
+        vm.Code = "MAYOR";
+        vm.Name = "Mayoristas";
+        vm.Description = "Diciembre";
+        vm.ValidFromText = "01/12/2026";
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Empty(saved);
+        vm.ValidFromText = "2026-12-31";
+        vm.ValidToText = "2026-12-01";
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Empty(saved);
+        vm.ValidFromText = "2026-12-01";
+        vm.ValidToText = "2026-12-31";
+        vm.AddTierCommand.Execute(null);
+        Assert.Empty(vm.FormTiers);
+        vm.SelectedTierProduct = product;
+        vm.TierMinQuantityText = "0";
+        vm.AddTierCommand.Execute(null);
+        Assert.Empty(vm.FormTiers);
+        vm.TierMinQuantityText = "5";
+        vm.TierUnitPriceText = "-4";
+        vm.AddTierCommand.Execute(null);
+        Assert.Empty(vm.FormTiers);
+        vm.TierUnitPriceText = "4";
+        vm.AddTierCommand.Execute(null);
+        var draft = Assert.Single(vm.FormTiers);
+        Assert.Contains(product.Sku, draft.Display, StringComparison.Ordinal);
+        vm.TierMinQuantityText = "5";
+        vm.AddTierCommand.Execute(null);
+        Assert.Single(vm.FormTiers);
+        vm.RemoveTierCommand.Execute(draft);
+        Assert.Empty(vm.FormTiers);
+        vm.TierMinQuantityText = "5";
+        vm.TierUnitPriceText = "4";
+        vm.AddTierCommand.Execute(null);
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Equal(from, Assert.Single(saved).ValidFrom);
+        Assert.Equal(4m, Assert.Single(saved[0].Items!).UnitPrice);
+        Assert.Equal("Lista de precios MAYOR guardada.", vm.SuccessMessage);
+
+        vm.EditCommand.Execute(Assert.Single(vm.PriceLists));
+        Assert.Equal("Editar MAYOR", vm.FormTitle);
+        Assert.Equal("2026-12-31", vm.ValidToText);
+        Assert.Single(vm.FormTiers);
+        vm.Name = "Mayoristas actualizada";
+        vm.Description = null;
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Equal("Mayoristas actualizada", saved[^1].Name);
+        Assert.Null(saved[^1].Description);
+        Assert.Null(vm.Editing);
+
+        vm.AskToggleCommand.Execute(list);
+        vm.CancelToggleCommand.Execute(null);
+        await vm.ConfirmToggleCommand.ExecuteAsync(null);
+        Assert.True(list.IsActive);
+        vm.AskToggleCommand.Execute(list);
+        await vm.ConfirmToggleCommand.ExecuteAsync(null);
+        Assert.False(Assert.Single(vm.PriceLists).IsActive);
+        Assert.Equal("Lista MAYOR desactivada.", vm.SuccessMessage);
+        vm.AskToggleCommand.Execute(list);
+        await vm.ConfirmToggleCommand.ExecuteAsync(null);
+        Assert.True(Assert.Single(vm.PriceLists).IsActive);
+    }
+
+    [Fact]
+    public async Task Consulta_de_precio_muestra_escala_o_precio_base_segun_vigencia()
+    {
+        var product = new ProductItem(ComponentAId, "CUAD-01", "Cuaderno", "Product", UnitId, "UND", "Unidad",
+            5m, true, "ZeroRated", null, null, null, null, 3m, true, null);
+        var date = new DateOnly(2026, 12, 5);
+        var list = new PriceListRecord(PriceListId, "MAYOR", "Mayoristas", null, date, null, true, []);
+        var quoteQueries = new List<string>();
+        var session = CreateSession(["inventory.pricelists.read"], ["inventory"]);
+        var api = new InventoryApi(CreateClient(session, [], req =>
+        {
+            if (req.RequestUri!.AbsolutePath.EndsWith("/suggested-price", StringComparison.Ordinal))
+            {
+                var query = req.RequestUri.Query;
+                quoteQueries.Add(query);
+                var hasList = query.Contains("priceListId=", StringComparison.Ordinal);
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(new SuggestedPriceItem(product.Id, 5m, date,
+                    hasList ? 4m : 5m, 5m, hasList ? list.Id : null, hasList ? list.Code : null, null, hasList ? 5m : null)));
+            }
+            return Json(HttpStatusCode.OK, JsonSerializer.Serialize(new PagedResult<PriceListRecord>([], 0, 1, 20)));
+        }));
+        var vm = new PriceListsViewModel(api, session);
+        await WaitForIdleAsync(vm);
+        Assert.True(vm.IsEmpty);
+        Assert.False(vm.CanWrite);
+        await vm.SimulateSuggestedPriceCommand.ExecuteAsync(null);
+        Assert.NotNull(vm.ErrorMessage);
+        vm.SimProduct = product;
+        vm.SimQuantityText = "0";
+        await vm.SimulateSuggestedPriceCommand.ExecuteAsync(null);
+        Assert.Empty(quoteQueries);
+        vm.SimQuantityText = "5";
+        vm.SimDateText = "05-12-2026";
+        await vm.SimulateSuggestedPriceCommand.ExecuteAsync(null);
+        Assert.Empty(quoteQueries);
+        vm.SimPriceList = list;
+        vm.SimDateText = "2026-12-05";
+        await vm.SimulateSuggestedPriceCommand.ExecuteAsync(null);
+        Assert.Contains("Lista MAYOR", vm.SimResultLabel, StringComparison.Ordinal);
+        Assert.Contains("date=2026-12-05", Assert.Single(quoteQueries), StringComparison.Ordinal);
+        vm.SimPriceList = null;
+        vm.SimDateText = null;
+        await vm.SimulateSuggestedPriceCommand.ExecuteAsync(null);
+        Assert.Contains("Precio base de ficha", vm.SimResultLabel, StringComparison.Ordinal);
+        Assert.DoesNotContain("priceListId=", quoteQueries[^1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Clientes_asigna_lista_activa_y_conserva_la_asignada_si_deja_de_aparecer()
+    {
+        var list = new PriceListRecord(PriceListId, "MAYOR", "Mayoristas", null, null, null, true, []);
+        var customer = new CustomerItem(CustomerId, "05", "1710034065", "Cliente", null, null, null, true, null);
+        var session = CreateSession(["sales.customers.write", "inventory.pricelists.read"], ["sales", "inventory"]);
+        SaveCustomer? input = null;
+        var client = CreateClient(session, [], req =>
+        {
+            if (req.RequestUri!.AbsolutePath == "/api/v1/price-lists")
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(new PagedResult<PriceListRecord>([list], 1, 1, 100)));
+            if (req.Method == HttpMethod.Put)
+            {
+                input = JsonSerializer.Deserialize<SaveCustomer>(req.Content!.ReadAsStringAsync().GetAwaiter().GetResult(), JsonSerializerOptions.Web)!;
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(customer with { PriceListId = input.PriceListId }));
+            }
+            return Json(HttpStatusCode.OK, JsonSerializer.Serialize(new PagedResult<CustomerItem>([customer], 1, 1, 20)));
+        });
+        var vm = new CustomersViewModel(new SalesApi(client), session, new InventoryApi(client));
+        await WaitForIdleAsync(vm);
+
+        Assert.True(vm.CanReadPriceLists);
+        vm.EditCommand.Execute(customer);
+        Assert.Null(vm.FormPriceList.Id);
+        var assigned = customer with { PriceListId = list.Id, PriceListCode = list.Code, PriceListName = list.Name };
+        vm.EditCommand.Execute(assigned);
+        Assert.Same(Assert.Single(vm.PriceLists, option => option.Id == list.Id), vm.FormPriceList);
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Equal(list.Id, input!.PriceListId);
+        Assert.Null(vm.FormPriceList.Id);
+
+        vm.EditCommand.Execute(assigned with { PriceListId = Guid.NewGuid() });
+        Assert.Equal("MAYOR — Mayoristas", vm.FormPriceList.Label);
+        Assert.DoesNotContain(vm.PriceLists, option => option.Id == vm.FormPriceList.Id);
+    }
+
     private static SessionState CreateSession(IReadOnlyList<string> permissions, IReadOnlyList<string> features)
     {
         var session = new SessionState();

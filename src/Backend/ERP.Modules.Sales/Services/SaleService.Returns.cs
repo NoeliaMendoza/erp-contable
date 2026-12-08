@@ -151,22 +151,27 @@ public sealed partial class SaleService
                     }
 
                     var lots = ResolveLineLots(comp.ComponentProductId, compQty, null);
-                    expanded.Add((comp.ComponentProductId, compQty, lots, null));
+                    if (lots is not null)
+                        applied.AddRange(lots);
+                    expanded.Add((comp.ComponentProductId, compQty, ToInventoryAllocations(lots), null));
                 }
             }
             else if (tracked.Contains(original.ProductId))
             {
-                var lots = ResolveLineLots(original.ProductId, l.Quantity, ToInventoryLots(l.Lots));
-                expanded.Add((original.ProductId, l.Quantity, lots, l.SerialNumbers));
+                var requested = ToInventoryLots(l.Lots);
+                var lots = ResolveLineLots(original.ProductId, l.Quantity, requested);
+                if (lots is not null)
+                    applied.AddRange(lots);
+                expanded.Add((original.ProductId, l.Quantity, ToInventoryAllocations(lots) ?? requested, l.SerialNumbers));
             }
 
             if (!replay && applied.Count > 0)
                 corrected.LotAllocationsJson = System.Text.Json.JsonSerializer.Serialize(applied);
 
-            InventoryLotAllocation[]? ResolveLineLots(Guid productId, decimal quantity, InventoryLotAllocation[]? requested)
+            List<SaleLotAllocation>? ResolveLineLots(Guid productId, decimal quantity, InventoryLotAllocation[]? requested)
             {
                 if (!originalLots.Any(lot => lot.ProductId == productId))
-                    return requested;
+                    return null;
 
                 var lots = replay
                     ? recordedLots.Where(lot => lot.ProductId == productId).ToList()
@@ -178,8 +183,7 @@ public sealed partial class SaleService
                     throw new ConflictException("sale_return_idempotency_conflict", "El identificador ya pertenece a una devolución con otros lotes.");
                 }
 
-                applied.AddRange(lots);
-                return lots.Select(lot => new InventoryLotAllocation(lot.LotCode, lot.Quantity)).ToArray();
+                return lots;
             }
         }
 
@@ -202,6 +206,9 @@ public sealed partial class SaleService
         return stockLines.Count == 0 ? null : await inventoryReturns.RegisterReturnAsync(
             new InventoryReturnRequest(request.CorrectionId, movementId, "sales", request.Date, stockLines), ct);
     }
+
+    private static InventoryLotAllocation[]? ToInventoryAllocations(List<SaleLotAllocation>? lots) =>
+        lots?.Select(lot => new InventoryLotAllocation(lot.LotCode, lot.Quantity)).ToArray();
 
     private static InventoryLotAllocation[]? ToInventoryLots(IReadOnlyList<SaleLotRequest>? lots) =>
         lots?.Select(lot => lot is null

@@ -424,7 +424,7 @@ public sealed partial class SaleService(
         Guid? customerId = null, string? status = null) =>
         db.InTenantTransactionAsync(async token =>
         {
-            IQueryable<Sale> query = db.Sales.AsNoTracking()
+            var query = db.Sales.AsNoTracking()
                 .Include(s => s.Lines).ThenInclude(l => l.Components)
                 .AsSplitQuery();
             if (customerId is not null)
