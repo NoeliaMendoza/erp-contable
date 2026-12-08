@@ -13,7 +13,7 @@ public sealed record CategoryResponse(Guid Id, string Name, bool IsActive);
 
 public sealed record SaveCategoryRequest(string Name);
 
-/// <param name="Kind">"Product" o "Service".</param>
+/// <param name="Kind">"Product", "Service" o "Kit".</param>
 /// <param name="VatTreatment">"Standard" (gravado tarifa general), "ZeroRated" (0 %), "Exempt" (exento) o "NotSubject" (no objeto).</param>
 public sealed record ProductResponse(
     Guid Id,
@@ -33,15 +33,18 @@ public sealed record ProductResponse(
     decimal? Cost,
     bool TracksInventory,
     decimal? MinStock,
-    string TrackingMode = "None");
+    string TrackingMode = "None",
+    Guid? VariantGroupId = null,
+    IReadOnlyList<ProductVariantAttributeDto>? VariantAttributes = null,
+    IReadOnlyList<KitComponentResponse>? KitComponents = null);
 
-/// <param name="Kind">"Product" (producto) o "Service" (servicio).</param>
+/// <param name="Kind">"Product" (producto), "Service" (servicio) o "Kit" (kit comercial).</param>
 /// <param name="Price">Precio de venta en USD, máximo 4 decimales, no negativo.</param>
 /// <param name="VatTreatment">Obligatorio: "Standard", "ZeroRated", "Exempt" o "NotSubject".</param>
 /// <param name="CategoryId">Opcional.</param>
 /// <param name="Barcode">Opcional; único por empresa.</param>
 /// <param name="Cost">Costo referencial opcional, USD, máximo 4 decimales.</param>
-/// <param name="TracksInventory">Opcional: por defecto true para productos y false para servicios. Un servicio no puede ser true.</param>
+/// <param name="TracksInventory">Opcional: por defecto true para productos y false para servicios y kits.</param>
 /// <param name="MinStock">Opcional; solo si controla inventario.</param>
 public sealed record SaveProductRequest(
     string Sku,
@@ -56,7 +59,8 @@ public sealed record SaveProductRequest(
     decimal? Cost = null,
     bool? TracksInventory = null,
     decimal? MinStock = null,
-    string? TrackingMode = null);
+    string? TrackingMode = null,
+    IReadOnlyList<SaveKitComponentRequest>? KitComponents = null);
 
 /// <summary>Activar o desactivar (baja lógica). No existe borrado físico. Obligatorio: sin él no se asume false.</summary>
 public sealed record ChangeStatusRequest([property: JsonRequired] bool IsActive);

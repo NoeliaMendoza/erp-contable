@@ -24,6 +24,7 @@ public sealed class Customer : ITenantOwned
     public string? Email { get; private set; }
     public string? Phone { get; private set; }
     public string? Address { get; private set; }
+    public Guid? PriceListId { get; private set; }
     public bool IsActive { get; private set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public Guid? CreatedBy { get; private set; }
@@ -75,6 +76,7 @@ public sealed class Customer : ITenantOwned
         Email = NormalizeOptionalText(data.Email, EmailMaxLength, "customer_email", "El email");
         Phone = NormalizeOptionalText(data.Phone, PhoneMaxLength, "customer_phone", "El teléfono");
         Address = NormalizeOptionalText(data.Address, AddressMaxLength, "customer_address", "La dirección");
+        PriceListId = data.PriceListId == Guid.Empty ? null : data.PriceListId;
         IdentificationType = identification.SriCode;
         UpdatedAtUtc = nowUtc;
         UpdatedBy = userId;
@@ -111,4 +113,5 @@ public sealed record CustomerData(
     string Name,
     string? Email,
     string? Phone,
-    string? Address);
+    string? Address,
+    Guid? PriceListId = null);

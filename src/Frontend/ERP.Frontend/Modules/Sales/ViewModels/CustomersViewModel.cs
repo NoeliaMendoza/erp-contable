@@ -1,28 +1,42 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using ERP.Frontend.Shared.Api;
+using ERP.Frontend.Modules.Inventory;
 using ERP.Frontend.Shared.Mvvm;
 using ERP.Frontend.Shared.Session;
 
 namespace ERP.Frontend.Modules.Sales.ViewModels;
 
+public sealed record CustomerPriceListOption(Guid? Id, string Label);
+
 public sealed partial class CustomersViewModel : ViewModelBase
 {
     private const int PageSize = 20;
+    private static readonly CustomerPriceListOption NoPriceList = new(null, "Sin lista de precios");
     private readonly SalesApi _api;
+    private readonly InventoryApi? _inventory;
 
-    public CustomersViewModel(SalesApi api, SessionState session)
+    public CustomersViewModel(SalesApi api, SessionState session, InventoryApi? inventory = null)
     {
         _api = api;
+        _inventory = inventory;
         CanWrite = session.Can("sales.customers.write");
+        CanReadPriceLists = inventory is not null && session.Can("inventory.pricelists.read");
         FormType = IdentificationOption.All[0];
-        _ = LoadAsync();
+        FormPriceList = NoPriceList;
+        PriceLists.Add(NoPriceList);
+        _ = InitializeAsync();
     }
 
     public bool CanWrite { get; }
+
+    public bool CanReadPriceLists { get; }
+
     public IReadOnlyList<IdentificationOption> IdentificationTypes => IdentificationOption.All;
+
     public ObservableCollection<CustomerItem> Customers { get; } = [];
+
+    public ObservableCollection<CustomerPriceListOption> PriceLists { get; } = [];
 
     [ObservableProperty] public partial string? Search { get; set; }
     [ObservableProperty] public partial bool IncludeInactive { get; set; }
@@ -33,6 +47,7 @@ public sealed partial class CustomersViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(FormTitle))]
     public partial CustomerItem? Editing { get; set; }
     [ObservableProperty] public partial IdentificationOption FormType { get; set; }
+    [ObservableProperty] public partial CustomerPriceListOption FormPriceList { get; set; }
     [ObservableProperty] public partial string IdentificationNumber { get; set; } = string.Empty;
     [ObservableProperty] public partial string Name { get; set; } = string.Empty;
     [ObservableProperty] public partial string? Email { get; set; }
@@ -52,6 +67,23 @@ public sealed partial class CustomersViewModel : ViewModelBase
     public bool CanGoPrevious => !IsBusy && Page > 1;
     public bool CanGoNext => !IsBusy && Page < Math.Max(TotalPages, 1);
 
+    private async Task InitializeAsync()
+    {
+        if (CanReadPriceLists && _inventory is not null)
+        {
+            await RunAsync(async () =>
+            {
+                var lists = await _inventory.ListPriceListsAsync(1, 100, null, isActive: true);
+                foreach (var item in lists.Items)
+                {
+                    PriceLists.Add(new CustomerPriceListOption(item.Id, $"{item.Code} — {item.Name}"));
+                }
+            });
+        }
+
+        await LoadAsync();
+    }
+
     [RelayCommand]
     private async Task LoadAsync()
     {
@@ -63,6 +95,7 @@ public sealed partial class CustomersViewModel : ViewModelBase
             {
                 Customers.Add(customer);
             }
+
             TotalCount = result.TotalCount;
             TotalPages = result.TotalPages;
         });
@@ -77,6 +110,7 @@ public sealed partial class CustomersViewModel : ViewModelBase
             IdentificationNumberError = "Ingrese el número de identificación.";
             return;
         }
+
         if (string.IsNullOrWhiteSpace(Name))
         {
             NameError = "Ingrese el nombre.";
@@ -85,7 +119,7 @@ public sealed partial class CustomersViewModel : ViewModelBase
 
         await RunAsync(async () =>
         {
-            var request = new SaveCustomer(FormType.Value, IdentificationNumber, Name, Email, Phone, Address);
+            var request = new SaveCustomer(FormType.Value, IdentificationNumber, Name, Email, Phone, Address, FormPriceList?.Id);
             var saved = Editing is null
                 ? await _api.CreateCustomerAsync(request)
                 : await _api.UpdateCustomerAsync(Editing.Id, request);
@@ -102,6 +136,7 @@ public sealed partial class CustomersViewModel : ViewModelBase
     {
         Editing = null;
         FormType = IdentificationOption.All[0];
+        FormPriceList = NoPriceList;
         IdentificationNumber = string.Empty;
         Name = string.Empty;
         Email = null;
@@ -117,6 +152,10 @@ public sealed partial class CustomersViewModel : ViewModelBase
         Editing = customer;
         FormType = IdentificationOption.All.SingleOrDefault(t => t.Value == customer.IdentificationType)
             ?? IdentificationOption.All[0];
+        FormPriceList = customer.PriceListId is null
+            ? NoPriceList
+            : PriceLists.FirstOrDefault(p => p.Id == customer.PriceListId)
+                ?? new CustomerPriceListOption(customer.PriceListId, customer.PriceListLabel);
         IdentificationNumber = customer.IdentificationNumber;
         Name = customer.Name;
         Email = customer.Email;
@@ -132,6 +171,7 @@ public sealed partial class CustomersViewModel : ViewModelBase
         {
             return;
         }
+
         PendingToggle = customer;
         await RunAsync(async () =>
         {

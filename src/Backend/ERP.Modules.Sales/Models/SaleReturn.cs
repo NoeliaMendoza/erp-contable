@@ -55,6 +55,7 @@ public sealed class SaleReturnLine : ITenantOwned
     public decimal Subtotal { get; private set; }
     public decimal Tax { get; private set; }
     public decimal Discount { get; private set; }
+    public string? LotAllocationsJson { get; internal set; }
 
     internal static SaleReturnLine Create(Guid correctionId, SaleLine original, SaleReturnAllocation allocation) => new()
     {

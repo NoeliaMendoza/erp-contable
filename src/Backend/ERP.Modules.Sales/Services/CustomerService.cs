@@ -2,6 +2,7 @@ using ERP.BuildingBlocks.Domain;
 using ERP.BuildingBlocks.Paging;
 using ERP.BuildingBlocks.Tenancy;
 using ERP.Infrastructure.Persistence;
+using ERP.Modules.Inventory.Contracts;
 using ERP.Modules.Sales.Data;
 using ERP.Modules.Sales.Dtos;
 using ERP.Modules.Sales.Models;
@@ -12,7 +13,11 @@ using Npgsql;
 
 namespace ERP.Modules.Sales.Services;
 
-public sealed class CustomerService(SalesDbContext db, ITenantContext tenant, TimeProvider clock)
+public sealed class CustomerService(
+    SalesDbContext db,
+    IPriceListCatalog priceLists,
+    ITenantContext tenant,
+    TimeProvider clock)
 {
     public Task<PagedResult<CustomerResponse>> ListAsync(PageRequest page, bool? isActive, CancellationToken cancellationToken) =>
         db.InTenantTransactionAsync(async ct =>
@@ -22,6 +27,7 @@ public sealed class CustomerService(SalesDbContext db, ITenantContext tenant, Ti
             {
                 query = query.Where(c => c.IsActive == isActive);
             }
+
             if (page.Term is { } term)
             {
                 var pattern = "%" + term.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
@@ -33,29 +39,40 @@ public sealed class CustomerService(SalesDbContext db, ITenantContext tenant, Ti
             }
 
             var total = await query.CountAsync(ct);
-            // Una sola consulta por página; la advertencia de identificación se calcula en memoria con ToResponse.
             var customers = await query.OrderBy(c => c.Name).ThenBy(c => c.Id)
                 .Skip(page.Skip).Take(page.SafePageSize)
                 .ToListAsync(ct);
-            var items = customers.Select(ToResponse).ToList();
+            var listIds = customers
+                .Where(c => c.PriceListId.HasValue)
+                .Select(c => c.PriceListId!.Value)
+                .Distinct()
+                .ToArray();
+            var listsById = listIds.Length == 0
+                ? []
+                : (await priceLists.GetByIdsAsync(listIds, ct)).ToDictionary(p => p.PriceListId);
+            var items = customers.Select(c => ToResponse(c, c.PriceListId is { } id ? listsById.GetValueOrDefault(id) : null)).ToList();
             return new PagedResult<CustomerResponse>(items, total, page.SafePage, page.SafePageSize);
         }, cancellationToken);
 
     public Task<CustomerResponse> GetAsync(Guid id, CancellationToken cancellationToken) =>
         db.InTenantTransactionAsync(async ct =>
-            ToResponse(await db.Customers.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct)
-                ?? throw new NotFoundException("Cliente", id)),
-            cancellationToken);
+        {
+            var customer = await db.Customers.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct)
+                ?? throw new NotFoundException("Cliente", id);
+            var list = customer.PriceListId is { } lid ? await priceLists.GetByIdAsync(lid, ct) : null;
+            return ToResponse(customer, list);
+        }, cancellationToken);
 
     public Task<CustomerResponse> CreateAsync(SaveCustomerRequest request, CancellationToken cancellationToken) =>
         db.InTenantTransactionAsync(async ct =>
         {
             var data = ParseData(request);
+            var list = await RequireAssignablePriceListAsync(data.PriceListId, currentPriceListId: null, ct);
             var customer = Customer.Create(Guid.CreateVersion7(), tenant.RequireTenantId(), data, clock.GetUtcNow(), tenant.UserId);
             await EnsureUniqueAsync(customer, null, ct);
             db.Customers.Add(customer);
             await SaveAsync(customer, ct);
-            return ToResponse(customer);
+            return ToResponse(customer, list);
         }, cancellationToken);
 
     public Task<CustomerResponse> UpdateAsync(Guid id, SaveCustomerRequest request, CancellationToken cancellationToken) =>
@@ -64,10 +81,11 @@ public sealed class CustomerService(SalesDbContext db, ITenantContext tenant, Ti
             var customer = await db.Customers.SingleOrDefaultAsync(c => c.Id == id, ct)
                 ?? throw new NotFoundException("Cliente", id);
             var data = ParseData(request);
+            var list = await RequireAssignablePriceListAsync(data.PriceListId, customer.PriceListId, ct);
             customer.Update(data, clock.GetUtcNow(), tenant.UserId);
             await EnsureUniqueAsync(customer, id, ct);
             await SaveAsync(customer, ct);
-            return ToResponse(customer);
+            return ToResponse(customer, list);
         }, cancellationToken);
 
     public Task<CustomerResponse> SetStatusAsync(Guid id, bool isActive, CancellationToken cancellationToken) =>
@@ -77,8 +95,29 @@ public sealed class CustomerService(SalesDbContext db, ITenantContext tenant, Ti
                 ?? throw new NotFoundException("Cliente", id);
             customer.SetActive(isActive, clock.GetUtcNow(), tenant.UserId);
             await db.SaveChangesAsync(ct);
-            return ToResponse(customer);
+            var list = customer.PriceListId is { } lid ? await priceLists.GetByIdAsync(lid, ct) : null;
+            return ToResponse(customer, list);
         }, cancellationToken);
+
+    private async Task<PriceListSummary?> RequireAssignablePriceListAsync(
+        Guid? priceListId, Guid? currentPriceListId, CancellationToken ct)
+    {
+        if (priceListId is null || priceListId == Guid.Empty)
+        {
+            return null;
+        }
+
+        var list = await priceLists.GetByIdAsync(priceListId.Value, ct)
+            ?? throw new DomainException("customer_price_list_not_available",
+                "La lista de precios seleccionada no existe en esta empresa.");
+        if (!list.IsActive && list.PriceListId != currentPriceListId)
+        {
+            throw new DomainException("customer_price_list_inactive",
+                $"La lista de precios '{list.Code}' está inactiva. Elija una lista activa.");
+        }
+
+        return list;
+    }
 
     private async Task EnsureUniqueAsync(Customer customer, Guid? exceptId, CancellationToken ct)
     {
@@ -113,13 +152,19 @@ public sealed class CustomerService(SalesDbContext db, ITenantContext tenant, Ti
         {
             throw new DomainException("customer_identification_type_invalid", "Seleccione un tipo de identificación válido.");
         }
-        return new CustomerData(request.IdentificationType.Trim(), request.IdentificationNumber, request.Name,
-            request.Email, request.Phone, request.Address);
+
+        return new CustomerData(
+            request.IdentificationType.Trim(),
+            request.IdentificationNumber,
+            request.Name,
+            request.Email,
+            request.Phone,
+            request.Address,
+            request.PriceListId);
     }
 
-    private static CustomerResponse ToResponse(Customer customer)
-    {
-        return new CustomerResponse(
+    private static CustomerResponse ToResponse(Customer customer, PriceListSummary? priceList) =>
+        new(
             customer.Id,
             customer.IdentificationType,
             customer.IdentificationNumber,
@@ -128,8 +173,10 @@ public sealed class CustomerService(SalesDbContext db, ITenantContext tenant, Ti
             customer.Phone,
             customer.Address,
             customer.IsActive,
-            IdentificationWarning(customer));
-    }
+            IdentificationWarning(customer),
+            customer.PriceListId,
+            priceList?.Code,
+            priceList?.Name);
 
     private static string? IdentificationWarning(Customer customer)
     {

@@ -9,7 +9,8 @@ public sealed record SaleLineRequest(
     [property: JsonRequired] decimal Quantity,
     decimal Discount = 0m,
     IReadOnlyList<SaleLotRequest>? Lots = null,
-    IReadOnlyList<string>? SerialNumbers = null);
+    IReadOnlyList<string>? SerialNumbers = null,
+    decimal? UnitPrice = null);
 
 public sealed record SaleLotRequest(
     [property: JsonRequired] string LotCode,
@@ -27,8 +28,42 @@ public sealed record ConfirmSaleRequest(
     bool IsCredit = false,
     DateOnly? DueDate = null, SaleFiscalDocumentRequest? FiscalDocument = null);
 
-public sealed record SaleLineResponse(Guid Id, Guid ProductId, string Sku, string Name, decimal Quantity,
-    decimal UnitPrice, decimal Discount, decimal TaxRate, decimal TaxAmount, decimal LineTotal);
+public sealed record SaleLineComponentResponse(
+    Guid ComponentProductId,
+    string Sku,
+    string Name,
+    decimal QuantityPerKit,
+    decimal TotalQuantity);
+
+public sealed record SaleLineResponse(
+    Guid Id,
+    Guid ProductId,
+    string Sku,
+    string Name,
+    decimal Quantity,
+    decimal UnitPrice,
+    decimal Discount,
+    decimal TaxRate,
+    decimal TaxAmount,
+    decimal LineTotal,
+    Guid? PriceListId = null,
+    string? PriceListCode = null,
+    decimal? SuggestedUnitPrice = null,
+    bool PriceOverridden = false,
+    IReadOnlyList<SaleLineComponentResponse>? KitComponents = null);
+
+public sealed record SuggestedSalePriceResponse(
+    Guid CustomerId,
+    Guid ProductId,
+    decimal Quantity,
+    DateOnly Date,
+    decimal SuggestedUnitPrice,
+    decimal BaseProductPrice,
+    Guid? PriceListId,
+    string? PriceListCode,
+    string? PriceListName,
+    decimal? AppliedMinQuantity,
+    bool CanOverridePrice);
 
 public sealed record SaleResponse(Guid Id, string Number, string CustomerName, Guid? CustomerId,
     DateOnly SaleDate, string Status, decimal Subtotal, decimal TaxTotal, decimal Total,

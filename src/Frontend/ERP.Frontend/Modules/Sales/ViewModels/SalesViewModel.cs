@@ -16,6 +16,7 @@ public sealed partial class SalesViewModel : ViewModelBase
     private readonly SalesApi _api;
     private readonly InventoryApi _inventory;
     private string _idempotencyKey = Guid.CreateVersion7().ToString();
+    private int _priceQuoteVersion;
     private string _deliveryIdempotencyKey = Guid.CreateVersion7().ToString();
 
     public SalesViewModel(SalesApi api, InventoryApi inventory, SessionState session)
@@ -33,6 +34,8 @@ public sealed partial class SalesViewModel : ViewModelBase
         CanDeliverOrders = session.Can("sales.orders.deliver");
         CanCloseOrders = session.Can("sales.orders.close");
         CanReadTraceability = session.Can("inventory.kardex.read");
+        CanReadProducts = session.Can("inventory.products.read");
+        CanOverridePrice = session.Can("sales.prices.override");
         Corrections = new DocumentCorrectionViewModel(false, _api.CorrectAsync);
         _ = InitializeAsync();
     }
@@ -49,7 +52,11 @@ public sealed partial class SalesViewModel : ViewModelBase
     public bool CanCloseOrders { get; }
     public bool CanCreateSalesOrProformas => CanConfirm || CanWriteProformas;
     public bool CanReadTraceability { get; }
-    public bool CanConsultStock => CanReadTraceability && SelectedProduct is { } product && (product.TracksLots || product.TracksSerials);
+    public bool CanReadProducts { get; }
+    public bool CanOverridePrice { get; }
+    public bool CanConsultStock => SelectedProduct is { } product
+        && ((CanReadTraceability && (product.TracksLots || product.TracksSerials))
+            || ((CanReadTraceability || CanReadProducts) && product.IsKit));
     public DocumentCorrectionViewModel Corrections { get; }
     public ObservableCollection<ProductItem> Products { get; } = [];
     public ObservableCollection<CustomerItem> Customers { get; } = [];
@@ -76,15 +83,59 @@ public sealed partial class SalesViewModel : ViewModelBase
     [ObservableProperty]
     public partial string? StockAvailability { get; set; }
 
+    [ObservableProperty]
+    public partial decimal? SuggestedUnitPrice { get; set; }
+
+    [ObservableProperty]
+    public partial string? AppliedPriceListCode { get; set; }
+
+    [ObservableProperty]
+    public partial string UnitPriceText { get; set; } = "0";
+
+    [ObservableProperty]
+    public partial string? SuggestedPriceHint { get; set; }
+
     partial void OnSelectedProductChanged(ProductItem? value)
     {
         StockAvailability = null;
         SerialNumbersText = null;
+        UpdatePricingFromSelection();
     }
+
+    partial void OnSelectedCustomerChanged(CustomerItem? value) => UpdatePricingFromSelection();
 
     partial void OnSelectedWarehouseChanged(WarehouseItem? value) => StockAvailability = null;
 
-    partial void OnQuantityTextChanged(string value) => StockAvailability = null;
+    partial void OnQuantityTextChanged(string value)
+    {
+        StockAvailability = null;
+        if (SelectedCustomer?.PriceListId is not null && SelectedProduct is not null)
+        {
+            _ = ConsultSuggestedPriceAsync();
+        }
+    }
+
+    private void UpdatePricingFromSelection()
+    {
+        if (SelectedProduct is not { } product)
+        {
+            SuggestedUnitPrice = null;
+            AppliedPriceListCode = null;
+            UnitPriceText = "0";
+            SuggestedPriceHint = null;
+            return;
+        }
+
+        SuggestedUnitPrice = product.Price;
+        AppliedPriceListCode = null;
+        UnitPriceText = product.Price.ToString(CultureInfo.CurrentCulture);
+        SuggestedPriceHint = $"Precio sugerido (ficha): USD {product.Price:0.00##}";
+
+        if (SelectedCustomer?.PriceListId is not null)
+        {
+            _ = ConsultSuggestedPriceAsync();
+        }
+    }
 
     [ObservableProperty] public partial string DiscountText { get; set; } = "0";
     [ObservableProperty] public partial bool IsCredit { get; set; }
@@ -182,7 +233,14 @@ public sealed partial class SalesViewModel : ViewModelBase
             ErrorMessage = "Seleccione un producto e ingrese cantidad y descuento válidos.";
             return;
         }
-        DraftLines.Add(new SalesDraftLine(SelectedProduct, quantity, discount, ReadSerials(SelectedProduct)));
+
+        if (!TryResolveLinePricing(SelectedProduct, out var displayPrice, out var overridePrice))
+        {
+            return;
+        }
+
+        DraftLines.Add(new SalesDraftLine(
+            SelectedProduct, quantity, discount, ReadSerials(SelectedProduct), displayPrice, overridePrice, AppliedPriceListCode));
         SelectedProduct = null;
         SerialNumbersText = null;
         QuantityText = "1";
@@ -202,6 +260,65 @@ public sealed partial class SalesViewModel : ViewModelBase
         ? SerialNumbersText?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? []
         : null;
 
+    private bool TryResolveLinePricing(ProductItem product, out decimal displayPrice, out decimal? overridePrice)
+    {
+        var suggested = SuggestedUnitPrice ?? product.Price;
+        displayPrice = suggested;
+        overridePrice = null;
+
+        if (string.IsNullOrWhiteSpace(UnitPriceText))
+        {
+            return true;
+        }
+
+        if (!PriceParser.TryParse(UnitPriceText, out var enteredPrice) || enteredPrice < 0m || decimal.Round(enteredPrice, 4) != enteredPrice)
+        {
+            ErrorMessage = "Ingrese un precio unitario válido no negativo con hasta 4 decimales.";
+            return false;
+        }
+
+        if (enteredPrice != suggested)
+        {
+            if (!CanOverridePrice)
+            {
+                ErrorMessage = "No tiene permiso para modificar el precio sugerido.";
+                return false;
+            }
+
+            displayPrice = enteredPrice;
+            overridePrice = enteredPrice;
+        }
+
+        return true;
+    }
+
+    [RelayCommand]
+    private Task ConsultSuggestedPriceAsync() => RunAsync(async () =>
+    {
+        if (SelectedCustomer is not { } customer || SelectedProduct is not { } product)
+        {
+            return;
+        }
+
+        if (!PriceParser.TryParse(QuantityText, out var quantity) || quantity <= 0m)
+        {
+            return;
+        }
+
+        var quoteVersion = ++_priceQuoteVersion;
+        var quote = await _api.GetSuggestedPriceAsync(customer.Id, product.Id, quantity);
+        if (quoteVersion == _priceQuoteVersion && SelectedCustomer == customer && SelectedProduct == product
+            && PriceParser.TryParse(QuantityText, out var currentQuantity) && currentQuantity == quantity)
+        {
+            SuggestedUnitPrice = quote.SuggestedUnitPrice;
+            AppliedPriceListCode = quote.PriceListCode;
+            UnitPriceText = quote.SuggestedUnitPrice.ToString(CultureInfo.CurrentCulture);
+            SuggestedPriceHint = quote.PriceListCode is { } code
+                ? $"Precio sugerido · Lista {code} (desde {quote.AppliedMinQuantity:0.####}): USD {quote.SuggestedUnitPrice:0.00##}"
+                : $"Precio sugerido (ficha): USD {quote.SuggestedUnitPrice:0.00##}";
+        }
+    });
+
     [RelayCommand]
     private Task ConsultStockAsync() => RunAsync(async () =>
     {
@@ -210,7 +327,12 @@ public sealed partial class SalesViewModel : ViewModelBase
 
         var enteredQuantity = QuantityText;
         string message;
-        if (product.TracksSerials)
+        if (product.IsKit)
+        {
+            var availability = await _inventory.GetKitAvailabilityAsync(product.Id, warehouse.Id);
+            message = $"Disponibilidad del kit: {availability.MaxAvailable:0} armables · costo est. USD {availability.EstimatedUnitCost:0.0000}";
+        }
+        else if (product.TracksSerials)
         {
             var stock = await _inventory.GetAvailableSerialsAsync(product.Id, warehouse.Id);
             message = stock.Serials.Count == 0
@@ -268,7 +390,15 @@ public sealed partial class SalesViewModel : ViewModelBase
         if (lines.Count == 0 && SelectedProduct is not null
             && decimal.TryParse(QuantityText, out var currentQuantity) && currentQuantity > 0
             && decimal.TryParse(DiscountText, out var currentDiscount) && currentDiscount >= 0)
-            lines.Add(new SalesDraftLine(SelectedProduct, currentQuantity, currentDiscount, ReadSerials(SelectedProduct)));
+        {
+            if (!TryResolveLinePricing(SelectedProduct, out var displayPrice, out var overridePrice))
+            {
+                return;
+            }
+
+            lines.Add(new SalesDraftLine(
+                SelectedProduct, currentQuantity, currentDiscount, ReadSerials(SelectedProduct), displayPrice, overridePrice, AppliedPriceListCode));
+        }
         if (lines.Count == 0)
         {
             ErrorMessage = SelectedProduct is null
@@ -314,6 +444,7 @@ public sealed partial class SalesViewModel : ViewModelBase
             var saleLines = lines.Select(line => new SaleLineRequest(line.Product.Id, line.Quantity, line.Discount)
             {
                 SerialNumbers = line.SerialNumbers,
+                UnitPrice = line.RequestedUnitPrice,
             }).ToList();
 
             var request = new ConfirmSaleRequest(SelectedCustomer.Id, fiscalDate, _idempotencyKey,
@@ -621,12 +752,36 @@ public sealed partial class SalesViewModel : ViewModelBase
     }
 }
 
-public sealed record SalesDraftLine(ERP.Frontend.Modules.Inventory.ProductItem Product, decimal Quantity, decimal Discount,
-    IReadOnlyList<string>? SerialNumbers = null)
+public sealed record SalesDraftLine(
+    ERP.Frontend.Modules.Inventory.ProductItem Product,
+    decimal Quantity,
+    decimal Discount,
+    IReadOnlyList<string>? SerialNumbers = null,
+    decimal? DisplayUnitPrice = null,
+    decimal? RequestedUnitPrice = null,
+    string? PriceListCode = null)
 {
+    public decimal UnitPrice => DisplayUnitPrice ?? Product.Price;
     public decimal TaxRate => Product.VatTreatment == "Standard" ? 15m : 0m;
-    public decimal LineSubtotal => decimal.Round(Quantity * Product.Price - Discount, 2);
+    public decimal LineSubtotal => decimal.Round(Quantity * UnitPrice - Discount, 2);
     public decimal Tax => decimal.Round(LineSubtotal * TaxRate / 100m, 2);
     public decimal LineTotal => LineSubtotal + Tax;
-    public string Details => $"{Quantity:N2} × USD {Product.Price:N2} · descuento USD {Discount:N2} · IVA {TaxRate:N0}% (USD {Tax:N2}) · total USD {LineTotal:N2}";
+    public string Details
+    {
+        get
+        {
+            var text = $"{Quantity:N2} × USD {UnitPrice:N2} · descuento USD {Discount:N2} · IVA {TaxRate:N0}% (USD {Tax:N2}) · total USD {LineTotal:N2}";
+            if (!string.IsNullOrWhiteSpace(PriceListCode))
+            {
+                text += $" · Lista {PriceListCode}";
+            }
+
+            if (RequestedUnitPrice.HasValue)
+            {
+                text += " · Precio modificado";
+            }
+
+            return text;
+        }
+    }
 }

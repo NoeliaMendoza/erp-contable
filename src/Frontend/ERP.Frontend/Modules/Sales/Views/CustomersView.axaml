@@ -24,7 +24,7 @@
             <controls:FormField.FieldContent><TextBox Text="{Binding Name}" /></controls:FormField.FieldContent>
           </controls:FormField>
         </Grid>
-        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+        <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
           <controls:FormField Grid.Column="0" Label="Email" ErrorMessage="{Binding EmailError}">
             <controls:FormField.FieldContent><TextBox Text="{Binding Email}" /></controls:FormField.FieldContent>
           </controls:FormField>
@@ -33,6 +33,15 @@
           </controls:FormField>
           <controls:FormField Grid.Column="2" Label="Dirección" ErrorMessage="{Binding AddressError}">
             <controls:FormField.FieldContent><TextBox Text="{Binding Address}" /></controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Grid.Column="3" Label="Lista de precios" IsVisible="{Binding CanReadPriceLists}">
+            <controls:FormField.FieldContent>
+              <ComboBox ItemsSource="{Binding PriceLists}" SelectedItem="{Binding FormPriceList}" HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:CustomerPriceListOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </controls:FormField.FieldContent>
           </controls:FormField>
         </Grid>
         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -50,12 +59,13 @@
       <ItemsControl ItemsSource="{Binding Customers}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="sales:CustomerItem">
-            <Grid ColumnDefinitions="2*,2*,1.5*,1.5*,Auto" ColumnSpacing="8" Margin="0,4">
-              <TextBlock Grid.Column="0" Text="{Binding Name}" />
-              <TextBlock Grid.Column="1" Text="{Binding IdentificationNumber}" />
-              <TextBlock Grid.Column="2" Text="{Binding Email}" />
-              <TextBlock Grid.Column="3" Text="{Binding Status}" />
-              <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="4">
+            <Grid ColumnDefinitions="2*,1.6*,1.5*,1.4*,1*,Auto" ColumnSpacing="8" Margin="0,4">
+              <TextBlock Grid.Column="0" Text="{Binding Name}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding IdentificationNumber}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="2" Text="{Binding Email}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="3" Classes="muted small" Text="{Binding PriceListLabel}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="4" Text="{Binding Status}" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4">
                 <Button Content="Editar"
                         Command="{Binding $parent[UserControl].((vm:CustomersViewModel)DataContext).EditCommand}"
                         CommandParameter="{Binding}" />
