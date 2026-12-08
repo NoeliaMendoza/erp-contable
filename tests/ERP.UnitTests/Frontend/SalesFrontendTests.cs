@@ -16,6 +16,9 @@ public sealed class SalesFrontendTests
     private static readonly Guid CustomerId = Guid.NewGuid();
     private static readonly Guid MainWarehouseId = Guid.NewGuid();
     private static readonly Guid SecondaryWarehouseId = Guid.NewGuid();
+    private static readonly Guid ProformaId = Guid.NewGuid();
+    private static readonly Guid OrderId = Guid.NewGuid();
+    private static readonly Guid OrderLineId = Guid.NewGuid();
 
     private static readonly ProductItem Product = new(ProductId, "CUAD-001", "Cuaderno", "Product",
         Guid.NewGuid(), "UND", "Unidad", 5m, true, "ZeroRated", null, null, null, null, 3m, true, null);
@@ -121,6 +124,58 @@ public sealed class SalesFrontendTests
         Assert.Equal(statement.Aging, result.Aging);
         Assert.Equal($"/api/v1/sales/customers/{CustomerId:D}/statement",
             Assert.Single(requests).RequestUri!.PathAndQuery);
+    }
+
+    [Fact]
+    public async Task SalesApi_expone_rutas_de_proformas_pedidos_y_entregas()
+    {
+        var requests = new List<HttpRequestMessage>();
+        var handler = new StubHandler(request =>
+        {
+            requests.Add(request);
+            var path = request.RequestUri!.AbsolutePath;
+            if (path == "/api/v1/sales/proformas" && request.Method == HttpMethod.Post)
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(SampleProforma()));
+            if (path == "/api/v1/sales/proformas" && request.Method == HttpMethod.Get)
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(Page([SampleProformaListItem()], 1)));
+            if (path.StartsWith("/api/v1/sales/proformas/", StringComparison.Ordinal))
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(SampleProforma()));
+            if (path == "/api/v1/sales/orders")
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(Page([SampleOrderListItem()], 1)));
+            if (path.EndsWith("/deliveries", StringComparison.Ordinal))
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(SampleDelivery()));
+            if (path.StartsWith("/api/v1/sales/orders/", StringComparison.Ordinal))
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(SampleOrder()));
+            return Json(HttpStatusCode.NotFound, "{}");
+        });
+        var api = new SalesApi(new ErpApiClient(
+            new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") }));
+        var ct = TestContext.Current.CancellationToken;
+
+        await api.CreateProformaAsync(new CreateProformaRequest(CustomerId, DateOnly.FromDateTime(DateTime.Today),
+            [new ProformaLineRequest(ProductId, 2m, 1m)]), ct);
+        await api.ListProformasAsync(1, 50, ct);
+        await api.GetProformaAsync(ProformaId, ct);
+        await api.ConvertProformaAsync(ProformaId, new ConvertProformaRequest(true, DateOnly.FromDateTime(DateTime.Today)), ct);
+        await api.ListOrdersAsync(1, 50, ct);
+        await api.GetOrderAsync(OrderId, ct);
+        await api.ReviewOrderAsync(OrderId, true, "Revisado", ct);
+        await api.ReviewOrderAsync(OrderId, false, "No autorizado", ct);
+        await api.ConfirmDeliveryAsync(OrderId, new ConfirmSalesOrderDeliveryRequest("delivery-key",
+            MainWarehouseId, DateOnly.FromDateTime(DateTime.Today), [new DeliveryLineRequest(OrderLineId, 1m)]), ct);
+        await api.CloseOrderAsync(OrderId, "Cierre solicitado", ct);
+
+        Assert.Collection(requests,
+            request => Assert.Equal((HttpMethod.Post, "/api/v1/sales/proformas"), (request.Method, request.RequestUri!.PathAndQuery)),
+            request => Assert.Equal("/api/v1/sales/proformas?page=1&pageSize=50", request.RequestUri!.PathAndQuery),
+            request => Assert.Equal($"/api/v1/sales/proformas/{ProformaId:D}", request.RequestUri!.AbsolutePath),
+            request => Assert.Equal($"/api/v1/sales/proformas/{ProformaId:D}/convert", request.RequestUri!.AbsolutePath),
+            request => Assert.Equal("/api/v1/sales/orders?page=1&pageSize=50", request.RequestUri!.PathAndQuery),
+            request => Assert.Equal($"/api/v1/sales/orders/{OrderId:D}", request.RequestUri!.AbsolutePath),
+            request => Assert.Equal($"/api/v1/sales/orders/{OrderId:D}/approve", request.RequestUri!.AbsolutePath),
+            request => Assert.Equal($"/api/v1/sales/orders/{OrderId:D}/reject", request.RequestUri!.AbsolutePath),
+            request => Assert.Equal($"/api/v1/sales/orders/{OrderId:D}/deliveries", request.RequestUri!.AbsolutePath),
+            request => Assert.Equal($"/api/v1/sales/orders/{OrderId:D}/close", request.RequestUri!.AbsolutePath));
     }
 
     [Fact]
@@ -373,6 +428,90 @@ public sealed class SalesFrontendTests
         Assert.Equal(Customer.Name, vm.Statement!.CustomerName);
         Assert.Contains(requests, request => request.RequestUri!.AbsolutePath ==
             $"/api/v1/sales/customers/{CustomerId:D}/statement");
+    }
+
+    [Fact]
+    public async Task Proforma_se_crea_se_consulta_y_se_convierte_en_pedido_a_credito()
+    {
+        var permissions = new[]
+        {
+            "sales.proformas.read", "sales.proformas.write", "sales.orders.read", "sales.orders.write",
+        };
+        var (vm, requests) = CreateViewModel(permissions, out _);
+        await WaitForIdleAsync(vm);
+        Assert.True(vm.CanCreateSalesOrProformas);
+        Assert.True(vm.CanConvertProformas);
+
+        vm.SelectedCustomer = Customer;
+        vm.SelectedProduct = Product;
+        vm.QuantityText = "2";
+        vm.DiscountText = "1";
+        vm.AddLineCommand.Execute(null);
+        vm.ProformaValidUntilText = DateTime.Today.AddDays(3).ToString("yyyy-MM-dd",
+            System.Globalization.CultureInfo.InvariantCulture);
+        await vm.CreateProformaCommand.ExecuteAsync(null);
+
+        Assert.Empty(vm.DraftLines);
+        Assert.Contains("Proforma", vm.SuccessMessage);
+        using (var request = JsonDocument.Parse(await Assert.Single(requests, item =>
+                   item.Method == HttpMethod.Post && item.RequestUri!.AbsolutePath == "/api/v1/sales/proformas")
+               .Content!.ReadAsStringAsync(TestContext.Current.CancellationToken)))
+        {
+            Assert.Equal(1m, request.RootElement.GetProperty("lines")[0].GetProperty("discount").GetDecimal());
+        }
+
+        var listItem = SampleProformaListItem();
+        await vm.SelectProformaCommand.ExecuteAsync(listItem);
+        Assert.Equal(ProformaId, vm.SelectedProforma!.Id);
+        vm.IsCredit = true;
+        vm.DueDateText = "fecha inválida";
+        await vm.ConvertProformaCommand.ExecuteAsync(listItem);
+        Assert.Equal("Ingrese un vencimiento válido para el pedido a crédito.", vm.ErrorMessage);
+
+        vm.DueDateText = DateTime.Today.AddDays(7).ToString("yyyy-MM-dd",
+            System.Globalization.CultureInfo.InvariantCulture);
+        await vm.ConvertProformaCommand.ExecuteAsync(listItem);
+        Assert.Equal(OrderId, vm.SelectedOrder!.Id);
+        Assert.Equal(OrderLineId, vm.SelectedOrderLine!.Id);
+        Assert.Equal(2m, vm.SelectedOrderLine.PendingQuantity);
+        Assert.Contains("Pedido creado", vm.SuccessMessage);
+    }
+
+    [Fact]
+    public async Task Pedido_permite_aprobacion_entrega_parcial_y_cierre()
+    {
+        var permissions = new[]
+        {
+            "sales.orders.read", "sales.orders.approve", "sales.orders.deliver", "sales.orders.close",
+        };
+        var (vm, requests) = CreateViewModel(permissions, out _);
+        await WaitForIdleAsync(vm);
+        Assert.True(vm.CanReadOrders);
+        Assert.True(vm.CanApproveOrders);
+        Assert.True(vm.CanDeliverOrders);
+        Assert.True(vm.CanCloseOrders);
+        var listItem = SampleOrderListItem();
+
+        await vm.SelectOrderCommand.ExecuteAsync(listItem);
+        Assert.Equal(OrderId, vm.SelectedOrder!.Id);
+        Assert.Equal("2", vm.DeliveryQuantityText);
+        await vm.ApproveOrderCommand.ExecuteAsync(null);
+        Assert.Equal("Pedido aprobado.", vm.SuccessMessage);
+        await vm.RejectOrderCommand.ExecuteAsync(null);
+        Assert.Equal("Pedido rechazado.", vm.SuccessMessage);
+
+        vm.DeliveryQuantityText = "0";
+        await vm.ConfirmOrderDeliveryCommand.ExecuteAsync(null);
+        Assert.Contains("cantidad válida", vm.ErrorMessage);
+        vm.DeliveryQuantityText = "1";
+        await vm.ConfirmOrderDeliveryCommand.ExecuteAsync(null);
+        Assert.Contains("Entrega confirmada", vm.SuccessMessage);
+        Assert.Contains(requests, request => request.RequestUri!.AbsolutePath.EndsWith("/deliveries", StringComparison.Ordinal));
+
+        vm.CloseOrderReason = "El cliente cancela el saldo";
+        await vm.CloseOrderCommand.ExecuteAsync(null);
+        Assert.Equal("Pedido cerrado; el saldo pendiente quedó cancelado con motivo.", vm.SuccessMessage);
+        Assert.Contains(requests, request => request.RequestUri!.AbsolutePath.EndsWith("/close", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -644,6 +783,23 @@ public sealed class SalesFrontendTests
                     new AvailableSerials([new KardexSerial("SN-1", 10m), new KardexSerial("SN-2", 10m)])));
             }
 
+            if (path == "/api/v1/sales/proformas")
+            {
+                return request.Method == HttpMethod.Post
+                    ? Json(HttpStatusCode.OK, JsonSerializer.Serialize(SampleProforma()))
+                    : Json(HttpStatusCode.OK, JsonSerializer.Serialize(Page([SampleProformaListItem()], 1)));
+            }
+            if (path.EndsWith("/convert", StringComparison.Ordinal))
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(SampleOrder()));
+            if (path == "/api/v1/sales/orders")
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(Page([SampleOrderListItem()], 1)));
+            if (path.EndsWith("/deliveries", StringComparison.Ordinal))
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(SampleDelivery()));
+            if (path.StartsWith("/api/v1/sales/proformas/", StringComparison.Ordinal))
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(SampleProforma()));
+            if (path.StartsWith("/api/v1/sales/orders/", StringComparison.Ordinal))
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(SampleOrder()));
+
             return path switch
             {
                 "/api/v1/products" => Json(HttpStatusCode.OK, JsonSerializer.Serialize(Page([Product], 1))),
@@ -660,6 +816,32 @@ public sealed class SalesFrontendTests
 
     private static PagedResult<T> Page<T>(IReadOnlyList<T> items, int totalCount) =>
         new(items, totalCount, 1, 20);
+
+    private static ProformaListItem SampleProformaListItem() =>
+        new(ProformaId, Customer.Name, DateOnly.FromDateTime(DateTime.Today),
+            DateOnly.FromDateTime(DateTime.Today.AddDays(7)), "Vigente", 10m, null);
+
+    private static ProformaResponse SampleProforma() =>
+        new(ProformaId, CustomerId, Customer.Name, DateOnly.FromDateTime(DateTime.Today),
+            DateOnly.FromDateTime(DateTime.Today.AddDays(7)), "Vigente", null, 10m, 0m, 10m,
+            [new ProformaLineResponse(Guid.NewGuid(), ProductId, Product.Sku, Product.Name,
+                2m, Product.Price, 1m, 0m, 9m, 0m, 9m)]);
+
+    private static SalesOrderListItem SampleOrderListItem() =>
+        new(OrderId, ProformaId, Customer.Name, DateOnly.FromDateTime(DateTime.Today),
+            "PendienteAprobacion", 10m, 2m, false, null);
+
+    private static SalesOrderResponse SampleOrder() =>
+        new(OrderId, ProformaId, CustomerId, Customer.Name, DateOnly.FromDateTime(DateTime.Today),
+            "PendienteAprobacion", false, null, 10m, null, null, null, null, null, null, null,
+            [new SalesOrderLineResponse(OrderLineId, ProductId, Product.Sku, Product.Name, true,
+                2m, 0m, 0m, 2m, Product.Price, 0m, 0m, 10m)], []);
+
+    private static SalesOrderDeliveryResponse SampleDelivery() =>
+        new(Guid.NewGuid(), "delivery-key", MainWarehouseId, DateOnly.FromDateTime(DateTime.Today),
+            DateTimeOffset.UtcNow, null, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 5m,
+            [new SalesOrderDeliveryLineResponse(OrderLineId, ProductId, Product.Sku, Product.Name,
+                1m, Product.Price, 0m, 0m, 5m, 0m, 5m)]);
 
     private static SaleResponse ConfirmedSale() =>
         new(Guid.NewGuid(), "V-TEST", Customer.Name, CustomerId, new DateOnly(2026, 11, 28),

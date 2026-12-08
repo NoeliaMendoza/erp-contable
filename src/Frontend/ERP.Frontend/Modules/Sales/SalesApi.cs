@@ -151,6 +151,51 @@ public sealed record IdentificationOption(string Value, string Label)
     ];
 }
 
+public sealed record ProformaLineRequest(Guid ProductId, decimal Quantity, decimal Discount = 0m);
+public sealed record CreateProformaRequest(Guid CustomerId, DateOnly ValidUntil, IReadOnlyList<ProformaLineRequest> Lines);
+public sealed record ConvertProformaRequest(bool IsCredit = false, DateOnly? DueDate = null);
+public sealed record ReviewSalesOrderRequest(string? Reason);
+public sealed record CloseSalesOrderRequest(string Reason);
+public sealed record DeliveryLineRequest(Guid OrderLineId, decimal Quantity);
+public sealed record ConfirmSalesOrderDeliveryRequest(string IdempotencyKey, Guid WarehouseId,
+    DateOnly DeliveryDate, IReadOnlyList<DeliveryLineRequest> Lines);
+public sealed record ProformaListItem(Guid Id, string CustomerName, DateOnly CreatedOn,
+    DateOnly ValidUntil, string Status, decimal Total, Guid? ConvertedOrderId)
+{
+    public string TotalLabel => $"{Status} · USD {Total:N2}";
+}
+public sealed record ProformaLineResponse(Guid Id, Guid ProductId, string Sku, string Name,
+    decimal Quantity, decimal UnitPrice, decimal Discount, decimal TaxRate, decimal Subtotal,
+    decimal TaxAmount, decimal Total);
+public sealed record ProformaResponse(Guid Id, Guid CustomerId, string CustomerName,
+    DateOnly CreatedOn, DateOnly ValidUntil, string Status, Guid? ConvertedOrderId,
+    decimal Subtotal, decimal TaxTotal, decimal Total, IReadOnlyList<ProformaLineResponse> Lines);
+public sealed record SalesOrderListItem(Guid Id, Guid ProformaId, string CustomerName,
+    DateOnly OrderedOn, string Status, decimal Total, decimal PendingQuantity,
+    bool IsCredit, DateOnly? DueDate)
+{
+    public string Summary => $"{Status} · pendiente {PendingQuantity:N2} · USD {Total:N2}";
+}
+public sealed record SalesOrderLineResponse(Guid Id, Guid ProductId, string Sku, string Name,
+    bool TracksInventory, decimal Quantity, decimal DeliveredQuantity, decimal CancelledQuantity,
+    decimal PendingQuantity, decimal UnitPrice, decimal Discount, decimal TaxRate, decimal Total)
+{
+    public string QuantitySummary =>
+        $"{Name} · solicitado {Quantity:N2}, entregado {DeliveredQuantity:N2}, cancelado {CancelledQuantity:N2}, pendiente {PendingQuantity:N2}";
+}
+public sealed record SalesOrderDeliveryLineResponse(Guid OrderLineId, Guid ProductId, string Sku,
+    string Name, decimal Quantity, decimal UnitPrice, decimal Discount, decimal TaxRate,
+    decimal Subtotal, decimal TaxAmount, decimal Total);
+public sealed record SalesOrderDeliveryResponse(Guid Id, string IdempotencyKey, Guid WarehouseId,
+    DateOnly DeliveryDate, DateTimeOffset ConfirmedAtUtc, Guid? ConfirmedBy, Guid SaleId,
+    Guid? StockMovementId, Guid? JournalEntryId, decimal Total,
+    IReadOnlyList<SalesOrderDeliveryLineResponse> Lines);
+public sealed record SalesOrderResponse(Guid Id, Guid ProformaId, Guid CustomerId,
+    string CustomerName, DateOnly OrderedOn, string Status, bool IsCredit, DateOnly? DueDate,
+    decimal Total, Guid? ReviewedBy, DateTimeOffset? ReviewedAtUtc, string? ReviewDecision,
+    string? ReviewReason, Guid? ClosedBy, DateTimeOffset? ClosedAtUtc, string? CloseReason,
+    IReadOnlyList<SalesOrderLineResponse> Lines, IReadOnlyList<SalesOrderDeliveryResponse> Deliveries);
+
 public sealed class SalesApi(ErpApiClient api)
 {
     public async Task<DocumentCorrectionResult> CorrectAsync(Guid id, DocumentCorrectionRequest request)
@@ -234,4 +279,37 @@ public sealed class SalesApi(ErpApiClient api)
 
     public Task<CustomerItem> SetCustomerStatusAsync(Guid id, bool isActive, CancellationToken ct = default) =>
         api.SendJsonAsync<CustomerItem>(HttpMethod.Patch, $"api/v1/customers/{id}/status", new { isActive }, ct);
+
+    public Task<ProformaResponse> CreateProformaAsync(CreateProformaRequest request, CancellationToken ct = default) =>
+        api.SendJsonAsync<ProformaResponse>(HttpMethod.Post, "api/v1/sales/proformas", request, ct);
+
+    public Task<PagedResult<ProformaListItem>> ListProformasAsync(int page, int pageSize, CancellationToken ct = default) =>
+        api.GetAsync<PagedResult<ProformaListItem>>($"api/v1/sales/proformas?page={page}&pageSize={pageSize}", ct);
+
+    public Task<ProformaResponse> GetProformaAsync(Guid id, CancellationToken ct = default) =>
+        api.GetAsync<ProformaResponse>($"api/v1/sales/proformas/{id:D}", ct);
+
+    public Task<SalesOrderResponse> ConvertProformaAsync(Guid id, ConvertProformaRequest request,
+        CancellationToken ct = default) =>
+        api.SendJsonAsync<SalesOrderResponse>(HttpMethod.Post, $"api/v1/sales/proformas/{id:D}/convert", request, ct);
+
+    public Task<PagedResult<SalesOrderListItem>> ListOrdersAsync(int page, int pageSize, CancellationToken ct = default) =>
+        api.GetAsync<PagedResult<SalesOrderListItem>>($"api/v1/sales/orders?page={page}&pageSize={pageSize}", ct);
+
+    public Task<SalesOrderResponse> GetOrderAsync(Guid id, CancellationToken ct = default) =>
+        api.GetAsync<SalesOrderResponse>($"api/v1/sales/orders/{id:D}", ct);
+
+    public Task<SalesOrderResponse> ReviewOrderAsync(Guid id, bool approve, string? reason,
+        CancellationToken ct = default) =>
+        api.SendJsonAsync<SalesOrderResponse>(HttpMethod.Post,
+            $"api/v1/sales/orders/{id:D}/{(approve ? "approve" : "reject")}", new ReviewSalesOrderRequest(reason), ct);
+
+    public Task<SalesOrderDeliveryResponse> ConfirmDeliveryAsync(Guid id,
+        ConfirmSalesOrderDeliveryRequest request, CancellationToken ct = default) =>
+        api.SendJsonAsync<SalesOrderDeliveryResponse>(HttpMethod.Post,
+            $"api/v1/sales/orders/{id:D}/deliveries", request, ct);
+
+    public Task<SalesOrderResponse> CloseOrderAsync(Guid id, string reason, CancellationToken ct = default) =>
+        api.SendJsonAsync<SalesOrderResponse>(HttpMethod.Post,
+            $"api/v1/sales/orders/{id:D}/close", new CloseSalesOrderRequest(reason), ct);
 }
