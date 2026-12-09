@@ -16,9 +16,13 @@ public sealed class SriTestGateway(HttpClient httpClient, ISriElectronicSignatur
         "https://celcer.sri.gob.ec/comprobantes-electronicos-ws/RecepcionComprobantesOffline");
     private static readonly Uri AuthorizationEndpoint = new(
         "https://celcer.sri.gob.ec/comprobantes-electronicos-ws/AutorizacionComprobantesOffline");
+    // S5332 exception: these HTTP URIs are XML namespace identifiers from SOAP/XAdES standards, not network targets.
+    // The only request destinations are the HTTPS endpoints above.
+#pragma warning disable S5332
     private static readonly XNamespace Soap = "http://schemas.xmlsoap.org/soap/envelope/";
     private static readonly XNamespace Reception = "http://ec.gob.sri.ws.recepcion";
     private static readonly XNamespace Authorization = "http://ec.gob.sri.ws.autorizacion";
+#pragma warning restore S5332
 
     public SriEnvironment Environment => SriEnvironment.Pruebas;
 
@@ -201,8 +205,10 @@ public sealed class SriTestGateway(HttpClient httpClient, ISriElectronicSignatur
             throw new ArgumentException("El comprobante firmado no contiene XML válido.", nameof(signedXml));
         }
 
+#pragma warning disable S5332 // XML signature namespace identifiers are identifiers, not clear-text network URLs.
         XNamespace ds = "http://www.w3.org/2000/09/xmldsig#";
         XNamespace xades = "http://uri.etsi.org/01903/v1.3.2#";
+#pragma warning restore S5332
         if (document.Descendants(ds + "Signature").Count() != 1
             || !document.Descendants(xades + "SignedProperties").Any()
             || !document.Descendants().Any(element => element.Name.LocalName == "claveAcceso"

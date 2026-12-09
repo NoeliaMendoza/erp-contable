@@ -1,6 +1,9 @@
 using System.Net;
 using System.Text;
+using ERP.Modules.Sales;
 using ERP.Tributario.Sri;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ERP.UnitTests.Tributario;
 
@@ -51,6 +54,72 @@ public sealed class SriTestGatewayTests
     }
 
     [Fact]
+    public async Task Consulta_autorizacion_aprobada_y_estado_pendiente()
+    {
+        var approvedGateway = CreateGateway(new StubHandler("""
+            <root><RespuestaAutorizacionComprobante><claveAccesoConsultada>1234567890123456789012345678901234567890123456789</claveAccesoConsultada>
+              <autorizaciones><autorizacion><estado>AUTORIZADO</estado><numeroAutorizacion>AUTH-1</numeroAutorizacion>
+                <fechaAutorizacion>2026-12-08T10:30:00-05:00</fechaAutorizacion></autorizacion></autorizaciones>
+            </RespuestaAutorizacionComprobante></root>
+            """));
+        var approved = await approvedGateway.GetAuthorizationAsync(AccessKey, CancellationToken.None);
+
+        Assert.Equal(ElectronicDocumentStatus.Autorizado, approved.Status);
+        Assert.Equal("AUTH-1", approved.AuthorizationNumber);
+        Assert.NotNull(approved.AuthorizedAtUtc);
+
+        var pendingGateway = CreateGateway(new StubHandler("<root><RespuestaAutorizacionComprobante><autorizaciones/></RespuestaAutorizacionComprobante></root>"));
+        var pending = await pendingGateway.GetAuthorizationAsync(AccessKey, CancellationToken.None);
+
+        Assert.Equal(ElectronicDocumentStatus.Pendiente, pending.Status);
+        Assert.Null(pending.AuthorizationNumber);
+    }
+
+    [Fact]
+    public async Task Rechaza_respuestas_de_autorizacion_que_no_coinciden_o_no_tienen_estado_valido()
+    {
+        var mismatchGateway = CreateGateway(new StubHandler("""
+            <root><RespuestaAutorizacionComprobante><claveAccesoConsultada>9234567890123456789012345678901234567890123456789</claveAccesoConsultada></RespuestaAutorizacionComprobante></root>
+            """));
+        await Assert.ThrowsAsync<SriProtocolException>(() =>
+            mismatchGateway.GetAuthorizationAsync(AccessKey, CancellationToken.None));
+
+        var unknownStatusGateway = CreateGateway(new StubHandler("""
+            <root><RespuestaAutorizacionComprobante><autorizaciones><autorizacion><estado>UNKNOWN</estado></autorizacion></autorizaciones></RespuestaAutorizacionComprobante></root>
+            """));
+        await Assert.ThrowsAsync<SriProtocolException>(() =>
+            unknownStatusGateway.GetAuthorizationAsync(AccessKey, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Recepcion_devuelta_conserva_detalles_del_error()
+    {
+        var gateway = CreateGateway(new StubHandler("""
+            <root><RespuestaRecepcionComprobante><estado>DEVUELTA</estado><comprobantes><comprobante>
+              <claveAcceso>1234567890123456789012345678901234567890123456789</claveAcceso>
+              <mensajes><mensaje><identificador>35</identificador><mensaje>XML invalido</mensaje><informacionAdicional>Detalle</informacionAdicional><tipo>ERROR</tipo></mensaje></mensajes>
+            </comprobante></comprobantes></RespuestaRecepcionComprobante></root>
+            """));
+
+        var result = await gateway.SendAsync(XadesInvoice, AccessKey, CancellationToken.None);
+
+        Assert.Equal(ElectronicDocumentStatus.Devuelto, result.Status);
+        Assert.Equal("Detalle", Assert.Single(result.Messages).AdditionalInfo);
+    }
+
+    [Fact]
+    public async Task Verificador_que_rechaza_la_firma_impide_la_transmision()
+    {
+        var handler = new StubHandler("<ok/>");
+        var gateway = new SriTestGateway(new HttpClient(handler), new RejectTestSignatureVerifier());
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            gateway.SendAsync(XadesInvoice, AccessKey, CancellationToken.None));
+
+        Assert.Equal(0, handler.RequestCount);
+    }
+
+    [Fact]
     public async Task Una_falla_de_red_en_recepcion_indica_consultar_antes_de_reenviar()
     {
         var handler = new StubHandler(new HttpRequestException("network failure"));
@@ -73,8 +142,29 @@ public sealed class SriTestGatewayTests
         await Assert.ThrowsAsync<ArgumentException>(() =>
             gateway.SendAsync("<factura/>", AccessKey, CancellationToken.None));
         await Assert.ThrowsAsync<ArgumentException>(() =>
+            gateway.SendAsync("<factura", AccessKey, CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
             gateway.GetAuthorizationAsync("123", CancellationToken.None));
         Assert.Equal(0, handler.RequestCount);
+    }
+
+    [Fact]
+    public void Registra_gateway_https_con_verificacion_fallida_por_defecto()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:ErpRuntime"] = "Host=localhost;Database=erp;Username=test;Password=test",
+        }).Build();
+        var services = new ServiceCollection();
+        services.AddSalesModule(configuration);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+
+        var gateway = scope.ServiceProvider.GetRequiredService<ISriGateway>();
+        var signatureVerifier = scope.ServiceProvider.GetRequiredService<ISriElectronicSignatureVerifier>();
+
+        Assert.Equal(SriEnvironment.Pruebas, gateway.Environment);
+        Assert.IsType<SriSignatureVerificationUnavailable>(signatureVerifier);
     }
 
     [Fact]
@@ -89,7 +179,7 @@ public sealed class SriTestGatewayTests
         Assert.Equal(0, handler.RequestCount);
     }
 
-    private sealed class StubHandler(string responseXml) : HttpMessageHandler
+    private sealed class StubHandler(string responseXml, HttpStatusCode statusCode = HttpStatusCode.OK) : HttpMessageHandler
     {
         public StubHandler(Exception exception) : this("<ok/>") => Exception = exception;
 
@@ -109,7 +199,7 @@ public sealed class SriTestGatewayTests
                 throw Exception;
             }
 
-            return new HttpResponseMessage(HttpStatusCode.OK)
+            return new HttpResponseMessage(statusCode)
             {
                 Content = new StringContent(responseXml, Encoding.UTF8, "text/xml"),
             };
@@ -123,5 +213,11 @@ public sealed class SriTestGatewayTests
     {
         public Task<bool> VerifyXadesBesAsync(string signedXml, CancellationToken cancellationToken) =>
             Task.FromResult(true);
+    }
+
+    private sealed class RejectTestSignatureVerifier : ISriElectronicSignatureVerifier
+    {
+        public Task<bool> VerifyXadesBesAsync(string signedXml, CancellationToken cancellationToken) =>
+            Task.FromResult(false);
     }
 }
