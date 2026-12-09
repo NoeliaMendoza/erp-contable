@@ -32,7 +32,7 @@
                             SuccessMessage="{Binding SuccessMessage}"
                             RetryCommand="{Binding LoadCommand}" />
 
-      <Border Classes="card">
+      <Border Classes="card workflow-card">
         <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
           <TextBlock Classes="h2" Text="Periodo de consulta" />
           <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="{StaticResource ErpSpacingLarge}">
@@ -106,11 +106,11 @@
             </DockPanel>
 
             <Grid ColumnDefinitions="*,*,2*,*,Auto" ColumnSpacing="{StaticResource ErpSpacingSmall}">
-              <TextBlock Classes="muted" Text="Fecha" />
-              <TextBlock Grid.Column="1" Classes="muted" Text="Número" />
-              <TextBlock Grid.Column="2" Classes="muted" Text="Cliente" />
-              <TextBlock Grid.Column="3" Classes="muted" Text="Estado" />
-              <TextBlock Grid.Column="4" Classes="muted" Text="Total USD" TextAlignment="Right" />
+              <TextBlock Classes="table-header" Text="Fecha" />
+              <TextBlock Grid.Column="1" Classes="table-header" Text="Número" />
+              <TextBlock Grid.Column="2" Classes="table-header" Text="Cliente" />
+              <TextBlock Grid.Column="3" Classes="table-header" Text="Estado" />
+              <TextBlock Grid.Column="4" Classes="table-header" Text="Total USD" TextAlignment="Right" />
             </Grid>
             <controls:EmptyState IsVisible="{Binding !SalesRows.Count}"
                                  Title="Sin ventas confirmadas"
@@ -118,14 +118,16 @@
             <ItemsControl ItemsSource="{Binding SalesRows}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="sales:SalesReportItem">
-                  <Grid ColumnDefinitions="*,*,2*,*,Auto"
-                        ColumnSpacing="{StaticResource ErpSpacingSmall}">
-                    <TextBlock Text="{Binding SaleDateLabel}" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Text="{Binding Number}" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="2" Text="{Binding CustomerName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="3" Classes="muted" Text="{Binding StatusLabel}" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="4" Text="{Binding TotalLabel}" TextAlignment="Right" VerticalAlignment="Center" />
-                  </Grid>
+                  <Border Classes="list-row">
+                    <Grid ColumnDefinitions="*,*,2*,*,Auto"
+                          ColumnSpacing="{StaticResource ErpSpacingSmall}">
+                      <TextBlock Text="{Binding SaleDateLabel}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="{Binding Number}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Text="{Binding CustomerName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="3" Classes="muted" Text="{Binding StatusLabel}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="4" Text="{Binding TotalLabel}" TextAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+                  </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
@@ -145,11 +147,11 @@
               <TextBlock Classes="muted small" Text="Inventario publica el cálculo de existencia y mínimo." />
             </StackPanel>
             <Grid ColumnDefinitions="*,2*,*,*,Auto" ColumnSpacing="{StaticResource ErpSpacingSmall}">
-              <TextBlock Classes="muted" Text="SKU" />
-              <TextBlock Grid.Column="1" Classes="muted" Text="Artículo" />
-              <TextBlock Grid.Column="2" Classes="muted" Text="Existencia" TextAlignment="Right" />
-              <TextBlock Grid.Column="3" Classes="muted" Text="Mínimo" TextAlignment="Right" />
-              <TextBlock Grid.Column="4" Classes="muted" Text="Valor USD" TextAlignment="Right" />
+              <TextBlock Classes="table-header" Text="SKU" />
+              <TextBlock Grid.Column="1" Classes="table-header" Text="Artículo" />
+              <TextBlock Grid.Column="2" Classes="table-header" Text="Existencia" TextAlignment="Right" />
+              <TextBlock Grid.Column="3" Classes="table-header" Text="Mínimo" TextAlignment="Right" />
+              <TextBlock Grid.Column="4" Classes="table-header" Text="Valor USD" TextAlignment="Right" />
             </Grid>
             <controls:EmptyState IsVisible="{Binding !LowStockItems.Count}"
                                  Title="Sin alertas de stock"
@@ -157,14 +159,16 @@
             <ItemsControl ItemsSource="{Binding LowStockItems}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="inv:StockItem">
-                  <Grid ColumnDefinitions="*,2*,*,*,Auto"
-                        ColumnSpacing="{StaticResource ErpSpacingSmall}">
-                    <TextBlock Text="{Binding Sku}" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="2" Text="{Binding QuantityLabel}" TextAlignment="Right" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="3" Classes="muted" Text="{Binding MinimumLabel}" TextAlignment="Right" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="4" Text="{Binding TotalValueLabel}" TextAlignment="Right" VerticalAlignment="Center" />
-                  </Grid>
+                  <Border Classes="list-row">
+                    <Grid ColumnDefinitions="*,2*,*,*,Auto"
+                          ColumnSpacing="{StaticResource ErpSpacingSmall}">
+                      <TextBlock Text="{Binding Sku}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Text="{Binding QuantityLabel}" TextAlignment="Right" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="3" Classes="muted" Text="{Binding MinimumLabel}" TextAlignment="Right" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="4" Text="{Binding TotalValueLabel}" TextAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+                  </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
@@ -245,21 +249,23 @@
           <Grid ColumnDefinitions="2*,*,*,*"
                 ColumnSpacing="{StaticResource ErpSpacingSmall}"
                 IsVisible="{Binding JournalEndpointAvailable}">
-            <TextBlock Classes="muted" Text="Cuenta" />
-            <TextBlock Grid.Column="1" Classes="muted" Text="Debe" TextAlignment="Right" />
-            <TextBlock Grid.Column="2" Classes="muted" Text="Haber" TextAlignment="Right" />
-            <TextBlock Grid.Column="3" Classes="muted" Text="Saldo" TextAlignment="Right" />
+            <TextBlock Classes="table-header" Text="Cuenta" />
+            <TextBlock Grid.Column="1" Classes="table-header" Text="Debe" TextAlignment="Right" />
+            <TextBlock Grid.Column="2" Classes="table-header" Text="Haber" TextAlignment="Right" />
+            <TextBlock Grid.Column="3" Classes="table-header" Text="Saldo" TextAlignment="Right" />
           </Grid>
           <ItemsControl ItemsSource="{Binding LedgerRows}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="report:LedgerReportItem">
-                <Grid ColumnDefinitions="2*,*,*,*"
-                      ColumnSpacing="{StaticResource ErpSpacingSmall}">
-                  <TextBlock Text="{Binding AccountLabel}" TextWrapping="Wrap" />
-                  <TextBlock Grid.Column="1" Text="{Binding DebitLabel}" TextAlignment="Right" />
-                  <TextBlock Grid.Column="2" Text="{Binding CreditLabel}" TextAlignment="Right" />
-                  <TextBlock Grid.Column="3" Text="{Binding BalanceLabel}" TextAlignment="Right" />
-                </Grid>
+                <Border Classes="list-row">
+                  <Grid ColumnDefinitions="2*,*,*,*"
+                        ColumnSpacing="{StaticResource ErpSpacingSmall}">
+                    <TextBlock Text="{Binding AccountLabel}" TextWrapping="Wrap" />
+                    <TextBlock Grid.Column="1" Text="{Binding DebitLabel}" TextAlignment="Right" />
+                    <TextBlock Grid.Column="2" Text="{Binding CreditLabel}" TextAlignment="Right" />
+                    <TextBlock Grid.Column="3" Text="{Binding BalanceLabel}" TextAlignment="Right" />
+                  </Grid>
+                </Border>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
