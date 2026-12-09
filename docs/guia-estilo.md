@@ -157,6 +157,13 @@ Para que una pantalla de módulo sea navegable, se registra en cuatro puntos:
 
 La pantalla se documenta también en `docs/modulos/<modulo>.md`, indicando su permiso, endpoint, estados de carga/vacío/error y la prueba que la cubre. Inventario sirve como referencia completa.
 
+### Coherencia visual de los flujos comerciales
+
+Las pantallas de Ventas y Reportes usan `workflow-card` para destacar la operación principal,
+`list-row` para separar documentos relacionados y `table-header` para mantener la lectura de
+listas consistente. Estos estilos solo ordenan la información: no cambian permisos, bindings,
+servicios ni acciones de la API.
+
 ## 8. Git
 
 - Ramas: `feature/<modulo>-<tarea>`, `fix/...`, `docs/...`, `test/...`, `chore/...` en minúsculas con guiones.

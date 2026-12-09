@@ -7,14 +7,32 @@
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
              x:Class="ERP.Frontend.Modules.Sales.Views.SalesView"
              x:DataType="vm:SalesViewModel">
-  <StackPanel Spacing="12">
-    <TextBlock Classes="h1" Text="Registrar venta" />
+  <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+    <DockPanel>
+      <StackPanel DockPanel.Dock="Right"
+                  Orientation="Horizontal"
+                  Spacing="{StaticResource ErpSpacingSmall}"
+                  VerticalAlignment="Center">
+        <TextBlock Classes="muted small" Text="Ventas · proformas · entregas" />
+      </StackPanel>
+      <StackPanel Spacing="{StaticResource ErpSpacingTiny}">
+        <TextBlock Classes="h1" Text="Ventas" />
+        <TextBlock Classes="muted" Text="Prepara la operación, revisa sus líneas y conserva la trazabilidad del flujo comercial." />
+      </StackPanel>
+    </DockPanel>
     <controls:FeedbackBar IsBusy="{Binding IsBusy}"
                           ErrorMessage="{Binding ErrorMessage}"
                           SuccessMessage="{Binding SuccessMessage}" />
     <ui:DocumentCorrectionView DataContext="{Binding Corrections}" />
-    <Border Classes="card">
-      <StackPanel Spacing="8" IsEnabled="{Binding CanCreateSalesOrProformas}">
+    <Border Classes="card workflow-card">
+      <StackPanel Spacing="{StaticResource ErpSpacingMedium}" IsEnabled="{Binding CanCreateSalesOrProformas}">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Right" Classes="muted small" Text="Paso 1 · líneas y totales" />
+          <StackPanel Spacing="{StaticResource ErpSpacingTiny}">
+            <TextBlock Classes="h2" Text="Nueva venta o proforma" />
+            <TextBlock Classes="muted small" Text="Selecciona el cliente, la bodega y los productos antes de confirmar." />
+          </StackPanel>
+        </DockPanel>
         <controls:FormField Label="Cliente">
           <controls:FormField.FieldContent>
             <ComboBox ItemsSource="{Binding Customers}" SelectedItem="{Binding SelectedCustomer}" HorizontalAlignment="Stretch">
@@ -48,7 +66,7 @@
             </ComboBox>
           </controls:FormField.FieldContent>
         </controls:FormField>
-        <Grid ColumnDefinitions="*,1.4*,*" ColumnSpacing="8">
+        <Grid ColumnDefinitions="*,1.4*,*" ColumnSpacing="{StaticResource ErpSpacingSmall}">
           <controls:FormField Grid.Column="0" Label="Cantidad">
             <controls:FormField.FieldContent>
               <TextBox Text="{Binding QuantityText}" AutomationProperties.Name="Cantidad" />
@@ -69,27 +87,29 @@
                    Text="Se asignan los lotes vigentes con vencimiento más próximo." />
         <TextBox IsVisible="{Binding SelectedProduct.TracksSerials, FallbackValue=False}" Text="{Binding SerialNumbersText}"
                  PlaceholderText="Un número de serie por línea" AcceptsReturn="True" AutomationProperties.Name="Series a vender" />
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <Button Content="Consultar disponibilidad" Command="{Binding ConsultStockCommand}" IsVisible="{Binding CanConsultStock}" />
-          <Button Content="Consultar precio sugerido" Command="{Binding ConsultSuggestedPriceCommand}" />
-          <Button Content="Agregar línea" Command="{Binding AddLineCommand}" />
+        <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}">
+          <Button Classes="secondary" Content="Consultar disponibilidad" Command="{Binding ConsultStockCommand}" IsVisible="{Binding CanConsultStock}" />
+          <Button Classes="secondary" Content="Consultar precio sugerido" Command="{Binding ConsultSuggestedPriceCommand}" />
+          <Button Classes="secondary" Content="Agregar línea" Command="{Binding AddLineCommand}" />
         </StackPanel>
         <TextBlock Text="{Binding StockAvailability}" TextWrapping="Wrap" />
         <ItemsControl ItemsSource="{Binding DraftLines}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:SalesDraftLine">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,2">
+              <Border Classes="list-row">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSmall}">
                 <StackPanel>
                   <TextBlock Text="{Binding Product.Name}" FontWeight="SemiBold" />
                   <TextBlock Text="{Binding Details}" />
                 </StackPanel>
                 <Button Grid.Column="1" Content="Quitar" CommandParameter="{Binding}"
                         Command="{Binding $parent[UserControl].((vm:SalesViewModel)DataContext).RemoveLineCommand}" />
-              </Grid>
+                </Grid>
+              </Border>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <TextBlock Text="{Binding DraftTotal, StringFormat='Total estimado: USD {0:0.00}'}" />
+        <TextBlock Classes="h2" Text="{Binding DraftTotal, StringFormat='Total estimado: USD {0:0.00}'}" />
         <controls:FormField Label="Válida hasta (AAAA-MM-DD)">
           <controls:FormField.FieldContent><TextBox Text="{Binding ProformaValidUntilText}" /></controls:FormField.FieldContent>
         </controls:FormField>
@@ -97,11 +117,11 @@
         <controls:FormField Label="Fecha de vencimiento (AAAA-MM-DD)">
           <controls:FormField.FieldContent><TextBox Text="{Binding DueDateText}" IsEnabled="{Binding IsCredit}" /></controls:FormField.FieldContent>
         </controls:FormField>
-        <StackPanel Spacing="8">
+        <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
           <CheckBox Content="Registrar factura existente para el ATS" IsChecked="{Binding IncludeFiscalDocument}" />
-          <StackPanel Spacing="8" IsVisible="{Binding IncludeFiscalDocument}">
+          <StackPanel Spacing="{StaticResource ErpSpacingSmall}" IsVisible="{Binding IncludeFiscalDocument}">
             <TextBlock Text="Copia los datos de la factura. Ingresa 0 en los importes que no apliquen." TextWrapping="Wrap" />
-            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="{StaticResource ErpSpacingSmall}">
               <controls:FormField Grid.Column="0" Label="Fecha de la factura">
                 <controls:FormField.FieldContent>
                   <CalendarDatePicker SelectedDate="{Binding FiscalForm.Date}" AutomationProperties.Name="Fecha de la factura" />
@@ -120,7 +140,7 @@
                 </controls:FormField.FieldContent>
               </controls:FormField>
             </Grid>
-            <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+            <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="{StaticResource ErpSpacingSmall}">
               <controls:FormField Grid.Column="0" Label="Establecimiento">
                 <controls:FormField.FieldContent>
                   <TextBox Text="{Binding FiscalForm.Establishment}" MaxLength="3" AutomationProperties.Name="Establecimiento" />
@@ -142,7 +162,7 @@
                 </controls:FormField.FieldContent>
               </controls:FormField>
             </Grid>
-            <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+            <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="{StaticResource ErpSpacingSmall}">
               <controls:FormField Grid.Column="0" Label="Base no objeto">
                 <controls:FormField.FieldContent>
                   <NumericUpDown Value="{Binding FiscalForm.NotSubjectBase}" Minimum="0" Maximum="999999999999.99"
@@ -176,7 +196,7 @@
             </controls:FormField>
           </StackPanel>
         </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="8">
+        <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}">
           <Button Classes="primary" Content="Confirmar venta" Command="{Binding ConfirmCommand}"
                   IsEnabled="{Binding CanConfirm}" />
           <Button Content="Crear proforma" Command="{Binding CreateProformaCommand}"
@@ -186,30 +206,39 @@
       </StackPanel>
     </Border>
     <Border Classes="card" IsVisible="{Binding CanReadProformas}">
-      <StackPanel Spacing="8">
-        <TextBlock Classes="h2" Text="Proformas" />
+      <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+        <StackPanel Spacing="{StaticResource ErpSpacingTiny}">
+          <TextBlock Classes="h2" Text="Proformas" />
+          <TextBlock Classes="muted small" Text="Cotizaciones vigentes listas para convertirse en pedidos." />
+        </StackPanel>
+        <controls:EmptyState IsVisible="{Binding !Proformas.Count}"
+                             Title="Sin proformas"
+                             Message="Crea una proforma para iniciar el flujo comercial." />
         <ItemsControl ItemsSource="{Binding Proformas}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="sales:ProformaListItem">
-              <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8" Margin="0,3">
+              <Border Classes="list-row">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="{StaticResource ErpSpacingSmall}">
                 <StackPanel>
                   <TextBlock Text="{Binding CustomerName}" FontWeight="SemiBold" />
                   <TextBlock Text="{Binding Id}" />
                   <TextBlock Text="{Binding ValidUntil, StringFormat='Vigente hasta {0:dd/MM/yyyy}'}" />
                 </StackPanel>
                 <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{Binding TotalLabel}" />
-                <Button Grid.Column="2" Content="Ver detalle" CommandParameter="{Binding}"
+                <Button Grid.Column="2" Classes="secondary" Content="Ver detalle" CommandParameter="{Binding}"
                         Command="{Binding $parent[UserControl].((vm:SalesViewModel)DataContext).SelectProformaCommand}" />
-                <Button Grid.Column="3" Content="Convertir a pedido" CommandParameter="{Binding}"
+                <Button Grid.Column="3" Classes="primary" Content="Convertir a pedido" CommandParameter="{Binding}"
                         Command="{Binding $parent[UserControl].((vm:SalesViewModel)DataContext).ConvertProformaCommand}"
                         IsEnabled="{Binding $parent[UserControl].((vm:SalesViewModel)DataContext).CanConvertProformas}" />
-              </Grid>
+                </Grid>
+              </Border>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <StackPanel Spacing="4" IsVisible="{Binding SelectedProforma, Converter={x:Static ObjectConverters.IsNotNull}}">
-          <TextBlock Text="{Binding SelectedProforma.CustomerName, StringFormat='Cliente: {0}'}" />
-          <TextBlock Text="{Binding SelectedProforma.Status, StringFormat='Estado: {0}'}" />
+        <Border Classes="list-row" IsVisible="{Binding SelectedProforma, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel Spacing="{StaticResource ErpSpacingTiny}">
+          <TextBlock Classes="h2" Text="{Binding SelectedProforma.CustomerName, StringFormat='Cliente: {0}'}" />
+          <TextBlock Classes="muted" Text="{Binding SelectedProforma.Status, StringFormat='Estado: {0}'}" />
           <ItemsControl ItemsSource="{Binding SelectedProforma.Lines}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="sales:ProformaLineResponse">
@@ -220,31 +249,41 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-        </StackPanel>
+          </StackPanel>
+        </Border>
       </StackPanel>
     </Border>
     <Border Classes="card" IsVisible="{Binding CanReadOrders}">
-      <StackPanel Spacing="8">
-        <TextBlock Classes="h2" Text="Pedidos y entregas" />
+      <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+        <StackPanel Spacing="{StaticResource ErpSpacingTiny}">
+          <TextBlock Classes="h2" Text="Pedidos y entregas" />
+          <TextBlock Classes="muted small" Text="Controla el saldo pendiente, las entregas y la trazabilidad de cada pedido." />
+        </StackPanel>
+        <controls:EmptyState IsVisible="{Binding !Orders.Count}"
+                             Title="Sin pedidos"
+                             Message="Convierte una proforma para comenzar una entrega." />
         <ItemsControl ItemsSource="{Binding Orders}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="sales:SalesOrderListItem">
-              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,3">
+              <Border Classes="list-row">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource ErpSpacingSmall}">
                 <StackPanel>
                   <TextBlock Text="{Binding CustomerName}" FontWeight="SemiBold" />
                   <TextBlock Text="{Binding Id}" />
                   <TextBlock Text="{Binding Status}" />
                 </StackPanel>
                 <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{Binding Summary}" />
-                <Button Grid.Column="2" Content="Ver pedido" CommandParameter="{Binding}"
+                <Button Grid.Column="2" Classes="secondary" Content="Ver pedido" CommandParameter="{Binding}"
                         Command="{Binding $parent[UserControl].((vm:SalesViewModel)DataContext).SelectOrderCommand}" />
-              </Grid>
+                </Grid>
+              </Border>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <StackPanel Spacing="6" IsVisible="{Binding SelectedOrder, Converter={x:Static ObjectConverters.IsNotNull}}">
-          <TextBlock Text="{Binding SelectedOrder.CustomerName, StringFormat='Detalle: {0}'}" FontWeight="SemiBold" />
-          <TextBlock Text="{Binding SelectedOrder.Status, StringFormat='Estado: {0}'}" />
+        <Border Classes="list-row" IsVisible="{Binding SelectedOrder, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
+          <TextBlock Classes="h2" Text="{Binding SelectedOrder.CustomerName, StringFormat='Detalle: {0}'}" />
+          <TextBlock Classes="muted" Text="{Binding SelectedOrder.Status, StringFormat='Estado: {0}'}" />
           <TextBlock Text="{Binding SelectedOrder.ReviewDecision, StringFormat='Revisión: {0}'}" />
           <ItemsControl ItemsSource="{Binding SelectedOrder.Lines}">
             <ItemsControl.ItemTemplate>
@@ -253,24 +292,44 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-          <TextBox Text="{Binding OrderReviewReason}" PlaceholderText="Motivo de rechazo o nota de revisión" />
-          <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding CanApproveOrders}">
-            <Button Content="Aprobar pedido" Command="{Binding ApproveOrderCommand}" />
-            <Button Content="Rechazar pedido" Command="{Binding RejectOrderCommand}" />
+          <controls:FormField Label="Nota de revisión">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding OrderReviewReason}" PlaceholderText="Motivo de rechazo o nota de revisión"
+                       AutomationProperties.Name="Nota de revisión" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}" IsVisible="{Binding CanApproveOrders}">
+            <Button Classes="primary" Content="Aprobar pedido" Command="{Binding ApproveOrderCommand}" />
+            <Button Classes="secondary" Content="Rechazar pedido" Command="{Binding RejectOrderCommand}" />
           </StackPanel>
-          <ComboBox ItemsSource="{Binding SelectedOrder.Lines}" SelectedItem="{Binding SelectedOrderLine}">
-            <ComboBox.ItemTemplate>
-              <DataTemplate x:DataType="sales:SalesOrderLineResponse">
-                <TextBlock Text="{Binding Name}" />
-              </DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding CanDeliverOrders}">
-            <TextBox Text="{Binding DeliveryQuantityText}" PlaceholderText="Cantidad a entregar" />
-            <Button Grid.Column="1" Content="Confirmar entrega" Command="{Binding ConfirmOrderDeliveryCommand}" />
+          <controls:FormField Label="Línea a entregar">
+            <controls:FormField.FieldContent>
+              <ComboBox ItemsSource="{Binding SelectedOrder.Lines}" SelectedItem="{Binding SelectedOrderLine}"
+                        AutomationProperties.Name="Línea del pedido">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="sales:SalesOrderLineResponse">
+                    <TextBlock Text="{Binding Name}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSmall}" IsVisible="{Binding CanDeliverOrders}">
+            <controls:FormField Label="Cantidad a entregar">
+              <controls:FormField.FieldContent>
+                <TextBox Text="{Binding DeliveryQuantityText}" AutomationProperties.Name="Cantidad a entregar" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <Button Grid.Column="1" Classes="primary" Content="Confirmar entrega" Command="{Binding ConfirmOrderDeliveryCommand}"
+                    VerticalAlignment="Bottom" />
           </Grid>
-          <TextBox Text="{Binding CloseOrderReason}" PlaceholderText="Motivo para cancelar el saldo pendiente" />
-          <Button Content="Cerrar pedido y cancelar saldo" Command="{Binding CloseOrderCommand}"
+          <controls:FormField Label="Motivo para cancelar el saldo pendiente">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding CloseOrderReason}" PlaceholderText="Explique por qué se cancela el saldo"
+                       AutomationProperties.Name="Motivo para cancelar el saldo pendiente" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <Button Classes="secondary" Content="Cerrar pedido y cancelar saldo" Command="{Binding CloseOrderCommand}"
                   IsVisible="{Binding CanCloseOrders}" />
           <ItemsControl ItemsSource="{Binding SelectedOrder.Deliveries}">
             <ItemsControl.ItemTemplate>
@@ -284,15 +343,20 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-        </StackPanel>
+          </StackPanel>
+        </Border>
       </StackPanel>
     </Border>
     <Border Classes="card" IsVisible="{Binding CanReadReceivables}">
-      <StackPanel Spacing="6">
-        <TextBlock Classes="h2" Text="Cartera por cliente" />
+      <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+        <StackPanel Spacing="{StaticResource ErpSpacingTiny}">
+          <TextBlock Classes="h2" Text="Cartera por cliente" />
+          <TextBlock Classes="muted small" Text="Consulta saldos y antigüedad de las cuentas por cobrar." />
+        </StackPanel>
         <Button Content="Consultar estado de cuenta" Command="{Binding LoadStatementCommand}"
                 IsEnabled="{Binding SelectedCustomer}" />
-        <StackPanel IsVisible="{Binding Statement, Converter={x:Static ObjectConverters.IsNotNull}}" Spacing="3">
+        <Border Classes="list-row" IsVisible="{Binding Statement, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel Spacing="{StaticResource ErpSpacingTiny}">
           <TextBlock Text="{Binding Statement.CustomerName}" />
           <TextBlock Text="{Binding Statement.Outstanding, StringFormat='Saldo pendiente: USD {0:0.00}'}" />
           <TextBlock Text="{Binding Statement.Aging.Current, StringFormat='Por vencer: USD {0:0.00}'}" />
@@ -307,11 +371,12 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-        </StackPanel>
+          </StackPanel>
+        </Border>
       </StackPanel>
     </Border>
     <Border Classes="card" IsVisible="{Binding LastSale, Converter={x:Static ObjectConverters.IsNotNull}}">
-      <StackPanel Spacing="4">
+      <StackPanel Spacing="{StaticResource ErpSpacingTiny}">
         <TextBlock Classes="h2" Text="{Binding LastSale.Number}" />
         <TextBlock Text="{Binding LastSale.Status, StringFormat='Estado: {0}'}" />
         <TextBlock Text="{Binding LastSale.ElectronicStatusLabel}" />
@@ -321,16 +386,30 @@
       </StackPanel>
     </Border>
     <Border Classes="card" IsVisible="{Binding CanRead}">
-      <StackPanel Spacing="8">
-        <TextBlock Classes="h2" Text="Historial de ventas" />
-        <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="8">
+      <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+        <StackPanel Spacing="{StaticResource ErpSpacingTiny}">
+          <TextBlock Classes="h2" Text="Historial de ventas" />
+          <TextBlock Classes="muted small" Text="Busca por cliente o número y revisa las operaciones confirmadas." />
+        </StackPanel>
+        <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="{StaticResource ErpSpacingSmall}">
           <TextBox Text="{Binding SearchText}" PlaceholderText="Número o cliente" />
           <ComboBox Grid.Column="1" ItemsSource="{Binding SaleStatuses}" SelectedItem="{Binding SelectedStatus}" />
-          <Button Grid.Column="2" Content="Filtrar" Command="{Binding LoadSalesCommand}" />
+          <Button Grid.Column="2" Classes="primary" Content="Filtrar" Command="{Binding LoadSalesCommand}" />
+        </Grid>
+        <controls:EmptyState IsVisible="{Binding !Sales.Count}"
+                             Title="Sin ventas"
+                             Message="No hay ventas que coincidan con los filtros actuales." />
+        <Grid ColumnDefinitions="*,*,Auto,Auto,Auto"
+              ColumnSpacing="{StaticResource ErpSpacingSmall}">
+          <TextBlock Classes="table-header" Text="Documento" />
+          <TextBlock Grid.Column="1" Classes="table-header" Text="Cliente" />
+          <TextBlock Grid.Column="2" Classes="table-header" Text="Estado" />
+          <TextBlock Grid.Column="3" Classes="table-header" Text="Acciones" />
+          <TextBlock Grid.Column="4" Classes="table-header" Text="Retenciones" />
         </Grid>
         <Border x:Name="WithholdingPanel" Classes="card" IsVisible="{Binding WithholdingSale, Converter={x:Static ObjectConverters.IsNotNull}}">
-          <StackPanel Spacing="8" IsEnabled="{Binding !IsBusy}">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <StackPanel Spacing="{StaticResource ErpSpacingSmall}" IsEnabled="{Binding !IsBusy}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSmall}">
               <TextBlock Classes="h2" Text="{Binding WithholdingSale.Number, StringFormat='Retenciones recibidas · {0}'}" />
               <Button Grid.Column="1" Content="Cerrar" Command="{Binding CloseWithholdingsCommand}" />
             </Grid>
@@ -344,14 +423,14 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <StackPanel Spacing="8" IsVisible="{Binding CanConfirm}">
+            <StackPanel Spacing="{StaticResource ErpSpacingSmall}" IsVisible="{Binding CanConfirm}">
               <controls:FormField Label="Fecha de la retención">
                 <CalendarDatePicker SelectedDate="{Binding WithholdingDate}" AutomationProperties.Name="Fecha de la retención" />
               </controls:FormField>
               <controls:FormField Label="Autorización del comprobante">
                 <TextBox Text="{Binding WithholdingAuthorization}" MaxLength="49" AutomationProperties.Name="Autorización del comprobante" />
               </controls:FormField>
-              <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource ErpSpacingSmall}">
                 <controls:FormField Label="Renta retenida (USD)">
                   <NumericUpDown Value="{Binding WithholdingIncomeTax}" Minimum="0" Maximum="999999999999.99"
                                  Increment="0.01" FormatString="0.00" AutomationProperties.Name="Renta retenida (USD)" />
@@ -368,7 +447,8 @@
         <ItemsControl ItemsSource="{Binding Sales}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="sales:SaleResponse">
-              <Grid ColumnDefinitions="*,*,Auto,Auto,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" Margin="0,4">
+              <Border Classes="list-row">
+                <Grid ColumnDefinitions="*,*,Auto,Auto,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="{StaticResource ErpSpacingSmall}">
                 <TextBlock Grid.Column="0" Text="{Binding Number}" FontWeight="SemiBold" />
                 <TextBlock Grid.Column="1" Text="{Binding CustomerName}" />
                 <TextBlock Grid.Column="2" Text="{Binding Status}" />
@@ -394,15 +474,17 @@
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
-              </Grid>
+                </Grid>
+              </Border>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <Button Content="Anterior" Command="{Binding PreviousSalesPageCommand}" IsEnabled="{Binding CanGoPrevious}" />
-          <TextBlock VerticalAlignment="Center" Text="{Binding SalesPageLabel}" />
-          <Button Content="Siguiente" Command="{Binding NextSalesPageCommand}" IsEnabled="{Binding CanGoNext}" />
-        </StackPanel>
+        <controls:PaginationBar CurrentPage="{Binding SalesPage}"
+                                TotalPages="{Binding SalesTotalPages}"
+                                CanGoPrevious="{Binding CanGoPrevious}"
+                                CanGoNext="{Binding CanGoNext}"
+                                PreviousCommand="{Binding PreviousSalesPageCommand}"
+                                NextCommand="{Binding NextSalesPageCommand}" />
       </StackPanel>
     </Border>
   </StackPanel>
