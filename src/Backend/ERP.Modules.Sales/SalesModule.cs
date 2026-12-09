@@ -31,6 +31,9 @@ public static class SalesModule
         services.AddSingleton<ITaxRateCatalogProvider, SalesTaxRateCatalogProvider>();
         services.AddSingleton<IAccessKeyGenerator, SriAccessKeyGenerator>();
         services.AddSingleton<IElectronicDocumentXmlBuilder, SriInvoiceXmlBuilder>();
+        services.AddHttpClient<SriTestGateway>();
+        services.AddScoped<ISriGateway>(provider => provider.GetRequiredService<SriTestGateway>());
+        services.AddSingleton<ISriElectronicSignatureVerifier, SriSignatureVerificationUnavailable>();
         services.Configure<SalesOrderOptions>(configuration.GetSection(SalesOrderOptions.SectionName));
         services.AddScoped<SaleService>();
         services.AddScoped<SalesOrderFlowService>();
