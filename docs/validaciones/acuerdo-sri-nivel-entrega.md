@@ -82,6 +82,27 @@ Antes de conectar el servicio oficial se deben disponer y verificar los siguient
 La versión exacta de ficha/XSD y los endpoints concretos deben fijarse en una revisión posterior;
 consultar el portal sin completar ese dato no habilita la emisión.
 
+## Adenda FLU-02 — ficha y servicios oficiales consultados
+
+Consulta realizada el **2026-12-08** al portal oficial del SRI. El portal identifica la ficha
+off-line **v2.34**, actualizada en julio de 2026. Se consultaron en esa ficha §§4.3, 6.1–6.8 y
+7.2–7.4: la firma requerida es XAdES-BES; el documento lista RSA-SHA1 y PKCS#12, y el ambiente
+de certificación exige solicitar el alta del emisor y probar XSD, firma y servicios. La ficha
+publica estos WSDL de certificación:
+
+- `https://celcer.sri.gob.ec/comprobantes-electronicos-ws/RecepcionComprobantesOffline?wsdl`
+- `https://celcer.sri.gob.ec/comprobantes-electronicos-ws/AutorizacionComprobantesOffline?wsdl`
+
+Los métodos son `validarComprobante(xml)` y `autorizacionComprobante(claveAccesoComprobante)`;
+los estados documentados de autorización son PPR, AUT y NAT. Un timeout al transmitir no autoriza
+a reenviar a ciegas: primero se consulta la clave. En esta rama el destino de certificación está fijo.
+La verificación criptográfica de la firma queda bloqueada por defecto hasta configurar un validador
+XAdES auditado. No se implementa firma con RSA-SHA1 porque el algoritmo indicado por la ficha es
+obsoleto para las políticas criptográficas actuales; requiere decisión de seguridad y pruebas de
+certificación con un contribuyente autorizado. No se habilita producción.
+
+Fuente principal: [Ficha técnica SRI v2.34, esquema off-line](https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/f8d9bb36-5632-4f96-b463-b9265b55338c/FICHA%20TE%CC%81CNICA%20COMPROBANTES%20ELECTR%C3%93NICOS%20ESQUEMA%20OFFLINE%20Versi%C3%B3n%202.34.pdf), publicada desde el [portal de Facturación Electrónica](https://www.sri.gob.ec/web/intersri/facturacion-electronica).
+
 ## Adenda SAL-03 (#37)
 
 Para la simulación de Ventas se verificó el portal SRI el 2026-12-03: la ficha off-line 2.34
