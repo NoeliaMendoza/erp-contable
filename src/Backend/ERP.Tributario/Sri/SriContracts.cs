@@ -83,6 +83,12 @@ public interface IElectronicDocumentSigner
     Task<string> SignAsync(string xml, CertificateReference certificate, CancellationToken cancellationToken);
 }
 
+/// <summary>Validates the cryptographic XAdES-BES signature before a document can leave the application.</summary>
+public interface ISriElectronicSignatureVerifier
+{
+    Task<bool> VerifyXadesBesAsync(string signedXml, CancellationToken cancellationToken);
+}
+
 /// <summary>
 /// Adaptador de comunicación con el SRI. Implementaciones esperadas: simulador local, ambiente de pruebas
 /// y producción (esta última solo con autorización explícita). Debe ser idempotente por clave de acceso.
