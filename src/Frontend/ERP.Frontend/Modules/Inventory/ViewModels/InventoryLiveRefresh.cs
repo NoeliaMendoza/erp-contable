@@ -7,7 +7,7 @@ using ERP.Frontend.Shared.Api;
 
 namespace ERP.Frontend.Modules.Inventory.ViewModels;
 
-public sealed partial class InventoryLiveRefresh(DashboardRealtimeClient? client = null, Guid? tenantId = null)
+public sealed partial class InventoryLiveRefresh(IDashboardRealtime? client = null, Guid? tenantId = null)
     : ObservableObject, IDisposable
 {
     private CancellationTokenSource? _run;
@@ -65,7 +65,7 @@ public sealed partial class InventoryLiveRefresh(DashboardRealtimeClient? client
 
     public void Dispose() => Stop();
 
-    private async Task ObserveAsync(DashboardRealtimeClient realtime, Guid company,
+    private async Task ObserveAsync(IDashboardRealtime realtime, Guid company,
         CancellationTokenSource run, Func<bool> busy, Func<CancellationToken, Task> refresh)
     {
         var ct = run.Token;

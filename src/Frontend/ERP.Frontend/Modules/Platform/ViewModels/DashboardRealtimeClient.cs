@@ -6,7 +6,13 @@ using Microsoft.AspNetCore.SignalR.Client;
 
 namespace ERP.Frontend.Modules.Platform.ViewModels;
 
-public sealed class DashboardRealtimeClient(FrontendSettings settings, IAccessTokenProvider tokens)
+/// <summary>Canal en tiempo real que avisa qué área de la empresa cambió después de cada confirmación.</summary>
+public interface IDashboardRealtime
+{
+    Task WatchAsync(Guid tenantId, Action<string> changed, Action<bool> connected, CancellationToken ct);
+}
+
+public sealed class DashboardRealtimeClient(FrontendSettings settings, IAccessTokenProvider tokens) : IDashboardRealtime
 {
     public async Task WatchAsync(Guid tenantId, Action<string> changed, Action<bool> connected, CancellationToken ct)
     {

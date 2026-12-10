@@ -214,10 +214,10 @@ public sealed class ColumnChart : Control
         return (step * GridLines, step);
     }
 
-    private static string AxisValue(double value) => value switch
+    internal static string AxisValue(double value) => value switch
     {
         >= 1_000_000 => (value / 1_000_000).ToString("0.#", CultureInfo.CurrentCulture) + " M",
         >= 10_000 => (value / 1_000).ToString("0.#", CultureInfo.CurrentCulture) + " k",
-        _ => value.ToString(value % 1 == 0 ? "N0" : "N1", CultureInfo.CurrentCulture),
+        _ => value.ToString("#,##0.##", CultureInfo.CurrentCulture),
     };
 }

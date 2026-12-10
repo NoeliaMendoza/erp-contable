@@ -18,7 +18,7 @@ namespace ERP.Frontend.Shell;
 
 /// <summary>Crea ViewModels con sus dependencias. Cada módulo agrega aquí sus páginas.</summary>
 public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthenticationService auth,
-    DashboardRealtimeClient? realtime = null)
+    IDashboardRealtime? realtime = null)
 {
     public INavigator Navigator { get; set; } = null!;
 

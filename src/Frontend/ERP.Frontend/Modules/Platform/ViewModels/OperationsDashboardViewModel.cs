@@ -98,7 +98,7 @@ public sealed partial class OperationsDashboardViewModel : ViewModelBase
     private readonly InventoryApi _inventory;
     private readonly PurchasesApi _purchases;
     private readonly PageFactory _pages;
-    private readonly DashboardRealtimeClient? _realtime;
+    private readonly IDashboardRealtime? _realtime;
     private readonly DashboardPendingItem? _overdue;
     private readonly DashboardPendingItem? _payables;
     private readonly DashboardPendingItem? _stock;
@@ -112,7 +112,7 @@ public sealed partial class OperationsDashboardViewModel : ViewModelBase
         ErpApiClient api,
         SessionState session,
         PageFactory pages,
-        DashboardRealtimeClient? realtime)
+        IDashboardRealtime? realtime)
     {
         _session = session;
         _tenantId = session.TenantId ?? Guid.Empty;
