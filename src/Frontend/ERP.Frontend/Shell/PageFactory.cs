@@ -89,7 +89,8 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
         vm = new(new FinancialStatementsApi(api),
             openLedger: (accountId, from, to) => OpenAccountingLedger(accountId, from, to, vm!),
             openIncomeStatement: (from, to) => OpenAccountingIncomeStatement(from, to, vm!),
-            companyName: session.TenantName);
+            companyName: session.TenantName,
+            chartApi: session.Can("accounting.accounts.read") ? new AccountingApi(api) : null);
         return vm;
     }
 

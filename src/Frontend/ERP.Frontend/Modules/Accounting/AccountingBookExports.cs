@@ -63,43 +63,28 @@ public static class AccountingBookExports
             $"balance-de-comprobacion-{report.From:yyyyMMdd}-{report.To:yyyyMMdd}.xlsx", "Balance de comprobación", rows);
     }
 
-    public static ReportingExportFile BalanceSheet(string? company, BalanceSheetItem statement)
+    public static ReportingExportFile BalanceSheet(
+        string? company, BalanceSheetItem statement, IEnumerable<BalanceSheetRow> layout, bool grouped)
     {
         var rows = Heading(company, "BALANCE GENERAL", CutOffText(statement.AsOfDate));
-        rows.Add(["Código", "Cuenta", "Parcial USD", "Total USD"]);
-        Section(rows, "ACTIVO", statement.AssetLines, "TOTAL ACTIVO", statement.TotalAssets);
-        Section(rows, "PASIVO", statement.LiabilityLines, "TOTAL PASIVO", statement.TotalLiabilities);
-        rows.Add([null, "PATRIMONIO"]);
-        foreach (var line in statement.EquityLines)
+        rows.Add(grouped
+            ? ["Código", "Cuenta", "Parcial USD", "Subtotal USD", "Total USD"]
+            : ["Código", "Cuenta", "Parcial USD", "Total USD"]);
+        foreach (var row in layout)
         {
-            rows.Add([line.Code, line.Name, line.Amount]);
+            var name = row.Indented && row.Kind == BalanceSheetRowKind.Line ? "    " + row.Name : row.Name;
+            rows.Add(grouped
+                ? [row.Code, name, row.Partial, row.Subtotal, row.Total]
+                : [row.Code, name, row.Partial, row.Total]);
+            if (row.Kind is BalanceSheetRowKind.SectionTotal or BalanceSheetRowKind.GrandTotal)
+            {
+                rows.Add([]);
+            }
         }
 
-        if (statement.PriorPeriodsNetResult != 0m)
-        {
-            rows.Add([null, BalanceSheetText.PriorResults, statement.PriorPeriodsNetResult]);
-        }
-
-        rows.Add([null, BalanceSheetText.CurrentResult(statement.CurrentPeriodNetResult), statement.CurrentPeriodNetResult]);
-        rows.Add([null, "TOTAL PATRIMONIO", null, statement.TotalEquity]);
-        rows.Add([null, "TOTAL PASIVO Y PATRIMONIO", null, statement.TotalLiabilitiesAndEquity]);
-        rows.Add([]);
         rows.Add([]);
         rows.Add([null, "GERENTE", null, "CONTADOR"]);
         return ExcelReportWriter.CreateSheet($"balance-general-{statement.AsOfDate:yyyyMMdd}.xlsx", "Balance general", rows);
-    }
-
-    private static void Section(
-        List<IReadOnlyList<object?>> rows, string title, IReadOnlyList<FinancialStatementLineItem> lines, string totalTitle, decimal total)
-    {
-        rows.Add([null, title]);
-        foreach (var line in lines)
-        {
-            rows.Add([line.Code, line.Name, line.Amount]);
-        }
-
-        rows.Add([null, totalTitle, null, total]);
-        rows.Add([]);
     }
 
     private static List<IReadOnlyList<object?>> Heading(string? company, string title, string period)

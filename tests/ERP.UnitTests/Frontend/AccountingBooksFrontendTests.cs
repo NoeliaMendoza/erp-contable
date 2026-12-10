@@ -217,13 +217,39 @@ public sealed class AccountingBooksFrontendTests
     // Balance general
 
     private static FinancialStatementLineItem Line(string code, string name, string kind, decimal amount, bool active = true, bool contra = false) =>
-        new(Guid.NewGuid(), code, name, kind, kind == "Asset" ? "Debit" : "Credit", active, 0m, 0m, amount, contra);
+        new(IdOf(code), code, name, kind, kind == "Asset" ? "Debit" : "Credit", active, 0m, 0m, amount, contra);
+
+    private static Guid IdOf(string code) =>
+        new(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(code))[..16]);
+
+    private static AccountItem Account(string code, string name, string? parent) =>
+        new(IdOf(code), code, name, "Asset", "Debit", parent is null ? null : IdOf(parent), true, true);
+
+    /// <summary>Plan jerárquico: Caja cuelga de Efectivo, que cuelga de Activo corriente.</summary>
+    private static readonly AccountItem[] Chart =
+    [
+        Account("1", "Activo", null),
+        Account("1.1", "Activo corriente", "1"),
+        Account("1.1.1", "Efectivo y equivalentes", "1.1"),
+        Account("1.1.1.01", "Caja", "1.1.1"),
+        Account("1.1.3", "Bancos", "1.1"),
+        Account("1.2", "Activo no corriente", "1"),
+        Account("1.2.2", "Depreciación acumulada", "1.2"),
+        Account("1.2.9", "Equipo dado de baja", "1.2"),
+        Account("2", "Pasivo", null),
+        Account("2.1", "Pasivo corriente", "2"),
+        Account("2.1.8", "Cuentas por pagar", "2.1"),
+        Account("3", "Patrimonio", null),
+        Account("3.1", "Capital", "3"),
+        Account("3.1.1", "Capital social", "3.1"),
+    ];
 
     private static BalanceSheetItem Statement(decimal priorResult, decimal currentResult, bool balanced = true)
     {
         IReadOnlyList<FinancialStatementLineItem> assets =
         [
-            Line("1.1.1", "Caja", "Asset", 13694.55m),
+            Line("1.1.1.01", "Caja", "Asset", 13694.55m),
+            Line("1.9", "Cuenta sin grupo", "Asset", 10m),
             Line("1.1.3", "Bancos", "Asset", 80799.70m),
             Line("1.2.2", "Depreciación acumulada", "Asset", -384m, contra: true),
             Line("1.2.9", "Equipo dado de baja", "Asset", 0m, active: false),
@@ -255,7 +281,7 @@ public sealed class AccountingBooksFrontendTests
             Assert.Equal(resultTitle, balance.CurrentResultTitle);
             Assert.Equal(!hasPrior, balance.IsBalanced);
             Assert.Equal("Resultados acumulados de ejercicios anteriores", balance.PriorResultsTitle);
-            Assert.Equal("Equipo dado de baja (inactiva)", balance.AssetLines[3].NameLabel);
+            Assert.Equal("Equipo dado de baja (inactiva)", balance.AssetLines[4].NameLabel);
             Assert.Equal("Caja", balance.AssetLines[0].NameLabel);
 
             var file = balance.CreateExcelExport()!;
@@ -281,6 +307,90 @@ public sealed class AccountingBooksFrontendTests
         Assert.False(balance.HasPriorResults);
         Assert.Equal("Utilidad del ejercicio", balance.CurrentResultTitle);
         Assert.Equal("Al 1 de enero de 2026", AccountingBookExports.CutOffText(new DateOnly(2026, 1, 1)));
+    }
+
+    [Fact]
+    public async Task Balance_general_agrupa_por_el_plan_de_cuentas_con_subtotales()
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var statement = Statement(500m, 3960.25m);
+            var chartPages = 0;
+            var api = Api(request =>
+            {
+                if (request.RequestUri!.AbsolutePath == "/api/v1/accounts")
+                {
+                    chartPages++;
+                    var page = HttpUtility.ParseQueryString(request.RequestUri.Query)["page"] == "1" ? 1 : 2;
+                    var items = page == 1 ? Chart.Take(7).ToArray() : Chart.Skip(7).ToArray();
+                    return Json(new PagedResult<AccountItem>(items, Chart.Length, page, 7));
+                }
+
+                return Json(statement);
+            });
+            var opened = new List<Guid>();
+            var balance = new BalanceSheetViewModel(new FinancialStatementsApi(api), (id, _, _) => opened.Add(id), time: Clock,
+                companyName: Company, chartApi: new AccountingApi(api));
+            var window = HeadlessUi.Show(new BalanceSheetView { DataContext = balance }, 1366, 1600);
+            await HeadlessUi.WaitUntilAsync(() => balance.HasReport && !balance.IsBusy);
+            HeadlessUi.Render(window);
+
+            Assert.True(balance.HasGroups);
+            Assert.Equal(2, chartPages);
+            var groups = balance.Rows.Where(r => r.Kind == BalanceSheetRowKind.Group).Select(r => r.Name).ToList();
+            Assert.Equal(["Activo corriente", "Activo no corriente", "Otras cuentas", "Pasivo corriente", "Capital"], groups);
+            var current = balance.Rows.Single(r => r.Name == "Total activo corriente");
+            Assert.Equal(13694.55m + 80799.70m, current.Subtotal);
+            Assert.True(current.IsGroupTotal);
+            Assert.True(current.IsIndentedLine);
+            Assert.Equal("Total otras cuentas de activo", balance.Rows.Single(r => r.Name.StartsWith("Total otras", StringComparison.Ordinal)).Name);
+            var caja = balance.Rows.Single(r => r.Name == "Caja");
+            Assert.True(caja.Indented);
+            Assert.True(caja.HasLedger);
+            Assert.False(caja.HasSubtotal);
+
+            // Con el patrimonio agrupado, los resultados van en la columna de subtotales.
+            var result = balance.Rows.Single(r => r.Name == "Utilidad del ejercicio");
+            Assert.Null(result.Partial);
+            Assert.Equal(3960.25m, result.Subtotal);
+            Assert.Equal("Capital social", balance.Rows.First(r => r.Kind == BalanceSheetRowKind.Line && r.Code == "3.1.1").Name);
+            Assert.True(balance.Rows.Single(r => r.Name == "TOTAL ACTIVO").IsDoubleRuled);
+            Assert.True(balance.Rows.Single(r => r.Name == "TOTAL PASIVO").IsSectionTotal);
+            Assert.True(balance.Rows.Single(r => r.Name == "PASIVO").IsHeading);
+
+            balance.OpenLedgerCommand.Execute(caja.Line);
+            Assert.Equal([IdOf("1.1.1.01")], opened);
+
+            var sheet = SheetText(balance.CreateExcelExport()!);
+            Assert.Contains("Subtotal USD", sheet, StringComparison.Ordinal);
+            Assert.Contains("Activo corriente", sheet, StringComparison.Ordinal);
+            Assert.Contains("Total activo no corriente", sheet, StringComparison.Ordinal);
+
+            // Al consultar otra fecha se reutiliza el plan ya leído.
+            await balance.LoadCommand.ExecuteAsync(null);
+            Assert.Equal(2, chartPages);
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public async Task Balance_general_sin_acceso_al_plan_se_muestra_sin_grupos()
+    {
+        var statement = Statement(0m, 10m);
+        var api = Api(request => request.RequestUri!.AbsolutePath == "/api/v1/accounts"
+            ? new HttpResponseMessage(HttpStatusCode.Forbidden)
+            : Json(statement));
+        var balance = new BalanceSheetViewModel(new FinancialStatementsApi(api), time: Clock, chartApi: new AccountingApi(api));
+        for (var i = 0; i < 100 && !balance.HasReport; i++)
+        {
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+
+        Assert.True(balance.HasReport);
+        Assert.Null(balance.ErrorMessage);
+        Assert.False(balance.HasGroups);
+        Assert.DoesNotContain(balance.Rows, r => r.Kind == BalanceSheetRowKind.Group);
+        Assert.DoesNotContain("Subtotal USD", SheetText(balance.CreateExcelExport()!), StringComparison.Ordinal);
     }
 
     private static async Task ExportAsync(UserControl view)
