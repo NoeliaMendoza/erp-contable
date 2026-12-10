@@ -25,8 +25,8 @@ internal static class AuthenticationSetup
     /// <list type="bullet">
     /// <item><b>Emisor OIDC</b> (OpenIddict) en esta misma API: Authorization Code + PKCE obligatorio, cliente público de
     /// escritorio sin client_secret, tokens de acceso cortos y renovación (<c>offline_access</c>).</item>
-    /// <item><b>Inicio de sesión</b> con ASP.NET Core Identity en una página del servidor que abre el navegador del sistema
-    /// (cookie <c>Identity.Application</c> solo para esa página: nunca autentica la API).</item>
+    /// <item><b>Inicio de sesión</b> con ASP.NET Core Identity. La cookie <c>Identity.Application</c> solo se usa
+    /// durante la autorización y no autentica la API.</item>
     /// <item><b>API</b>: <c>Authorization: Bearer</c> validado localmente (firma, cifrado, emisor, audiencia y expiración).</item>
     /// <item><b>X-Dev-User</b>: solo Development/Testing con <c>Authentication:DevelopmentHeader:Enabled=true</c>
     /// (pruebas y curl). Fuera de esos entornos la API se niega a arrancar si alguien lo habilita.</item>
@@ -59,7 +59,7 @@ internal static class AuthenticationSetup
                     : OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme)
             .AddCookie(IdentityConstants.ApplicationScheme, options =>
             {
-                // Solo para la página de inicio de sesión del navegador: se borra al emitir el código.
+                // Solo para la autorización: se borra al emitir el código.
                 options.Cookie.Name = "erp.login";
                 options.Cookie.HttpOnly = true;
                 options.Cookie.SecurePolicy = CookieSecurePolicy.Always;

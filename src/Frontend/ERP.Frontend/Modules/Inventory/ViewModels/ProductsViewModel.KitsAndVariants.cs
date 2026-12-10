@@ -64,6 +64,7 @@ public sealed partial class ProductsViewModel
     public partial string? KitComponentsError { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCatalogVisible))]
     public partial KitAvailability? InspectedKitAvailability { get; set; }
 
     [ObservableProperty]
@@ -73,6 +74,7 @@ public sealed partial class ProductsViewModel
     public partial WarehouseItem? SelectedKitWarehouse { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCatalogVisible))]
     public partial bool IsVariantGeneratorOpen { get; set; }
 
     [ObservableProperty]

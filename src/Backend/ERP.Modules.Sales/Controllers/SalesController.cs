@@ -74,8 +74,18 @@ public sealed class SalesController(SaleService service) : ApiControllerBase
         [FromQuery] string? search = null,
         [FromQuery] Guid? customerId = null,
         [FromQuery] string? status = null,
+        [FromQuery] DateOnly? from = null,
+        [FromQuery] DateOnly? to = null,
         CancellationToken ct = default) =>
-        service.ListAsync(new PageRequest(page, pageSize, search), ct, customerId, status);
+        service.ListAsync(new PageRequest(page, pageSize, search), ct, customerId, status, from, to);
+
+    [HttpGet("overdue")]
+    [RequirePermission(SalesPermissions.InvoicesRead)]
+    [RequirePermission(SalesPermissions.ReceivablesRead)]
+    public Task<PagedResult<SaleResponse>> Overdue(
+        [FromQuery] int page = 1, [FromQuery] int pageSize = PageRequest.DefaultPageSize,
+        [FromQuery] string? search = null, [FromQuery] Guid? customerId = null, CancellationToken ct = default) =>
+        service.ListAsync(new PageRequest(page, pageSize, search), ct, customerId, overdueOnly: true);
 
     [HttpGet("customers/{customerId:guid}/statement")]
     [RequirePermission(SalesPermissions.ReceivablesRead)]

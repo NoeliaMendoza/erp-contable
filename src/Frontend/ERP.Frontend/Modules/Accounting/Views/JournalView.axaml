@@ -3,100 +3,221 @@
              xmlns:vm="using:ERP.Frontend.Modules.Accounting.ViewModels"
              xmlns:acc="using:ERP.Frontend.Modules.Accounting"
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             xmlns:icons="using:FluentIcons.Avalonia"
              x:Class="ERP.Frontend.Modules.Accounting.Views.JournalView"
              x:DataType="vm:JournalViewModel">
-  <StackPanel Spacing="16" IsEnabled="{Binding !IsBusy}">
-    <DockPanel>
-      <Button DockPanel.Dock="Right" Content="Actualizar" Command="{Binding LoadCommand}" />
-      <TextBlock Classes="h1" Text="Libro diario" />
-    </DockPanel>
-    <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
-                          RetryCommand="{Binding LoadCommand}" />
+  <UserControl.Styles>
+    <!-- Celdas del libro: las columnas se separan con reglas verticales continuas, como en el libro impreso -->
+    <Style Selector="Border.book-cell">
+      <Setter Property="Padding" Value="12,6" />
+    </Style>
+    <Style Selector="Border.book-cell.ruled">
+      <Setter Property="BorderBrush" Value="{StaticResource ErpDividerBrush}" />
+      <Setter Property="BorderThickness" Value="1,0,0,0" />
+    </Style>
+    <Style Selector="Border.table-head Border.book-cell.ruled">
+      <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    </Style>
+    <!-- Encabezado de cada partida -->
+    <Style Selector="Border.book-partida">
+      <Setter Property="Background" Value="{StaticResource ErpSubtleSurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource ErpDividerBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+    </Style>
+    <!-- Glosa y sumas de la partida -->
+    <Style Selector="Border.book-concept">
+      <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+    </Style>
+    <Style Selector="Border.book-sum">
+      <Setter Property="BorderBrush" Value="{StaticResource ErpSecondaryTextBrush}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+      <Setter Property="Padding" Value="0,3,0,0" />
+    </Style>
+    <Style Selector="Border.book-total">
+      <Setter Property="BorderBrush" Value="{StaticResource ErpTextBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,3" />
+      <Setter Property="Padding" Value="0,0,0,2" />
+    </Style>
+    <Style Selector="TextBlock.book-concept-text">
+      <Setter Property="FontStyle" Value="Italic" />
+      <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+  </UserControl.Styles>
 
-    <Border Classes="card">
-      <StackPanel Spacing="8">
-        <Grid ColumnDefinitions="*,*,Auto,Auto" ColumnSpacing="8">
-          <controls:FormField Label="Desde (fecha contable)">
-            <controls:FormField.FieldContent>
-              <CalendarDatePicker SelectedDate="{Binding From}" HorizontalAlignment="Stretch"
-                                  AutomationProperties.Name="Fecha contable inicial" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <controls:FormField Grid.Column="1" Label="Hasta (fecha contable)" ErrorMessage="{Binding FilterError}">
-            <controls:FormField.FieldContent>
-              <CalendarDatePicker SelectedDate="{Binding To}" HorizontalAlignment="Stretch"
-                                  AutomationProperties.Name="Fecha contable final" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <Button Grid.Column="2" Classes="primary" Content="Filtrar" VerticalAlignment="Bottom"
-                  Command="{Binding FilterCommand}" IsDefault="True" />
-          <Button Grid.Column="3" Content="Limpiar" VerticalAlignment="Bottom" Command="{Binding ClearFiltersCommand}" />
-        </Grid>
-        <TextBlock Classes="muted small" TextWrapping="Wrap"
-                   Text="Sin fechas se listan todos los asientos de la empresa activa, del más reciente al más antiguo. Los asientos no se editan ni se borran: una corrección se registra como reverso." />
-      </StackPanel>
+  <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+    <TextBlock Classes="page-lead" TextWrapping="Wrap"
+               Text="Registro cronológico de las partidas de la empresa, de la más reciente a la más antigua. Cada partida lista primero las cuentas cargadas y luego las abonadas. Los asientos no se editan: una corrección se registra como reverso." />
+    <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
+                          SuccessMessage="{Binding SuccessMessage}" RetryCommand="{Binding LoadCommand}" />
+
+    <!-- Filtro y descarga -->
+    <Border Classes="form-card" IsEnabled="{Binding !IsBusy}">
+      <Grid ColumnDefinitions="200,200,Auto,Auto,*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+        <controls:FormField Label="Desde">
+          <controls:FormField.FieldContent>
+            <CalendarDatePicker SelectedDate="{Binding From}" HorizontalAlignment="Stretch" PlaceholderText="Sin límite"
+                                AutomationProperties.Name="Fecha contable inicial" />
+          </controls:FormField.FieldContent>
+        </controls:FormField>
+        <controls:FormField Grid.Column="1" Label="Hasta" ErrorMessage="{Binding FilterError}">
+          <controls:FormField.FieldContent>
+            <CalendarDatePicker SelectedDate="{Binding To}" HorizontalAlignment="Stretch" PlaceholderText="Sin límite"
+                                AutomationProperties.Name="Fecha contable final" />
+          </controls:FormField.FieldContent>
+        </controls:FormField>
+        <Button Grid.Column="2" Classes="primary" VerticalAlignment="Bottom" Command="{Binding FilterCommand}" IsDefault="True">
+          <StackPanel Classes="button-content">
+            <icons:FluentIcon Icon="Filter" />
+            <TextBlock Text="Filtrar" />
+          </StackPanel>
+        </Button>
+        <Button Grid.Column="3" Classes="secondary" Content="Limpiar" VerticalAlignment="Bottom" Command="{Binding ClearFiltersCommand}" />
+        <Button Grid.Column="5" Classes="secondary" VerticalAlignment="Bottom" Click="ExportExcel"
+                ToolTip.Tip="Descarga todas las partidas del rango elegido en un archivo de Excel.">
+          <StackPanel Classes="button-content">
+            <icons:FluentIcon Icon="ArrowDownload" />
+            <TextBlock Text="Descargar Excel" />
+          </StackPanel>
+        </Button>
+      </Grid>
     </Border>
 
-    <controls:EmptyState IsVisible="{Binding IsEmpty}" Title="No hay asientos para mostrar"
-                         Message="Amplíe el rango de fechas. Los asientos los genera Contabilidad cuando Compras o Ventas confirman un documento." />
+    <StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" Margin="24,28" Spacing="{StaticResource ErpSpacingSmall}">
+      <icons:FluentIcon Icon="BookOpen" Classes="empty-glyph" />
+      <TextBlock Classes="section-title" Text="No hay partidas para mostrar" TextAlignment="Center" />
+      <TextBlock Classes="section-caption" TextAlignment="Center"
+                 Text="Amplíe el rango de fechas. Las partidas se generan al confirmar compras, ventas y otros documentos." />
+    </StackPanel>
 
-    <ItemsControl ItemsSource="{Binding Entries}">
-      <ItemsControl.ItemTemplate>
-        <DataTemplate x:DataType="acc:JournalEntryItem">
-          <Border Classes="card" Margin="0,0,0,12">
-            <StackPanel Spacing="8">
-              <Grid ColumnDefinitions="110,*,170,110,110" ColumnSpacing="8">
-                <TextBlock Text="{Binding DateLabel}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Classes="h2" Text="{Binding Description}" VerticalAlignment="Center"
-                           TextWrapping="Wrap" />
-                <TextBlock Grid.Column="2" Classes="muted" Text="{Binding SourceLabel}" VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="3" Classes="muted" Text="{Binding StatusLabel}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="4" Text="{Binding TotalLabel}" VerticalAlignment="Center"
-                           HorizontalAlignment="Right" />
+    <!-- Libro diario -->
+    <Border Classes="data-table" IsVisible="{Binding !IsEmpty}">
+      <StackPanel>
+        <Border Classes="table-head" Padding="8,0">
+          <Grid ColumnDefinitions="104,*,150,150">
+            <Border Classes="book-cell"><TextBlock Text="Fecha" /></Border>
+            <Border Grid.Column="1" Classes="book-cell ruled">
+              <Grid ColumnDefinitions="96,*">
+                <TextBlock Text="Código" />
+                <TextBlock Grid.Column="1" Text="Cuenta y detalle" />
               </Grid>
-              <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                <StackPanel MinWidth="760" Spacing="4">
-                  <Grid ColumnDefinitions="40,300,110,110,*" ColumnSpacing="8">
-                    <TextBlock Classes="muted" Text="#" />
-                    <TextBlock Grid.Column="1" Classes="muted" Text="Cuenta" />
-                    <TextBlock Grid.Column="2" Classes="muted" Text="Debe" HorizontalAlignment="Right" />
-                    <TextBlock Grid.Column="3" Classes="muted" Text="Haber" HorizontalAlignment="Right" />
-                    <TextBlock Grid.Column="4" Classes="muted" Text="Detalle" />
-                  </Grid>
-                  <ItemsControl ItemsSource="{Binding Lines}">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="acc:JournalLineItem">
-                        <Grid ColumnDefinitions="40,300,110,110,*" ColumnSpacing="8" Margin="0,2">
-                          <TextBlock Text="{Binding LineNumber}" VerticalAlignment="Center" />
-                            <StackPanel Grid.Column="1" Spacing="2">
-                              <TextBlock Text="{Binding Account}" TextWrapping="Wrap" />
-                              <TextBlock Classes="muted small" Text="{Binding CenterLabel}" TextWrapping="Wrap" />
-                            </StackPanel>
-                          <TextBlock Grid.Column="2" Text="{Binding DebitLabel}" VerticalAlignment="Center"
-                                     HorizontalAlignment="Right" />
-                          <TextBlock Grid.Column="3" Text="{Binding CreditLabel}" VerticalAlignment="Center"
-                                     HorizontalAlignment="Right" />
-                          <TextBlock Grid.Column="4" Classes="muted" Text="{Binding MemoLabel}"
-                                     VerticalAlignment="Center" TextWrapping="Wrap" />
-                        </Grid>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                </StackPanel>
-              </ScrollViewer>
-            </StackPanel>
-          </Border>
-        </DataTemplate>
-      </ItemsControl.ItemTemplate>
-    </ItemsControl>
+            </Border>
+            <Border Grid.Column="2" Classes="book-cell ruled"><TextBlock Text="Debe" TextAlignment="Right" /></Border>
+            <Border Grid.Column="3" Classes="book-cell ruled"><TextBlock Text="Haber" TextAlignment="Right" /></Border>
+          </Grid>
+        </Border>
 
-    <DockPanel>
-      <TextBlock DockPanel.Dock="Left" Classes="muted" VerticalAlignment="Center"
-                 Text="{Binding TotalCount, StringFormat='Total: {0} asiento(s)'}" />
-      <controls:PaginationBar CurrentPage="{Binding Page}" TotalPages="{Binding TotalPages}"
-                              CanGoPrevious="{Binding CanGoPrevious}" CanGoNext="{Binding CanGoNext}"
-                              PreviousCommand="{Binding PreviousPageCommand}" NextCommand="{Binding NextPageCommand}" />
-    </DockPanel>
+        <ItemsControl ItemsSource="{Binding BookEntries}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:JournalBookEntry">
+              <StackPanel>
+                <!-- Partida N -->
+                <Border Classes="book-partida" Padding="8,0">
+                  <Grid ColumnDefinitions="104,*,150,150">
+                    <Border Classes="book-cell">
+                      <TextBlock Classes="cell-primary" Text="{Binding Entry.DateLabel}" VerticalAlignment="Center" />
+                    </Border>
+                    <Border Grid.Column="1" Classes="book-cell ruled">
+                      <DockPanel>
+                        <Border DockPanel.Dock="Right" Classes="status-pill warning" VerticalAlignment="Center"
+                                IsVisible="{Binding Entry.IsReversed}">
+                          <StackPanel Orientation="Horizontal" Spacing="5">
+                            <Ellipse />
+                            <TextBlock Text="{Binding Entry.StatusLabel}" />
+                          </StackPanel>
+                        </Border>
+                        <TextBlock VerticalAlignment="Center">
+                          <Run Classes="cell-primary" FontWeight="Bold" Text="{Binding NumberLabel, Mode=OneWay}" /><Run Text="   " /><Run Foreground="{StaticResource ErpSecondaryTextBrush}" Text="{Binding Entry.OriginLabel, Mode=OneWay}" />
+                        </TextBlock>
+                      </DockPanel>
+                    </Border>
+                    <Border Grid.Column="2" Classes="book-cell ruled" />
+                    <Border Grid.Column="3" Classes="book-cell ruled" />
+                  </Grid>
+                </Border>
+
+                <!-- Cargos y abonos -->
+                <ItemsControl ItemsSource="{Binding Entry.BookLines}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="acc:JournalLineItem">
+                      <Border Padding="8,0">
+                        <Grid ColumnDefinitions="104,*,150,150">
+                          <Border Grid.Column="1" Classes="book-cell ruled">
+                            <Grid ColumnDefinitions="96,*">
+                              <TextBlock Classes="cell-code" Text="{Binding AccountCode}" VerticalAlignment="Center" />
+                              <TextBlock Grid.Column="1" Classes.credit="{Binding IsCredit}" VerticalAlignment="Center"
+                                         TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding MemoLabel}">
+                                <TextBlock.Styles>
+                                  <Style Selector="TextBlock.credit">
+                                    <Setter Property="Margin" Value="32,0,0,0" />
+                                  </Style>
+                                </TextBlock.Styles>
+                                <Run Text="{Binding AccountName, Mode=OneWay}" /><Run Text="   " /><Run Foreground="{StaticResource ErpMutedTextBrush}" Text="{Binding MemoLabel, Mode=OneWay}" />
+                              </TextBlock>
+                            </Grid>
+                          </Border>
+                          <Border Grid.Column="2" Classes="book-cell ruled">
+                            <TextBlock Classes="cell-number" Text="{Binding DebitLabel}" />
+                          </Border>
+                          <Border Grid.Column="3" Classes="book-cell ruled">
+                            <TextBlock Classes="cell-number" Text="{Binding CreditLabel}" />
+                          </Border>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- Glosa y sumas de la partida -->
+                <Border Classes="book-concept" Padding="8,0">
+                  <Grid ColumnDefinitions="104,*,150,150">
+                    <Border Grid.Column="1" Classes="book-cell ruled">
+                      <TextBlock Classes="book-concept-text" Margin="96,0,0,0" Text="{Binding Entry.Description}" />
+                    </Border>
+                    <Border Grid.Column="2" Classes="book-cell ruled">
+                      <Border Classes="book-sum">
+                        <TextBlock Classes="cell-number" FontWeight="SemiBold" Text="{Binding Entry.TotalLabel}" />
+                      </Border>
+                    </Border>
+                    <Border Grid.Column="3" Classes="book-cell ruled">
+                      <Border Classes="book-sum">
+                        <TextBlock Classes="cell-number" FontWeight="SemiBold" Text="{Binding Entry.TotalCreditLabel}" />
+                      </Border>
+                    </Border>
+                  </Grid>
+                </Border>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- Sumas de la página -->
+        <Border Padding="8,0">
+          <Grid ColumnDefinitions="104,*,150,150">
+            <Border Grid.Column="1" Classes="book-cell ruled">
+              <TextBlock Classes="cell-primary" Text="Sumas de esta página" TextAlignment="Right" />
+            </Border>
+            <Border Grid.Column="2" Classes="book-cell ruled">
+              <Border Classes="book-total">
+                <TextBlock Classes="cell-number" FontWeight="Bold" Text="{Binding PageDebitLabel}" />
+              </Border>
+            </Border>
+            <Border Grid.Column="3" Classes="book-cell ruled">
+              <Border Classes="book-total">
+                <TextBlock Classes="cell-number" FontWeight="Bold" Text="{Binding PageCreditLabel}" />
+              </Border>
+            </Border>
+          </Grid>
+        </Border>
+
+        <DockPanel Margin="20,10">
+          <controls:PaginationBar DockPanel.Dock="Right" CurrentPage="{Binding Page}" TotalPages="{Binding TotalPages}"
+                                  CanGoPrevious="{Binding CanGoPrevious}" CanGoNext="{Binding CanGoNext}"
+                                  PreviousCommand="{Binding PreviousPageCommand}" NextCommand="{Binding NextPageCommand}" />
+          <TextBlock Classes="count-caption" VerticalAlignment="Center" Text="{Binding TotalCount, StringFormat='{}{0:N0} partidas'}" />
+        </DockPanel>
+      </StackPanel>
+    </Border>
   </StackPanel>
 </UserControl>

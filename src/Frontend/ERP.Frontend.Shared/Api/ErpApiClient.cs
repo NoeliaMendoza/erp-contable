@@ -19,6 +19,9 @@ public sealed class ApiException(HttpStatusCode status, string message, ProblemD
 public sealed class ErpApiClient(HttpClient http)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private Guid? _pinnedTenant;
+
+    public ErpApiClient ForTenant(Guid tenantId) => new(http) { _pinnedTenant = tenantId };
 
     public Task<MyProfile> GetMyProfileAsync(CancellationToken ct = default) => GetAsync<MyProfile>("api/v1/me", ct);
 
@@ -91,7 +94,12 @@ public sealed class ErpApiClient(HttpClient http)
     /// </summary>
     public async Task<T> GetAsync<T>(string url, CancellationToken ct = default)
     {
-        using var response = await SendAsync(() => http.GetAsync(url, ct));
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        if (_pinnedTenant is { } tenantId)
+        {
+            request.Options.Set(SessionHeadersHandler.PinnedTenant, tenantId);
+        }
+        using var response = await SendAsync(() => http.SendAsync(request, ct));
         return await ReadAsync<T>(response, ct);
     }
 
@@ -175,6 +183,7 @@ public sealed class ErpApiClient(HttpClient http)
 public sealed class SessionHeadersHandler(SessionState session, IAccessTokenProvider? tokens = null) : DelegatingHandler
 {
     public const string TenantHeader = "X-Tenant-Id";
+    internal static readonly HttpRequestOptionsKey<Guid> PinnedTenant = new("ErpTenant");
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -182,7 +191,8 @@ public sealed class SessionHeadersHandler(SessionState session, IAccessTokenProv
         request.Headers.Authorization = accessToken is null ? null : new AuthenticationHeaderValue("Bearer", accessToken);
 
         request.Headers.Remove(TenantHeader);
-        if (session.TenantId is { } tenantId)
+        var selectedTenant = request.Options.TryGetValue(PinnedTenant, out var pinned) ? pinned : session.TenantId;
+        if (selectedTenant is { } tenantId)
         {
             request.Headers.Add(TenantHeader, tenantId.ToString());
         }

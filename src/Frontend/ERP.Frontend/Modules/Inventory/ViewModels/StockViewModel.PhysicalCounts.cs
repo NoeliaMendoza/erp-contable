@@ -14,6 +14,8 @@ public sealed partial class StockViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasCounts))]
+    [NotifyPropertyChangedFor(nameof(ShowStockList))]
+    [NotifyPropertyChangedFor(nameof(ShowCounts), nameof(KardexBackLabel))]
     [NotifyPropertyChangedFor(nameof(CanRegisterCount))]
     [NotifyPropertyChangedFor(nameof(CanApplyCount))]
     [NotifyPropertyChangedFor(nameof(SelectedCountHasDifference))]
@@ -51,7 +53,9 @@ public sealed partial class StockViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanGoNextCountPage))]
+    [NotifyPropertyChangedFor(nameof(HasCountPagination))]
     public partial int CountTotalPages { get; set; } = 1;
+    public bool HasCountPagination => CountTotalPages > 1;
 
     public bool HasCounts => CountProduct is not null;
 

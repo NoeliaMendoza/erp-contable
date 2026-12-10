@@ -18,6 +18,21 @@ public sealed record SupplierItem(
     public string Identification => $"{IdentificationType}: {IdentificationNumber}";
 
     public string Status => IsActive ? "Activo" : "Inactivo";
+
+    public string ToggleLabel => IsActive ? "Desactivar" : "Activar";
+
+    /// <summary>Nombre del tipo según la tabla del SRI (04 RUC, 05 cédula, 06 pasaporte…).</summary>
+    public string IdentificationTypeLabel => IdentificationType switch
+    {
+        "04" => "RUC",
+        "05" => "Cédula",
+        "06" => "Pasaporte",
+        "07" => "Consumidor final",
+        "08" => "Identificación del exterior",
+        _ => IdentificationType,
+    };
+
+    public string ContactLabel => string.Join(", ", new[] { Email, Phone }.Where(value => !string.IsNullOrWhiteSpace(value)));
 }
 
 public sealed record SaveSupplier(
@@ -70,12 +85,30 @@ public sealed record PurchaseItem(Guid Id, string Number, Guid SupplierId, strin
         "Confirmed" => "Confirmada",
         _ => Status,
     };
+
+    public string PaymentLabel => DueDate is { } due ? $"Crédito, vence {due:dd/MM/yyyy}" : "Contado";
+
+    /// <summary>Resumen corto de artículos para la fila del historial («Resma A4 y 2 más»).</summary>
+    public string LinesSummary => Lines.Count switch
+    {
+        0 => "Sin artículos",
+        1 => Lines[0].Name,
+        _ => $"{Lines[0].Name} y {Lines.Count - 1} más",
+    };
 }
 
 public sealed record PayableDocument(Guid Id, string Number, Guid SupplierId, string SupplierName,
-    DateOnly PurchaseDate, DateOnly DueDate, decimal TotalCost, decimal Balance);
+    DateOnly PurchaseDate, DateOnly DueDate, decimal TotalCost, decimal Balance)
+{
+    public bool IsOverdue => DueDate < DateOnly.FromDateTime(DateTime.Today);
 
-public sealed record SupplierBalance(Guid SupplierId, string SupplierName, decimal Balance, int PendingDocuments);
+    public string DueLabel => IsOverdue ? "Vencida" : "Al día";
+}
+
+public sealed record SupplierBalance(Guid SupplierId, string SupplierName, decimal Balance, int PendingDocuments)
+{
+    public string DocumentsLabel => PendingDocuments == 1 ? "1 documento pendiente" : $"{PendingDocuments} documentos pendientes";
+}
 
 public sealed record RegisterPurchasePayment(Guid IdempotencyKey, decimal Amount, DateOnly? PaymentDate,
     string? Method = null, Guid? BankAccountId = null, string? Reference = null);
@@ -86,7 +119,7 @@ public sealed record PurchasePayment(Guid Id, Guid PurchaseId, DateOnly PaymentD
 
 public sealed record PurchaseBankAccount(Guid Id, string Name, string LastFour, bool IsActive)
 {
-    public string Label => $"{Name} · •••• {LastFour}{(IsActive ? string.Empty : " (inactiva)")}";
+    public string Label => $"{Name}, terminada en {LastFour}{(IsActive ? string.Empty : " (inactiva)")}";
 }
 
 public sealed record PayablesAging(decimal Current, decimal Days1To30, decimal Days31To60, decimal Days61To90, decimal Over90);

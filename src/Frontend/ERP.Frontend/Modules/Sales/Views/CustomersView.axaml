@@ -3,80 +3,166 @@
              xmlns:vm="using:ERP.Frontend.Modules.Sales.ViewModels"
              xmlns:sales="using:ERP.Frontend.Modules.Sales"
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             xmlns:icons="using:FluentIcons.Avalonia"
              x:Class="ERP.Frontend.Modules.Sales.Views.CustomersView"
              x:DataType="vm:CustomersViewModel">
-  <StackPanel Spacing="12">
-    <TextBlock Classes="h1" Text="Clientes" />
+  <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+    <TextBlock Classes="page-lead"
+               Text="Personas y empresas a las que se factura. La identificación se valida según el tipo (cédula, RUC o pasaporte)." />
+
     <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}" SuccessMessage="{Binding SuccessMessage}" />
-    <Border Classes="card" IsVisible="{Binding CanWrite}">
-      <StackPanel Spacing="8">
-        <TextBlock Classes="h2" Text="{Binding FormTitle}" />
-        <Grid ColumnDefinitions="1*,2*,2*" ColumnSpacing="8">
-          <ComboBox ItemsSource="{Binding IdentificationTypes}" SelectedItem="{Binding FormType}" Grid.Column="0">
-            <ComboBox.ItemTemplate>
-              <DataTemplate x:DataType="sales:IdentificationOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
-          <controls:FormField Grid.Column="1" Label="Número de identificación" ErrorMessage="{Binding IdentificationNumberError}">
-            <controls:FormField.FieldContent><TextBox Text="{Binding IdentificationNumber}" /></controls:FormField.FieldContent>
-          </controls:FormField>
-          <controls:FormField Grid.Column="2" Label="Nombre" ErrorMessage="{Binding NameError}">
-            <controls:FormField.FieldContent><TextBox Text="{Binding Name}" /></controls:FormField.FieldContent>
-          </controls:FormField>
+
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSection}">
+      <!-- ═════ Listado ═════ -->
+      <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+          <controls:SearchBox SearchText="{Binding Search, Mode=TwoWay}" PlaceholderText="Buscar por nombre o identificación"
+                              SearchCommand="{Binding SearchNowCommand}" ClearCommand="{Binding ClearSearchCommand}" />
+          <CheckBox Grid.Column="1" Content="Incluir inactivos" IsChecked="{Binding IncludeInactive}" VerticalAlignment="Center" />
         </Grid>
-        <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
-          <controls:FormField Grid.Column="0" Label="Email" ErrorMessage="{Binding EmailError}">
-            <controls:FormField.FieldContent><TextBox Text="{Binding Email}" /></controls:FormField.FieldContent>
-          </controls:FormField>
-          <controls:FormField Grid.Column="1" Label="Teléfono" ErrorMessage="{Binding PhoneError}">
-            <controls:FormField.FieldContent><TextBox Text="{Binding Phone}" /></controls:FormField.FieldContent>
-          </controls:FormField>
-          <controls:FormField Grid.Column="2" Label="Dirección" ErrorMessage="{Binding AddressError}">
-            <controls:FormField.FieldContent><TextBox Text="{Binding Address}" /></controls:FormField.FieldContent>
-          </controls:FormField>
-          <controls:FormField Grid.Column="3" Label="Lista de precios" IsVisible="{Binding CanReadPriceLists}">
+
+        <Border Classes="data-table">
+          <StackPanel>
+            <Border Classes="table-head" IsVisible="{Binding !IsEmpty}">
+              <Grid ColumnDefinitions="2*,1.3*,1.2*,110,190" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                <TextBlock Text="Cliente" />
+                <TextBlock Grid.Column="1" Text="Identificación" />
+                <TextBlock Grid.Column="2" Text="Lista de precios" />
+                <TextBlock Grid.Column="3" Text="Estado" />
+                <TextBlock Grid.Column="4" Text="Acciones" TextAlignment="Right" IsVisible="{Binding CanWrite}" />
+              </Grid>
+            </Border>
+            <StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" Margin="24,36"
+                        Spacing="{StaticResource ErpSpacingSmall}">
+              <icons:FluentIcon Icon="People" Classes="empty-glyph" />
+              <TextBlock Classes="section-title" Text="No hay clientes" TextAlignment="Center" />
+              <TextBlock Classes="section-caption" TextAlignment="Center"
+                         Text="Registre el primero con el formulario o cambie la búsqueda." />
+            </StackPanel>
+            <ItemsControl ItemsSource="{Binding Customers}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="sales:CustomerItem">
+                  <Border Classes="table-row">
+                    <Grid ColumnDefinitions="2*,1.3*,1.2*,110,190" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                      <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <Border Classes="icon-tile">
+                          <icons:FluentIcon Icon="Person" />
+                        </Border>
+                        <StackPanel VerticalAlignment="Center" Spacing="3">
+                          <TextBlock Classes="cell-primary" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" />
+                          <TextBlock Classes="cell-secondary" Text="{Binding ContactLabel}" ToolTip.Tip="{Binding Address}"
+                                     IsVisible="{Binding ContactLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        </StackPanel>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                        <TextBlock Classes="cell-code" Text="{Binding IdentificationNumber}" />
+                        <TextBlock Classes="cell-secondary" Text="{Binding IdentificationLabel}" />
+                      </StackPanel>
+                      <TextBlock Grid.Column="2" Classes="cell-secondary" Text="{Binding PriceListLabel}" ToolTip.Tip="{Binding PriceListLabel}" />
+                      <Border Grid.Column="3" Classes="status-pill" Classes.positive="{Binding IsActive}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <Ellipse />
+                          <TextBlock Text="{Binding Status}" />
+                        </StackPanel>
+                      </Border>
+                      <StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="2"
+                                  IsVisible="{Binding $parent[UserControl].((vm:CustomersViewModel)DataContext).CanWrite}">
+                        <Button Classes="row-action" CommandParameter="{Binding}"
+                                AutomationProperties.Name="{Binding Name, StringFormat='Editar {0}'}"
+                                Command="{Binding $parent[UserControl].((vm:CustomersViewModel)DataContext).EditCommand}">
+                          <StackPanel Classes="button-content" Spacing="6">
+                            <icons:FluentIcon Icon="Edit" />
+                            <TextBlock Text="Editar" />
+                          </StackPanel>
+                        </Button>
+                        <Button Classes="row-action neutral" Content="{Binding ToggleLabel}" Click="ChangeStatus"
+                                AutomationProperties.Name="{Binding ToggleLabel}" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <DockPanel IsVisible="{Binding !IsEmpty}">
+          <controls:PaginationBar DockPanel.Dock="Right" CurrentPage="{Binding Page}" TotalPages="{Binding TotalPages}"
+                                  CanGoPrevious="{Binding CanGoPrevious}" CanGoNext="{Binding CanGoNext}"
+                                  PreviousCommand="{Binding PreviousCommand}" NextCommand="{Binding NextCommand}" />
+          <TextBlock Classes="count-caption" Text="{Binding TotalCount, StringFormat='{}{0:N0} clientes'}" VerticalAlignment="Center" />
+        </DockPanel>
+      </StackPanel>
+
+      <!-- ═════ Formulario lateral ═════ -->
+      <Border Grid.Column="1" Classes="form-card" Width="{StaticResource ErpSideFormWidth}" VerticalAlignment="Top"
+              IsVisible="{Binding CanWrite}" IsEnabled="{Binding !IsBusy}">
+        <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+          <StackPanel Spacing="2" Margin="0,0,0,4">
+            <TextBlock Classes="section-title" Text="{Binding FormTitle}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Classes="section-caption" Text="Los datos de contacto son opcionales." />
+          </StackPanel>
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource ErpSpacingSmall}">
+            <controls:FormField Label="Tipo">
+              <controls:FormField.FieldContent>
+                <ComboBox ItemsSource="{Binding IdentificationTypes}" SelectedItem="{Binding FormType}" MinWidth="120"
+                          AutomationProperties.Name="Tipo de identificación">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="sales:IdentificationOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <controls:FormField Grid.Column="1" Label="Número" ErrorMessage="{Binding IdentificationNumberError}">
+              <controls:FormField.FieldContent>
+                <TextBox Text="{Binding IdentificationNumber}" PlaceholderText="0102030405" AutomationProperties.Name="Número de identificación" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+          </Grid>
+          <controls:FormField Label="Nombre o razón social" ErrorMessage="{Binding NameError}">
             <controls:FormField.FieldContent>
-              <ComboBox ItemsSource="{Binding PriceLists}" SelectedItem="{Binding FormPriceList}" HorizontalAlignment="Stretch">
+              <TextBox Text="{Binding Name}" PlaceholderText="Librería Horizonte" AutomationProperties.Name="Nombre del cliente" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Label="Email" ErrorMessage="{Binding EmailError}">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding Email}" PlaceholderText="facturacion@cliente.com" AutomationProperties.Name="Email" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Label="Teléfono" ErrorMessage="{Binding PhoneError}">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding Phone}" PlaceholderText="0991234567" AutomationProperties.Name="Teléfono" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Label="Dirección" ErrorMessage="{Binding AddressError}">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding Address}" PlaceholderText="Av. Amazonas y Colón" AutomationProperties.Name="Dirección" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Label="Lista de precios" IsVisible="{Binding CanReadPriceLists}">
+            <controls:FormField.FieldContent>
+              <ComboBox ItemsSource="{Binding PriceLists}" SelectedItem="{Binding FormPriceList}" HorizontalAlignment="Stretch"
+                        AutomationProperties.Name="Lista de precios">
                 <ComboBox.ItemTemplate>
-                  <DataTemplate x:DataType="vm:CustomerPriceListOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                  <DataTemplate x:DataType="vm:CustomerPriceListOption"><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" /></DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
             </controls:FormField.FieldContent>
           </controls:FormField>
-        </Grid>
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <Button Classes="primary" Content="Guardar" Command="{Binding SaveCommand}" IsEnabled="{Binding !IsBusy}" />
-          <Button Content="Cancelar" Command="{Binding NewCustomerCommand}" />
+          <Border Classes="form-footer">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="{StaticResource ErpSpacingSmall}">
+              <Button Classes="secondary" Content="Cancelar" Command="{Binding NewCustomerCommand}"
+                      IsVisible="{Binding Editing, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              <Button Classes="primary" Command="{Binding SaveCommand}" IsDefault="True">
+                <StackPanel Classes="button-content">
+                  <icons:FluentIcon Icon="Save" />
+                  <TextBlock Text="Guardar" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Border>
         </StackPanel>
-      </StackPanel>
-    </Border>
-    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-      <controls:SearchBox Grid.Column="0" SearchText="{Binding Search, Mode=TwoWay}" PlaceholderText="Buscar cliente" ClearCommand="{Binding ClearSearchCommand}" />
-      <CheckBox Grid.Column="1" Content="Incluir inactivos" IsChecked="{Binding IncludeInactive}" />
-      <Button Grid.Column="2" Content="Buscar" Command="{Binding SearchNowCommand}" />
+      </Border>
     </Grid>
-    <Border Classes="card">
-      <ItemsControl ItemsSource="{Binding Customers}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="sales:CustomerItem">
-            <Grid ColumnDefinitions="2*,1.6*,1.5*,1.4*,1*,Auto" ColumnSpacing="8" Margin="0,4">
-              <TextBlock Grid.Column="0" Text="{Binding Name}" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Text="{Binding IdentificationNumber}" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="2" Text="{Binding Email}" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="3" Classes="muted small" Text="{Binding PriceListLabel}" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="4" Text="{Binding Status}" VerticalAlignment="Center" />
-              <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4">
-                <Button Content="Editar"
-                        Command="{Binding $parent[UserControl].((vm:CustomersViewModel)DataContext).EditCommand}"
-                        CommandParameter="{Binding}" />
-                <Button Content="Cambiar"
-                        Command="{Binding $parent[UserControl].((vm:CustomersViewModel)DataContext).ConfirmToggleCommand}"
-                        CommandParameter="{Binding}" />
-              </StackPanel>
-            </Grid>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-    </Border>
   </StackPanel>
 </UserControl>

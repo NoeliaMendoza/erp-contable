@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using ERP.Frontend.Modules.Inventory;
@@ -20,11 +21,12 @@ public sealed class StockFrontendTests
          {"id":"{{Norte}}","code":"NORTE","name":"Bodega norte","isDefault":false,"isActive":true}]
         """;
 
-    private static string Stock(Guid warehouseId, int totalCount = 1) => $$"""
+    private static string Stock(Guid warehouseId, int totalCount = 1, decimal? queryTotal = null) => $$"""
         {"warehouse":{"id":"{{warehouseId}}","code":"X","name":"Bodega","isDefault":true,"isActive":true},
          "items":{"items":[{"productId":"{{Cuaderno}}","sku":"CUAD-001","name":"Cuaderno","unitCode":"UND","isActive":true,
            "quantityOnHand":6,"quantityReserved":0,"available":6,"averageCost":3,"totalValue":18,"minStock":10,"belowMinimum":true}],
-         "totalCount":{{totalCount}},"page":1,"pageSize":20} }
+         "totalCount":{{totalCount}},"page":1,"pageSize":20},
+         "totalValue":{{queryTotal?.ToString(CultureInfo.InvariantCulture) ?? "null"}} }
         """;
 
     private static readonly string KardexJson = $$"""
@@ -40,6 +42,18 @@ public sealed class StockFrontendTests
             "unitCost":3,"lineCost":12,"quantityAfter":6,"averageCostAfter":3}],
          "totalCount":2,"page":1,"pageSize":50} }
         """;
+
+    [Fact]
+    public async Task Valorizacion_muestra_el_total_de_la_consulta_y_distingue_el_subtotal_de_pagina()
+    {
+        var (complete, _) = await CreateAsync(totalCount: 21, queryTotal: 175.70m);
+        var (partial, _) = await CreateAsync(totalCount: 21);
+
+        Assert.Equal("Valor total de la consulta (USD)", complete.TotalValueCaption);
+        Assert.Equal(175.70m.ToString("N2", CultureInfo.CurrentCulture), complete.TotalValueLabel);
+        Assert.Equal("Subtotal de esta página (USD)", partial.TotalValueCaption);
+        Assert.Equal(18m.ToString("N2", CultureInfo.CurrentCulture), partial.TotalValueLabel);
+    }
 
     [Fact]
     public async Task Abre_en_la_bodega_principal_con_sus_existencias()
@@ -369,7 +383,7 @@ public sealed class StockFrontendTests
 
     private static async Task<(StockViewModel Vm, List<string> Requests)> CreateAsync(int totalCount = 1,
         bool canAdjust = false, int kardexPages = 1, Func<HttpRequestMessage, HttpResponseMessage>? adjustment = null,
-        Func<HttpRequestMessage, HttpResponseMessage>? counts = null)
+        Func<HttpRequestMessage, HttpResponseMessage>? counts = null, decimal? queryTotal = null)
     {
         var session = new SessionState();
         session.SignIn("ana.admin@demo.local");
@@ -409,7 +423,7 @@ public sealed class StockFrontendTests
 
                 return url.Contains("api/v1/warehouses", StringComparison.Ordinal)
                     ? Json(HttpStatusCode.OK, Warehouses)
-                    : Json(HttpStatusCode.OK, Stock(url.Contains(Norte.ToString(), StringComparison.Ordinal) ? Norte : Principal, totalCount));
+                    : Json(HttpStatusCode.OK, Stock(url.Contains(Norte.ToString(), StringComparison.Ordinal) ? Norte : Principal, totalCount, queryTotal));
             }),
         };
         var api = new ErpApiClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") });

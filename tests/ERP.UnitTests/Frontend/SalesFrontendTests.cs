@@ -42,7 +42,7 @@ public sealed class SalesFrontendTests
         Assert.True(vm.CanRead);
         Assert.Equal(ProductId, Assert.Single(vm.Products).Id);
         Assert.Equal(CustomerId, Assert.Single(vm.Customers).Id);
-        Assert.Equal("Cliente — Cédula 1234567890", Customer.Display);
+        Assert.Equal("Cliente (Cédula 1234567890)", Customer.Display);
         Assert.Equal(2, vm.Warehouses.Count);
         Assert.Equal(MainWarehouseId, vm.SelectedWarehouse!.Id);
         Assert.Equal(3, vm.SalesTotalPages);
@@ -197,7 +197,7 @@ public sealed class SalesFrontendTests
         Assert.Equal("Otro", (sale with { Status = "Draft", ElectronicStatus = "Otro" }).ElectronicStatusLabel);
         Assert.False((sale with { Status = "Draft" }).CanBeCorrected);
         Assert.False((sale with { ElectronicStatus = "SimulatedSigned" }).CanBeCorrected);
-        Assert.Equal("Crédito · vence 03/12/2026",
+        Assert.Equal("Crédito, vence 03/12/2026",
             (sale with { IsCredit = true, DueDate = new DateOnly(2026, 12, 3) }).PaymentLabel);
 
         var receivable = new ReceivableItem(Guid.NewGuid(), "V-001", new DateOnly(2026, 12, 1),

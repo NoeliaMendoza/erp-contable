@@ -33,6 +33,8 @@ public sealed class ViewLocator : IDataTemplate
         [typeof(TenantSelectionViewModel)] = () => new TenantSelectionView(),
         [typeof(ShellViewModel)] = () => new ShellView(),
         [typeof(DashboardViewModel)] = () => new DashboardView(),
+        [typeof(OperationsDashboardViewModel)] = () => new OperationsDashboardView(),
+        [typeof(SaleDetailViewModel)] = () => new SaleDetailView(),
         [typeof(BranchesViewModel)] = () => new BranchesView(),
         [typeof(MembershipRolesViewModel)] = () => new MembershipRolesView(),
         [typeof(ComponentGalleryViewModel)] = () => new ComponentGalleryView(),

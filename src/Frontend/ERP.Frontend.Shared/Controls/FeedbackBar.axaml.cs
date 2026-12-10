@@ -19,7 +19,26 @@ public partial class FeedbackBar : UserControl
     public static readonly StyledProperty<ICommand?> RetryCommandProperty =
         AvaloniaProperty.Register<FeedbackBar, ICommand?>(nameof(RetryCommand));
 
+    static FeedbackBar()
+    {
+        // Sin carga, error ni confirmación la barra se oculta sola: así no deja un hueco
+        // (el espaciado del contenedor) aunque la vista no enlace IsVisible.
+        IsVisibleProperty.OverrideMetadata<FeedbackBar>(new StyledPropertyMetadata<bool>(
+            defaultValue: true,
+            coerce: (sender, visible) => visible && ((FeedbackBar)sender).HasContent));
+    }
+
     public FeedbackBar() => InitializeComponent();
+
+    private bool HasContent => IsBusy || ErrorMessage is not null || SuccessMessage is not null;
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == IsBusyProperty || change.Property == ErrorMessageProperty
+            || change.Property == SuccessMessageProperty)
+            CoerceValue(IsVisibleProperty);
+    }
 
     public bool IsBusy
     {

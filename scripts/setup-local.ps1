@@ -17,7 +17,10 @@
 [CmdletBinding()]
 param(
     # No aplica migraciones ni semillas (solo servicios y secretos).
-    [switch] $SkipDatabase
+    [switch] $SkipDatabase,
+
+    # Conserva los contenedores existentes aunque haya cambiado la configuración de Compose.
+    [switch] $ReuseContainers
 )
 
 $ErrorActionPreference = 'Stop'
@@ -40,12 +43,41 @@ function Read-EnvFile([string] $path) {
     return $values
 }
 
+function Test-DockerEngine {
+    $ErrorActionPreference = 'Continue'
+    $PSNativeCommandUseErrorActionPreference = $false
+    $result = docker info --format '{{.ServerVersion}}' 2>&1
+    if ($LASTEXITCODE -eq 0) { return $true }
+    if (($result -join "`n") -match 'permission denied|access is denied|acceso denegado') {
+        throw 'Docker denegó el acceso al motor. Revise los permisos de su usuario e inténtelo de nuevo.'
+    }
+    return $false
+}
+
 Write-Step 'Verificando requisitos'
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { throw 'No se encontró el SDK de .NET. Instale .NET 10 (ver README).' }
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw 'No se encontró Docker. Instale y abra Docker Desktop (ver README).' }
-docker info *> $null
-if ($LASTEXITCODE -ne 0) { throw 'Docker no está en ejecución. Abra Docker Desktop y vuelva a intentar.' }
-Write-Host ".NET SDK $(dotnet --version) y Docker disponibles."
+$sdkVersion = dotnet --version
+if ($LASTEXITCODE -ne 0) { throw 'No está disponible el SDK de .NET requerido por global.json.' }
+
+if (-not (Test-DockerEngine)) {
+    if (-not (Get-Process -Name 'Docker Desktop' -ErrorAction SilentlyContinue)) {
+        $dockerDesktop = @(
+            (Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe')
+            (Join-Path $env:LOCALAPPDATA 'Programs\DockerDesktop\Docker Desktop.exe')
+        ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+        if (-not $dockerDesktop) { throw 'Abra Docker Desktop y vuelva a ejecutar el script.' }
+        Write-Host 'Iniciando Docker Desktop...'
+        Start-Process -FilePath $dockerDesktop -WindowStyle Hidden
+    }
+    Write-Host 'Esperando al motor de Docker...'
+    $deadline = (Get-Date).AddMinutes(3)
+    while (-not (Test-DockerEngine)) {
+        if ((Get-Date) -ge $deadline) { throw 'Docker no estuvo disponible en tres minutos. Revise Docker Desktop.' }
+        Start-Sleep -Seconds 2
+    }
+}
+Write-Host ".NET SDK $sdkVersion y Docker disponibles."
 
 Write-Step 'Archivo infrastructure/.env'
 $envFile = Join-Path $root 'infrastructure\.env'
@@ -65,18 +97,11 @@ $port = if ($cfg['POSTGRES_PORT']) { $cfg['POSTGRES_PORT'] } else { '5432' }
 $redisPort = if ($cfg['REDIS_PORT']) { $cfg['REDIS_PORT'] } else { '6379' }
 $db = if ($cfg['ERP_DB_NAME']) { $cfg['ERP_DB_NAME'] } else { 'erp' }
 
-Write-Step 'Levantando PostgreSQL y Redis'
-docker compose -f infrastructure/docker-compose.yml --env-file $envFile up -d
-if ($LASTEXITCODE -ne 0) { throw 'docker compose falló. ¿Está ocupado el puerto 5432 o 6379? Cambie POSTGRES_PORT/REDIS_PORT en infrastructure/.env.' }
-
-$ready = $false
-for ($i = 0; $i -lt 30; $i++) {
-    $status = docker compose -f infrastructure/docker-compose.yml --env-file $envFile ps --format '{{.Service}} {{.Status}}'
-    if (($status -match 'postgres.*healthy') -and ($status -match 'redis.*healthy')) { $ready = $true; break }
-    Start-Sleep -Seconds 2
-}
-if (-not $ready) { throw 'Los servicios no quedaron listos. Revise: docker compose -f infrastructure/docker-compose.yml logs' }
-Write-Host 'Servicios listos.'
+Write-Step 'Preparando PostgreSQL y Redis'
+$composeOptions = @('-d', '--wait', '--wait-timeout', '120')
+if ($ReuseContainers) { $composeOptions += '--no-recreate' }
+docker compose -f infrastructure/docker-compose.yml --env-file $envFile up @composeOptions
+if ($LASTEXITCODE -ne 0) { throw 'Docker Compose no pudo dejar listos PostgreSQL y Redis. Revise el error anterior.' }
 
 Write-Step 'Guardando cadenas de conexión en User Secrets'
 $migrator = "Host=localhost;Port=$port;Database=$db;Username=erp_migrator;Password=$($cfg['ERP_MIGRATOR_PASSWORD'])"

@@ -7,18 +7,18 @@ public sealed record OidcTokens(string AccessToken, DateTimeOffset AccessTokenEx
 public sealed class OidcSignInException(string userMessage, bool cancelled = false, Exception? inner = null)
     : Exception(userMessage, inner)
 {
-    /// <summary>El servidor devolvió <c>access_denied</c> (el usuario pulsó Cancelar en la página de inicio de sesión).</summary>
+    /// <summary>El intento de inicio de sesión fue cancelado.</summary>
     public bool Cancelled { get; } = cancelled;
 }
 
 /// <summary>
 /// Operaciones de protocolo OIDC. La implementación real es <see cref="OpenIddictTokenClient"/>; existe como interfaz
-/// para probar la lógica de sesión sin navegador.
+/// para probar la lógica de sesión sin servidor.
 /// </summary>
 public interface IOidcTokenClient
 {
-    /// <summary>Authorization Code + PKCE con el navegador del sistema. Lanza <see cref="OperationCanceledException"/> o <see cref="OidcSignInException"/>.</summary>
-    Task<OidcTokens> SignInInteractivelyAsync(CancellationToken cancellationToken);
+    /// <summary>Inicio nativo con Authorization Code + PKCE. Lanza <see cref="OperationCanceledException"/> o <see cref="OidcSignInException"/>.</summary>
+    Task<OidcTokens> SignInAsync(string email, string password, CancellationToken cancellationToken);
 
     Task<OidcTokens> RefreshAsync(string refreshToken, CancellationToken cancellationToken);
 
@@ -45,11 +45,11 @@ public sealed class OidcAuthenticationService(IOidcTokenClient client, TimeProvi
 
     public bool IsAuthenticated => Volatile.Read(ref _tokens) is not null;
 
-    public async Task<SignInResult> SignInAsync(CancellationToken cancellationToken)
+    public async Task<SignInResult> SignInAsync(string email, string password, CancellationToken cancellationToken)
     {
         try
         {
-            var tokens = await client.SignInInteractivelyAsync(cancellationToken);
+            var tokens = await client.SignInAsync(email, password, cancellationToken);
             Volatile.Write(ref _tokens, tokens);
             return SignInResult.Success;
         }

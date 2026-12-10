@@ -24,6 +24,8 @@ public sealed record GeneralLedgerMovementItem(
 
     public string SourceLabel => $"{SourceModule} · {SourceDocumentType}";
 
+    public string OriginLabel => JournalSourceText.Describe(SourceModule, SourceDocumentType);
+
     public string DebitLabel => Debit == 0m ? string.Empty : Debit.ToString("N2", CultureInfo.CurrentCulture);
 
     public string CreditLabel => Credit == 0m ? string.Empty : Credit.ToString("N2", CultureInfo.CurrentCulture);

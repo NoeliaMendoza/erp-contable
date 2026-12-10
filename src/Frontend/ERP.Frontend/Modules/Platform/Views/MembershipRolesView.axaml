@@ -18,7 +18,7 @@
           <TextBox Width="300" PlaceholderText="Correo de una cuenta registrada" Text="{Binding Email}" />
           <Button Classes="primary" Content="Invitar" Command="{Binding InviteCommand}" />
         </StackPanel>
-        <ItemsControl ItemsSource="{Binding Users}">
+        <ItemsControl ItemsSource="{Binding UsersPage.Items}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="api:TenantUser">
               <Grid ColumnDefinitions="*,120,120" Margin="0,4">
@@ -32,6 +32,9 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
+        <controls:PaginationBar HorizontalAlignment="Right" CurrentPage="{Binding UsersPage.Page}" TotalPages="{Binding UsersPage.TotalPages}"
+                                CanGoPrevious="{Binding UsersPage.CanGoPrevious}" CanGoNext="{Binding UsersPage.CanGoNext}"
+                                PreviousCommand="{Binding UsersPage.PreviousCommand}" NextCommand="{Binding UsersPage.NextCommand}" />
         <TextBlock Text="Asignar rol" />
         <StackPanel Orientation="Horizontal" Spacing="8">
           <ComboBox Width="360" ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}" PlaceholderText="Usuario" />

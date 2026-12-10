@@ -37,7 +37,7 @@ Interfaces en `ERP.Frontend.Shared/Session/AuthenticationContracts.cs`. Las pant
 
 | Tipo | Uso |
 |---|---|
-| `IAuthenticationService` | `SignInAsync(ct)` abre el navegador del sistema (Authorization Code + PKCE) y devuelve `SignInResult` (`Succeeded` / `Cancelled` / `Failed` + mensaje para el usuario). `SignOutAsync(ct)` cierra la sesión local. Evento `SessionEnded` (`SignedOut` / `Expired`). |
+| `IAuthenticationService` | `SignInAsync(email, password, ct)` valida las credenciales con la API por HTTPS y completa Authorization Code + PKCE. Devuelve `SignInResult` (`Succeeded` / `Cancelled` / `Failed` + mensaje). `SignOutAsync(ct)` cierra la sesión local. Evento `SessionEnded` (`SignedOut` / `Expired`). |
 | `IAccessTokenProvider` | Lo consume `SessionHeadersHandler`: `GetAccessTokenAsync(ct)` devuelve el token vigente (lo renueva una vez si está por expirar) o `null`; `ReportUnauthorized(token)` cuando la API responde 401 → fin de sesión, **sin reintentos**. |
 | `SessionState` | Se mantiene: perfil (`/api/v1/me`), empresa seleccionada, permisos y módulos habilitados (solo UX). |
 

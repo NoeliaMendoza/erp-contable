@@ -3,288 +3,490 @@
              xmlns:vm="using:ERP.Frontend.Modules.Purchases.ViewModels"
              xmlns:pur="using:ERP.Frontend.Modules.Purchases"
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             xmlns:icons="using:FluentIcons.Avalonia"
              x:Class="ERP.Frontend.Modules.Purchases.Views.BankTreasuryView"
              x:DataType="vm:BankTreasuryViewModel">
-  <StackPanel Spacing="12">
-    <TextBlock Classes="h1" Text="Conciliación bancaria" />
+  <UserControl.Styles>
+    <Style Selector="TextBlock.form-section-title">
+      <Setter Property="FontSize" Value="{StaticResource ErpFontSizeOverline}" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="LetterSpacing" Value="0.6" />
+      <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+    </Style>
+    <Style Selector="TextBlock.table-empty">
+      <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+      <Setter Property="Margin" Value="20,4,20,20" />
+    </Style>
+    <!-- Listas seleccionables con aspecto de tabla -->
+    <Style Selector="ListBox.pick-table">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MaxHeight" Value="420" />
+    </Style>
+    <Style Selector="ListBox.pick-table ListBoxItem">
+      <Setter Property="Padding" Value="20,10" />
+      <Setter Property="BorderBrush" Value="{StaticResource ErpDividerBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+  </UserControl.Styles>
+
+  <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+    <TextBlock Classes="page-lead"
+               Text="Importe el extracto de cada cuenta bancaria y concilie sus movimientos con pagos, cobros y asientos." />
     <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}" SuccessMessage="{Binding SuccessMessage}"
                           RetryCommand="{Binding RefreshCommand}" />
-    <StackPanel Spacing="12" IsEnabled="{Binding !IsBusy}">
-      <Expander Header="Registrar cuenta bancaria" HorizontalAlignment="Stretch">
-        <Border Classes="card">
-          <Grid ColumnDefinitions="2*,*,*,Auto" ColumnSpacing="12">
-            <controls:FormField Label="Nombre">
+
+    <!-- ═════ Cuenta, período y nueva cuenta ═════ -->
+    <Grid ColumnDefinitions="*,340" ColumnSpacing="{StaticResource ErpSpacingSection}" IsEnabled="{Binding !IsBusy}">
+      <Border Classes="form-card">
+        <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section-title" Text="Cuenta y período" />
+            <TextBlock Classes="section-caption" Text="Elija la cuenta bancaria y el rango de fechas que va a conciliar." />
+          </StackPanel>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+            <controls:FormField Label="Cuenta bancaria">
               <controls:FormField.FieldContent>
-                <TextBox Text="{Binding BankName}" MaxLength="100" AutomationProperties.Name="Nombre de cuenta" />
+                <ComboBox ItemsSource="{Binding Banks}" SelectedItem="{Binding SelectedBank}" HorizontalAlignment="Stretch"
+                          PlaceholderText="Registre una cuenta para empezar" AutomationProperties.Name="Cuenta bancaria">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="pur:PurchaseBankAccount">
+                      <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}">
+                        <icons:FluentIcon Icon="BuildingBank" Classes="icon-sm muted" />
+                        <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
               </controls:FormField.FieldContent>
             </controls:FormField>
-            <controls:FormField Grid.Column="1" Label="Últimos cuatro dígitos">
-              <controls:FormField.FieldContent>
-                <TextBox Text="{Binding LastFour}" MaxLength="4" AutomationProperties.Name="Últimos cuatro dígitos" />
-              </controls:FormField.FieldContent>
-            </controls:FormField>
-            <controls:FormField Grid.Column="2" Label="Código del plan de cuentas">
-              <controls:FormField.FieldContent>
-                <TextBox Text="{Binding LedgerCode}" MaxLength="40" AutomationProperties.Name="Código del plan de cuentas" />
-              </controls:FormField.FieldContent>
-            </controls:FormField>
-            <Button Grid.Column="3" Content="Guardar cuenta" Command="{Binding CreateBankCommand}" VerticalAlignment="Bottom" />
+            <Button Grid.Column="1" Classes="secondary" Click="OpenCsv" VerticalAlignment="Bottom"
+                    IsEnabled="{Binding SelectedBank.IsActive, FallbackValue=False}" AutomationProperties.Name="Importar extracto CSV">
+              <StackPanel Classes="button-content">
+                <icons:FluentIcon Icon="DocumentArrowUp" />
+                <TextBlock Text="Importar extracto" />
+              </StackPanel>
+            </Button>
           </Grid>
-        </Border>
-      </Expander>
-      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-        <controls:FormField Label="Cuenta bancaria">
-          <controls:FormField.FieldContent>
-            <ComboBox ItemsSource="{Binding Banks}" SelectedItem="{Binding SelectedBank}" HorizontalAlignment="Stretch"
-                      AutomationProperties.Name="Cuenta bancaria">
-              <ComboBox.ItemTemplate>
-                <DataTemplate x:DataType="pur:PurchaseBankAccount">
-                  <TextBlock Text="{Binding Label}" />
-                </DataTemplate>
-              </ComboBox.ItemTemplate>
-            </ComboBox>
-          </controls:FormField.FieldContent>
-        </controls:FormField>
-        <Button Grid.Column="1" Content="Recargar cuentas" Command="{Binding LoadBanksCommand}" VerticalAlignment="Bottom" />
-        <Button Grid.Column="2" Content="Elegir CSV" Click="OpenCsv" IsEnabled="{Binding SelectedBank.IsActive, FallbackValue=False}"
-                VerticalAlignment="Bottom" />
-      </Grid>
-      <Border Classes="card">
-        <StackPanel Spacing="8">
-          <TextBlock Classes="h2" Text="Saldos y período de conciliación" />
-          <WrapPanel>
-            <StackPanel Margin="0,0,12,6">
-              <TextBlock Text="Desde" />
-              <CalendarDatePicker SelectedDate="{Binding PeriodFrom}" AutomationProperties.Name="Desde" />
+          <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+            <controls:FormField Label="Desde">
+              <controls:FormField.FieldContent>
+                <CalendarDatePicker SelectedDate="{Binding PeriodFrom}" HorizontalAlignment="Stretch" AutomationProperties.Name="Desde" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <controls:FormField Grid.Column="1" Label="Hasta">
+              <controls:FormField.FieldContent>
+                <CalendarDatePicker SelectedDate="{Binding PeriodTo}" HorizontalAlignment="Stretch" AutomationProperties.Name="Hasta" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <Button Grid.Column="2" Classes="secondary" Command="{Binding ApplyPeriodCommand}" VerticalAlignment="Bottom">
+              <StackPanel Classes="button-content">
+                <icons:FluentIcon Icon="CalendarSearch" />
+                <TextBlock Text="Aplicar período" />
+              </StackPanel>
+            </Button>
+          </Grid>
+          <Border Classes="hint-box">
+            <TextBlock TextWrapping="Wrap"
+                       Text="El extracto debe ser un archivo CSV con las columnas date, reference, amount y description. La fecha va en formato AAAA-MM-DD y el monto con punto decimal." />
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <Border Grid.Column="1" Classes="form-card">
+        <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+          <StackPanel Spacing="2" Margin="0,0,0,4">
+            <TextBlock Classes="section-title" Text="Nueva cuenta bancaria" />
+            <TextBlock Classes="section-caption" Text="Se enlaza a una cuenta del plan contable." />
+          </StackPanel>
+          <controls:FormField Label="Nombre">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding BankName}" MaxLength="100" PlaceholderText="Banco Pichincha corriente" AutomationProperties.Name="Nombre de cuenta" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+            <controls:FormField Label="Últimos 4 dígitos">
+              <controls:FormField.FieldContent>
+                <TextBox Text="{Binding LastFour}" MaxLength="4" PlaceholderText="1234" AutomationProperties.Name="Últimos cuatro dígitos" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <controls:FormField Grid.Column="1" Label="Cuenta contable">
+              <controls:FormField.FieldContent>
+                <TextBox Text="{Binding LedgerCode}" MaxLength="40" PlaceholderText="1.1.1.02" AutomationProperties.Name="Código del plan de cuentas" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+          </Grid>
+          <Border Classes="form-footer">
+            <Button Classes="primary" Command="{Binding CreateBankCommand}" HorizontalAlignment="Right">
+              <StackPanel Classes="button-content">
+                <icons:FluentIcon Icon="Save" />
+                <TextBlock Text="Guardar cuenta" />
+              </StackPanel>
+            </Button>
+          </Border>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- ═════ Resumen del período ═════ -->
+    <Border Classes="form-card" IsVisible="{Binding Summary, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}" VerticalAlignment="Center">
+            <Border Classes="status-pill positive">
+              <TextBlock Text="{Binding Summary.ReconciledCount, StringFormat='{}{0} conciliadas'}" />
+            </Border>
+            <Border Classes="status-pill warning">
+              <TextBlock Text="{Binding Summary.PendingCount, StringFormat='{}{0} pendientes'}" />
+            </Border>
+            <Border Classes="status-pill">
+              <TextBlock Text="{Binding Summary.DiscardedCount, StringFormat='{}{0} descartadas'}" />
+            </Border>
+          </StackPanel>
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section-title" Text="Resumen del período" />
+            <TextBlock Classes="section-caption">
+              <Run Text="{Binding Summary.From, StringFormat='Del {0:dd/MM/yyyy}', Mode=OneWay}" />
+              <Run Text="{Binding Summary.To, StringFormat='al {0:dd/MM/yyyy}, cuenta contable', Mode=OneWay}" />
+              <Run Text="{Binding Summary.AccountCode, Mode=OneWay}" />
+            </TextBlock>
+          </StackPanel>
+        </DockPanel>
+        <UniformGrid Columns="5" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+          <Border Classes="period-submetric">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="operations-metric-label" Text="Saldo contable inicial" />
+              <TextBlock Classes="period-submetric-value" Text="{Binding Summary.LedgerOpeningBalance, StringFormat='USD {0:N2}'}" />
             </StackPanel>
-            <StackPanel Margin="0,0,12,6">
-              <TextBlock Text="Hasta" />
-              <CalendarDatePicker SelectedDate="{Binding PeriodTo}" AutomationProperties.Name="Hasta" />
+          </Border>
+          <Border Classes="period-submetric">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="operations-metric-label" Text="Movimiento contable" />
+              <TextBlock Classes="period-submetric-value" Text="{Binding Summary.LedgerNetMovement, StringFormat='USD {0:N2}'}" />
             </StackPanel>
-            <Button Content="Aplicar período" Command="{Binding ApplyPeriodCommand}" VerticalAlignment="Bottom" Margin="0,0,0,6" />
-          </WrapPanel>
-          <Expander Header="Saldos contables de caja y bancos al cierre" IsVisible="{Binding AccountBalances, Converter={x:Static ObjectConverters.IsNotNull}}">
+          </Border>
+          <Border Classes="period-submetric">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="operations-metric-label" Text="Movimiento del extracto" />
+              <TextBlock Classes="period-submetric-value" Text="{Binding Summary.StatementNetMovement, StringFormat='USD {0:N2}'}" />
+            </StackPanel>
+          </Border>
+          <Border Classes="period-submetric">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="operations-metric-label" Text="Saldo contable final" />
+              <TextBlock Classes="period-submetric-value" Text="{Binding Summary.LedgerClosingBalance, StringFormat='USD {0:N2}'}" />
+            </StackPanel>
+          </Border>
+          <Border Classes="period-submetric">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="operations-metric-label" Text="Diferencia" />
+              <TextBlock Classes="period-submetric-value" Text="{Binding Summary.Difference, StringFormat='USD {0:N2}'}" />
+            </StackPanel>
+          </Border>
+        </UniformGrid>
+
+        <StackPanel Spacing="{StaticResource ErpSpacingSmall}" IsVisible="{Binding !!AccountBalances.Count, FallbackValue=False}">
+          <TextBlock Classes="form-section-title" Text="SALDOS CONTABLES DE CAJA Y BANCOS AL CIERRE" />
+          <Border Classes="data-table">
             <ItemsControl ItemsSource="{Binding AccountBalances}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="pur:TreasuryAccountBalance">
-                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,4">
-                    <StackPanel>
-                      <TextBlock Text="{Binding Name}" />
-                      <TextBlock Text="{Binding AccountCode}" />
-                    </StackPanel>
-                    <TextBlock Grid.Column="1" Text="{Binding ClosingBalance, StringFormat='USD {0:N2}'}" />
-                  </Grid>
+                  <Border Classes="table-row">
+                    <Grid ColumnDefinitions="*,160,160" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                      <TextBlock Classes="cell-primary" Text="{Binding Name}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Classes="cell-code" Text="{Binding AccountCode}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Classes="cell-number" FontWeight="SemiBold" Text="{Binding ClosingBalance, StringFormat='USD {0:N2}'}" />
+                    </Grid>
+                  </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-          </Expander>
-          <StackPanel Spacing="4" IsVisible="{Binding Summary, Converter={x:Static ObjectConverters.IsNotNull}}">
-            <TextBlock Text="{Binding Summary.LedgerOpeningBalance, StringFormat='Saldo contable inicial: USD {0:N2}'}" />
-            <TextBlock Text="{Binding Summary.LedgerClosingBalance, StringFormat='Saldo contable final: USD {0:N2}'}" />
-            <TextBlock Text="{Binding Summary.LedgerNetMovement, StringFormat='Movimiento neto contable: USD {0:N2}'}" />
-            <TextBlock Text="{Binding Summary.StatementNetMovement, StringFormat='Movimiento neto del extracto: USD {0:N2}'}" />
-            <TextBlock FontWeight="SemiBold" Text="{Binding Summary.Difference, StringFormat='Diferencia del período: USD {0:N2}'}" />
-            <WrapPanel>
-              <TextBlock Margin="0,0,12,0" Text="{Binding Summary.ReconciledCount, StringFormat='Conciliadas: {0}'}" />
-              <TextBlock Margin="0,0,12,0" Text="{Binding Summary.PendingCount, StringFormat='Pendientes: {0}'}" />
-              <TextBlock Text="{Binding Summary.DiscardedCount, StringFormat='Descartadas: {0}'}" />
-            </WrapPanel>
-          </StackPanel>
+          </Border>
         </StackPanel>
-      </Border>
-      <TextBlock Text="CSV: date,reference,amount,description. Fecha AAAA-MM-DD y monto con punto decimal."
-                 TextWrapping="Wrap" />
-      <Border Classes="card" IsVisible="{Binding Preview, Converter={x:Static ObjectConverters.IsNotNull}}">
-        <StackPanel Spacing="8">
-          <TextBlock Classes="h2" Text="{Binding FileName, StringFormat='Vista previa · {0}'}" />
-          <TextBlock Text="{Binding Preview.TotalRows, StringFormat='Filas en el archivo: {0}'}" />
-          <ScrollViewer MaxHeight="220">
-            <StackPanel Spacing="6">
-              <ItemsControl ItemsSource="{Binding Preview.AcceptedRows}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="pur:StatementRow">
-                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="0,3">
-                      <TextBlock Text="{Binding Date, StringFormat='{}{0:dd/MM/yyyy}'}" />
-                      <StackPanel Grid.Column="1">
-                        <TextBlock Text="{Binding Reference}" />
-                        <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
-                      </StackPanel>
-                      <TextBlock Grid.Column="2" Text="{Binding Amount, StringFormat='USD {0:N2}'}" />
-                    </Grid>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-              <ItemsControl ItemsSource="{Binding Preview.Issues}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="pur:StatementIssue">
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="0,3">
-                      <TextBlock Text="{Binding RowNumber, StringFormat='Fila {0}'}" />
-                      <TextBlock Grid.Column="1" Text="{Binding Message}" TextWrapping="Wrap" />
-                    </Grid>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
+      </StackPanel>
+    </Border>
+
+    <!-- ═════ Vista previa del extracto ═════ -->
+    <Border Classes="data-table" IsVisible="{Binding Preview, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <StackPanel>
+        <DockPanel Margin="20,16">
+          <Button DockPanel.Dock="Right" Classes="primary" IsEnabled="{Binding CanImport}" Command="{Binding ImportCommand}" VerticalAlignment="Center">
+            <StackPanel Classes="button-content">
+              <icons:FluentIcon Icon="ArrowDownload" />
+              <TextBlock Text="Importar movimientos" />
             </StackPanel>
-          </ScrollViewer>
-          <Button Classes="primary" Content="Importar extracto" HorizontalAlignment="Right"
-                  IsEnabled="{Binding CanImport}" Command="{Binding ImportCommand}" />
-        </StackPanel>
-      </Border>
-      <StackPanel Spacing="10" IsVisible="{Binding SelectedBank, Converter={x:Static ObjectConverters.IsNotNull}}">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <TextBlock Text="Estado" VerticalAlignment="Center" />
-            <ComboBox ItemsSource="{Binding MovementStatuses}" SelectedItem="{Binding MovementStatus}"
-                      AutomationProperties.Name="Estado de las partidas" />
+          </Button>
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section-title" Text="{Binding FileName, StringFormat='Vista previa de {0}'}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Classes="section-caption">
+              <Run Text="{Binding Preview.TotalRows, StringFormat='{}{0} filas en el archivo,', Mode=OneWay}" />
+              <Run Text="{Binding Preview.AcceptedRows.Count, StringFormat='{}{0} válidas', Mode=OneWay}" />
+            </TextBlock>
           </StackPanel>
-          <Button Grid.Column="1" Content="Actualizar" Command="{Binding RefreshCommand}" />
-        </Grid>
-        <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-          <Border Classes="card">
-            <StackPanel Spacing="8">
-              <TextBlock Classes="h2" Text="Movimientos del extracto" />
-              <TextBlock Text="{Binding Movements.TotalCount, StringFormat='Movimientos: {0}'}" />
-              <ListBox ItemsSource="{Binding Movements.Items}" SelectedItem="{Binding SelectedMovement}" MaxHeight="360"
-                       AutomationProperties.Name="Movimientos del extracto">
-                <ListBox.ItemTemplate>
-                  <DataTemplate x:DataType="pur:BankMovement">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                      <StackPanel>
-                        <TextBlock Text="{Binding Reference}" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding Date, StringFormat='{}{0:dd/MM/yyyy}'}" />
-                        <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding JournalLinkLabel}" TextWrapping="Wrap"
-                                   IsVisible="{Binding JournalLinkLabel, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                        <TextBlock Text="{Binding CollectionId, StringFormat='Cobro: {0}'}" TextWrapping="Wrap"
-                                   IsVisible="{Binding CollectionId, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                        <TextBlock Text="{Binding DiscardReason, StringFormat='Motivo del descarte: {0}'}" TextWrapping="Wrap"
-                                   IsVisible="{Binding DiscardReason, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                      </StackPanel>
-                      <TextBlock Grid.Column="1" Text="{Binding Amount, StringFormat='USD {0:N2}'}" />
-                    </Grid>
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-              <controls:PaginationBar CurrentPage="{Binding Movements.Page}" TotalPages="{Binding MovementPages}"
+        </DockPanel>
+        <Border Classes="table-head">
+          <Grid ColumnDefinitions="110,180,*,140" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+            <TextBlock Text="Fecha" />
+            <TextBlock Grid.Column="1" Text="Referencia" />
+            <TextBlock Grid.Column="2" Text="Descripción" />
+            <TextBlock Grid.Column="3" Text="Monto (USD)" TextAlignment="Right" />
+          </Grid>
+        </Border>
+        <ScrollViewer MaxHeight="300">
+          <ItemsControl ItemsSource="{Binding Preview.AcceptedRows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="pur:StatementRow">
+                <Border Classes="table-row">
+                  <Grid ColumnDefinitions="110,180,*,140" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                    <TextBlock Classes="cell" Text="{Binding Date, StringFormat='{}{0:dd/MM/yyyy}'}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Classes="cell-code" Text="{Binding Reference}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Classes="cell" Text="{Binding Description}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="3" Classes="cell-number" FontWeight="SemiBold" Text="{Binding Amount, StringFormat='{}{0:N2}'}" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+        <StackPanel Margin="20,12" Spacing="{StaticResource ErpSpacingSmall}" IsVisible="{Binding !!Preview.Issues.Count, FallbackValue=False}">
+          <TextBlock Classes="form-section-title" Text="FILAS CON PROBLEMAS" />
+          <ItemsControl ItemsSource="{Binding Preview.Issues}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="pur:StatementIssue">
+                <Border Classes="inline-notice" Margin="0,0,0,6">
+                  <TextBlock TextWrapping="Wrap">
+                    <Run Text="{Binding RowNumber, StringFormat='Fila {0}:', Mode=OneWay}" FontWeight="SemiBold" />
+                    <Run Text="{Binding Message, Mode=OneWay}" />
+                  </TextBlock>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- ═════ Conciliación ═════ -->
+    <StackPanel Spacing="{StaticResource ErpSpacingLarge}" IsVisible="{Binding SelectedBank, Converter={x:Static ObjectConverters.IsNotNull}}"
+                IsEnabled="{Binding !IsBusy}">
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource ErpSpacingSection}">
+        <!-- Movimientos del extracto -->
+        <Border Classes="data-table">
+          <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="20,16">
+              <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding MovementStatuses}" SelectedItem="{Binding MovementStatus}"
+                        Width="160" VerticalAlignment="Center" AutomationProperties.Name="Estado de las partidas" />
+              <StackPanel Spacing="2">
+                <TextBlock Classes="section-title" Text="Movimientos del extracto" />
+                <TextBlock Classes="section-caption" Text="Elija un movimiento para conciliarlo." />
+              </StackPanel>
+            </DockPanel>
+            <DockPanel DockPanel.Dock="Bottom" Margin="20,10" IsVisible="{Binding !!Movements.Items.Count, FallbackValue=False}">
+              <controls:PaginationBar DockPanel.Dock="Right" CurrentPage="{Binding Movements.Page}" TotalPages="{Binding MovementPages}"
                                       CanGoPrevious="{Binding CanGoBackMovements}" CanGoNext="{Binding CanGoForwardMovements}"
                                       PreviousCommand="{Binding PreviousMovementCommand}" NextCommand="{Binding NextMovementCommand}" />
-            </StackPanel>
-          </Border>
-          <Border Grid.Column="1" Classes="card" IsVisible="{Binding ShowingPending}">
-            <StackPanel Spacing="8">
-              <TextBlock Classes="h2" Text="{Binding PaymentListTitle}" />
-              <WrapPanel>
-                <Button Content="Buscar coincidencias" Command="{Binding SuggestPaymentsCommand}"
-                        IsEnabled="{Binding CanSuggest}" Margin="0,0,8,4" />
-                <Button Content="Ver todos los pagos" Command="{Binding ShowAllPaymentsCommand}" Margin="0,0,0,4" />
-              </WrapPanel>
-              <TextBlock Text="{Binding Payments.TotalCount, StringFormat='Pagos: {0}'}" />
-              <ListBox ItemsSource="{Binding Payments.Items}" SelectedItem="{Binding SelectedPayment}" MaxHeight="360"
-                       AutomationProperties.Name="Transferencias pendientes">
-                <ListBox.ItemTemplate>
-                  <DataTemplate x:DataType="pur:PendingBankPayment">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                      <StackPanel>
-                        <TextBlock Text="{Binding PurchaseNumber}" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding SupplierName}" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding PaymentDate, StringFormat='{}{0:dd/MM/yyyy}'}" />
-                        <TextBlock Text="{Binding Reference}" />
-                      </StackPanel>
-                      <TextBlock Grid.Column="1" Text="{Binding Amount, StringFormat='USD {0:N2}'}" />
-                    </Grid>
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-              <controls:PaginationBar CurrentPage="{Binding Payments.Page}" TotalPages="{Binding PaymentPages}"
+              <TextBlock Classes="count-caption" VerticalAlignment="Center"
+                         Text="{Binding Movements.TotalCount, StringFormat='{}{0:N0} movimientos', FallbackValue=''}" />
+            </DockPanel>
+            <TextBlock DockPanel.Dock="Top" Classes="table-empty" IsVisible="{Binding !Movements.Items.Count, FallbackValue=True}" Text="No hay movimientos en este estado." />
+            <ListBox Classes="pick-table" VerticalAlignment="Top" ItemsSource="{Binding Movements.Items}" SelectedItem="{Binding SelectedMovement}"
+                     AutomationProperties.Name="Movimientos del extracto">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="pur:BankMovement">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                    <StackPanel Spacing="3">
+                      <TextBlock Classes="cell-primary" Text="{Binding Description}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Description}" />
+                      <TextBlock Classes="cell-secondary">
+                        <Run Text="{Binding Date, StringFormat='{}{0:dd/MM/yyyy}', Mode=OneWay}" />
+                        <Run Text="{Binding Reference, StringFormat='ref. {0}', Mode=OneWay}" />
+                      </TextBlock>
+                      <TextBlock Classes="cell-secondary" Text="{Binding JournalLinkLabel}" TextTrimming="CharacterEllipsis"
+                                 IsVisible="{Binding JournalLinkLabel, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                      <TextBlock Classes="cell-secondary" Text="{Binding DiscardReason, StringFormat='Descartada: {0}'}" TextWrapping="Wrap"
+                                 IsVisible="{Binding DiscardReason, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
+                      <TextBlock Classes="cell-number" FontWeight="SemiBold" Text="{Binding Amount, StringFormat='USD {0:N2}'}" />
+                      <Border Classes="status-pill" Classes.positive="{Binding IsReconciled}" HorizontalAlignment="Right">
+                        <TextBlock Text="{Binding KindLabel}" />
+                      </Border>
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </DockPanel>
+        </Border>
+
+        <!-- Transferencias a proveedores -->
+        <Border Grid.Column="1" Classes="data-table" IsVisible="{Binding ShowingPending}">
+          <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="20,16">
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                <Button Classes="row-action" Command="{Binding SuggestPaymentsCommand}" IsEnabled="{Binding CanSuggest}"
+                        ToolTip.Tip="Busca pagos por el mismo monto que el egreso elegido">
+                  <StackPanel Classes="button-content" Spacing="6">
+                    <icons:FluentIcon Icon="Search" />
+                    <TextBlock Text="Buscar coincidencias" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="row-action neutral" Content="Ver todos" Command="{Binding ShowAllPaymentsCommand}" />
+              </StackPanel>
+              <StackPanel Spacing="2">
+                <TextBlock Classes="section-title" Text="{Binding PaymentListTitle}" />
+                <TextBlock Classes="section-caption" Text="Pagos a proveedores por transferencia." />
+              </StackPanel>
+            </DockPanel>
+            <DockPanel DockPanel.Dock="Bottom" Margin="20,10,20,16">
+              <Button DockPanel.Dock="Right" Classes="primary" Command="{Binding MatchCommand}">
+                <Button.IsEnabled>
+                  <MultiBinding Converter="{x:Static BoolConverters.And}">
+                    <Binding Path="SelectedMovement" Converter="{x:Static ObjectConverters.IsNotNull}" />
+                    <Binding Path="SelectedPayment" Converter="{x:Static ObjectConverters.IsNotNull}" />
+                  </MultiBinding>
+                </Button.IsEnabled>
+                <StackPanel Classes="button-content">
+                  <icons:FluentIcon Icon="LinkMultiple" />
+                  <TextBlock Text="Conciliar transferencia" />
+                </StackPanel>
+              </Button>
+              <controls:PaginationBar HorizontalAlignment="Left" CurrentPage="{Binding Payments.Page}" TotalPages="{Binding PaymentPages}"
                                       CanGoPrevious="{Binding CanGoBackPayments}" CanGoNext="{Binding CanGoForwardPayments}"
                                       PreviousCommand="{Binding PreviousPaymentCommand}" NextCommand="{Binding NextPaymentCommand}" />
+            </DockPanel>
+            <TextBlock DockPanel.Dock="Top" Classes="table-empty" IsVisible="{Binding !Payments.Items.Count, FallbackValue=True}" Text="No hay transferencias pendientes de conciliar." />
+            <ListBox Classes="pick-table" VerticalAlignment="Top" ItemsSource="{Binding Payments.Items}" SelectedItem="{Binding SelectedPayment}"
+                     AutomationProperties.Name="Transferencias pendientes">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="pur:PendingBankPayment">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                    <StackPanel Spacing="3">
+                      <TextBlock Classes="cell-primary" Text="{Binding SupplierName}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="cell-secondary">
+                        <Run Text="{Binding PaymentDate, StringFormat='{}{0:dd/MM/yyyy}', Mode=OneWay}" />
+                        <Run Text="{Binding PurchaseNumber, Mode=OneWay}" />
+                      </TextBlock>
+                      <TextBlock Classes="cell-secondary" Text="{Binding Reference, StringFormat='ref. {0}'}"
+                                 IsVisible="{Binding Reference, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Classes="cell-number" FontWeight="SemiBold" VerticalAlignment="Center"
+                               Text="{Binding Amount, StringFormat='USD {0:N2}'}" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </DockPanel>
+        </Border>
+      </Grid>
+
+      <!-- Otras formas de conciliar el movimiento elegido -->
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource ErpSpacingSection}" IsVisible="{Binding CanDiscard}">
+        <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+          <Border Classes="data-table" IsVisible="{Binding CanSearchCollections}">
+            <StackPanel>
+              <DockPanel Margin="20,16">
+                <Button DockPanel.Dock="Right" Classes="row-action" Command="{Binding SearchCollectionsCommand}" VerticalAlignment="Center">
+                  <StackPanel Classes="button-content" Spacing="6">
+                    <icons:FluentIcon Icon="Search" />
+                    <TextBlock Text="Buscar cobros" />
+                  </StackPanel>
+                </Button>
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="section-title" Text="Cobros de clientes" />
+                  <TextBlock Classes="section-caption" Text="Busque el cobro que corresponde a este depósito." />
+                </StackPanel>
+              </DockPanel>
+              <StackPanel IsVisible="{Binding CollectionCandidates, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <TextBlock Classes="table-empty" IsVisible="{Binding !CollectionCandidates.Items.Count, FallbackValue=False}" Text="No se encontraron cobros con ese monto." />
+                <ListBox Classes="pick-table" ItemsSource="{Binding CollectionCandidates.Items}" SelectedItem="{Binding SelectedCollection}" MaxHeight="260"
+                         AutomationProperties.Name="Cobros de clientes sugeridos">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="pur:BankCollectionCandidate">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                        <StackPanel Spacing="3">
+                          <TextBlock Classes="cell-primary" Text="{Binding Reference}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Classes="cell-secondary" Text="{Binding Date, StringFormat='{}{0:dd/MM/yyyy}'}" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="1" Classes="cell-number" FontWeight="SemiBold" VerticalAlignment="Center" Text="{Binding Amount, StringFormat='USD {0:N2}'}" />
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <DockPanel Margin="20,10,20,16">
+                  <Button DockPanel.Dock="Right" Classes="primary" Content="Conciliar cobro" Command="{Binding MatchCollectionCommand}"
+                          IsEnabled="{Binding SelectedCollection, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                  <controls:PaginationBar HorizontalAlignment="Left" CurrentPage="{Binding CollectionCandidates.Page}" TotalPages="{Binding CollectionPages}"
+                                          CanGoPrevious="{Binding CanGoBackCollections}" CanGoNext="{Binding CanGoForwardCollections}"
+                                          PreviousCommand="{Binding PreviousCollectionCommand}" NextCommand="{Binding NextCollectionCommand}" />
+                </DockPanel>
+              </StackPanel>
             </StackPanel>
           </Border>
-        </Grid>
-        <Button Classes="primary" Content="Conciliar transferencia" Command="{Binding MatchCommand}"
-                IsVisible="{Binding ShowingPending}" HorizontalAlignment="Right">
-          <Button.IsEnabled>
-            <MultiBinding Converter="{x:Static BoolConverters.And}">
-              <Binding Path="SelectedMovement" Converter="{x:Static ObjectConverters.IsNotNull}" />
-              <Binding Path="SelectedPayment" Converter="{x:Static ObjectConverters.IsNotNull}" />
-            </MultiBinding>
-          </Button.IsEnabled>
-        </Button>
-        <Border Classes="card" IsVisible="{Binding CanSearchCollections}">
-          <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <TextBlock Classes="h2" Text="Cobros de clientes" VerticalAlignment="Center" />
-              <Button Grid.Column="1" Content="Buscar cobros" Command="{Binding SearchCollectionsCommand}" />
-            </Grid>
-            <StackPanel Spacing="8" IsVisible="{Binding CollectionCandidates, Converter={x:Static ObjectConverters.IsNotNull}}">
-              <TextBlock Text="{Binding CollectionCandidates.TotalCount, StringFormat='Coincidencias: {0}'}" />
-              <ListBox ItemsSource="{Binding CollectionCandidates.Items}" SelectedItem="{Binding SelectedCollection}" MaxHeight="250"
-                       AutomationProperties.Name="Cobros de clientes sugeridos">
-                <ListBox.ItemTemplate>
-                  <DataTemplate x:DataType="pur:BankCollectionCandidate">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                      <StackPanel>
-                        <TextBlock Text="{Binding Reference}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding Date, StringFormat='{}{0:dd/MM/yyyy}'}" />
-                      </StackPanel>
-                      <TextBlock Grid.Column="1" Text="{Binding Amount, StringFormat='USD {0:N2}'}" />
-                    </Grid>
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-              <controls:PaginationBar CurrentPage="{Binding CollectionCandidates.Page}" TotalPages="{Binding CollectionPages}"
-                                      CanGoPrevious="{Binding CanGoBackCollections}" CanGoNext="{Binding CanGoForwardCollections}"
-                                      PreviousCommand="{Binding PreviousCollectionCommand}" NextCommand="{Binding NextCollectionCommand}" />
-              <Button Classes="primary" Content="Conciliar cobro" Command="{Binding MatchCollectionCommand}"
-                      IsEnabled="{Binding SelectedCollection, Converter={x:Static ObjectConverters.IsNotNull}}" HorizontalAlignment="Right" />
+
+          <Border Classes="form-card">
+            <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="section-title" Text="Descartar movimiento" />
+                <TextBlock Classes="section-caption" Text="Para movimientos que no corresponden a ningún documento." />
+              </StackPanel>
+              <controls:FormField Label="Motivo del descarte">
+                <controls:FormField.FieldContent>
+                  <TextBox Text="{Binding DiscardReason}" MaxLength="250" PlaceholderText="Comisión bancaria duplicada" AutomationProperties.Name="Motivo del descarte" />
+                </controls:FormField.FieldContent>
+              </controls:FormField>
+              <Button Classes="secondary" Content="Descartar movimiento" Command="{Binding DiscardCommand}" HorizontalAlignment="Right" />
             </StackPanel>
-          </StackPanel>
-        </Border>
-        <Border Classes="card" IsVisible="{Binding CanDiscard}">
-          <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <TextBlock Classes="h2" Text="Líneas de asiento" VerticalAlignment="Center" />
-              <Button Grid.Column="1" Content="Buscar asientos" Command="{Binding SearchJournalCommand}" />
-            </Grid>
-            <StackPanel Spacing="8" IsVisible="{Binding JournalCandidates, Converter={x:Static ObjectConverters.IsNotNull}}">
-              <TextBlock Text="{Binding JournalCandidates.TotalCount, StringFormat='Coincidencias: {0}'}" />
-              <ListBox ItemsSource="{Binding JournalCandidates.Items}" SelectedItem="{Binding SelectedJournalLine}" MaxHeight="250"
+          </Border>
+        </StackPanel>
+
+        <Border Grid.Column="1" Classes="data-table" VerticalAlignment="Top">
+          <StackPanel>
+            <DockPanel Margin="20,16">
+              <Button DockPanel.Dock="Right" Classes="row-action" Command="{Binding SearchJournalCommand}" VerticalAlignment="Center">
+                <StackPanel Classes="button-content" Spacing="6">
+                  <icons:FluentIcon Icon="Search" />
+                  <TextBlock Text="Buscar asientos" />
+                </StackPanel>
+              </Button>
+              <StackPanel Spacing="2">
+                <TextBlock Classes="section-title" Text="Líneas de asiento" />
+                <TextBlock Classes="section-caption" Text="Concilie con un asiento contable de la cuenta bancaria." />
+              </StackPanel>
+            </DockPanel>
+            <StackPanel IsVisible="{Binding JournalCandidates, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <TextBlock Classes="table-empty" IsVisible="{Binding !JournalCandidates.Items.Count, FallbackValue=False}" Text="No se encontraron líneas de asiento con ese monto." />
+              <ListBox Classes="pick-table" ItemsSource="{Binding JournalCandidates.Items}" SelectedItem="{Binding SelectedJournalLine}" MaxHeight="260"
                        AutomationProperties.Name="Líneas de asiento sugeridas">
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="pur:BankJournalCandidate">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                      <StackPanel Spacing="2">
-                        <TextBlock Text="{Binding Description}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding Memo}" TextWrapping="Wrap" />
-                        <WrapPanel>
-                          <TextBlock Margin="0,0,8,0" Text="{Binding AccountingDate, StringFormat='{}{0:dd/MM/yyyy}'}" />
-                          <TextBlock Text="{Binding LineNumber, StringFormat='Línea {0}'}" />
-                        </WrapPanel>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                      <StackPanel Spacing="3">
+                        <TextBlock Classes="cell-primary" Text="{Binding Description}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Description}" />
+                        <TextBlock Classes="cell-secondary">
+                          <Run Text="{Binding AccountingDate, StringFormat='{}{0:dd/MM/yyyy}', Mode=OneWay}" />
+                          <Run Text="{Binding LineNumber, StringFormat='línea {0}', Mode=OneWay}" />
+                        </TextBlock>
+                        <TextBlock Classes="cell-secondary" Text="{Binding Memo}" TextTrimming="CharacterEllipsis"
+                                   IsVisible="{Binding Memo, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                       </StackPanel>
-                      <TextBlock Grid.Column="1" Text="{Binding Amount, StringFormat='USD {0:N2}'}" />
+                      <TextBlock Grid.Column="1" Classes="cell-number" FontWeight="SemiBold" VerticalAlignment="Center" Text="{Binding Amount, StringFormat='USD {0:N2}'}" />
                     </Grid>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
-              <controls:PaginationBar CurrentPage="{Binding JournalCandidates.Page}" TotalPages="{Binding JournalPages}"
-                                      CanGoPrevious="{Binding CanGoBackJournal}" CanGoNext="{Binding CanGoForwardJournal}"
-                                      PreviousCommand="{Binding PreviousJournalCommand}" NextCommand="{Binding NextJournalCommand}" />
-              <Button Classes="primary" Content="Conciliar línea de asiento" Command="{Binding MatchJournalCommand}"
-                      IsEnabled="{Binding SelectedJournalLine, Converter={x:Static ObjectConverters.IsNotNull}}" HorizontalAlignment="Right" />
+              <DockPanel Margin="20,10,20,16">
+                <Button DockPanel.Dock="Right" Classes="primary" Content="Conciliar con el asiento" Command="{Binding MatchJournalCommand}"
+                        IsEnabled="{Binding SelectedJournalLine, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <controls:PaginationBar HorizontalAlignment="Left" CurrentPage="{Binding JournalCandidates.Page}" TotalPages="{Binding JournalPages}"
+                                        CanGoPrevious="{Binding CanGoBackJournal}" CanGoNext="{Binding CanGoForwardJournal}"
+                                        PreviousCommand="{Binding PreviousJournalCommand}" NextCommand="{Binding NextJournalCommand}" />
+              </DockPanel>
             </StackPanel>
           </StackPanel>
         </Border>
-        <Border Classes="card" IsVisible="{Binding CanDiscard}">
-          <StackPanel Spacing="8">
-            <controls:FormField Label="Motivo del descarte">
-              <controls:FormField.FieldContent>
-                <TextBox Text="{Binding DiscardReason}" MaxLength="250" AutomationProperties.Name="Motivo del descarte" />
-              </controls:FormField.FieldContent>
-            </controls:FormField>
-            <Button Content="Descartar partida" Command="{Binding DiscardCommand}" HorizontalAlignment="Right" />
-          </StackPanel>
-        </Border>
-      </StackPanel>
+      </Grid>
     </StackPanel>
   </StackPanel>
 </UserControl>

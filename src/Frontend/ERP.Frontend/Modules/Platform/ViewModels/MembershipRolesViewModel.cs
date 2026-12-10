@@ -21,6 +21,8 @@ public sealed partial class MembershipRolesViewModel : ViewModelBase
     public bool CanManageUsers { get; }
     public bool CanManageRoles { get; }
     public ObservableCollection<TenantUser> Users { get; } = [];
+    public ClientPager<TenantUser> UsersPage => _usersPage ??= new(Users, 15);
+    private ClientPager<TenantUser>? _usersPage;
     public ObservableCollection<PlatformRole> Roles { get; } = [];
     public ObservableCollection<PlatformPermission> Permissions { get; } = [];
 

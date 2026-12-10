@@ -360,7 +360,7 @@ public sealed partial class GeneralLedgerAndStatementsFrontendTests
         session.SelectTenant(Guid.NewGuid(), "Empresa ficticia");
         session.SetTenantDetails(["accounting.entries.read", "accounting.accounts.read"], ["accounting"]);
 
-        var factory = new PageFactory(api, session, new FrontendSettings(new Uri("https://api.test/")), new StubAuth())
+        var factory = new PageFactory(api, session, new StubAuth())
         {
             OpenShellPage = page => currentPage = page,
         };
@@ -467,7 +467,7 @@ public sealed partial class GeneralLedgerAndStatementsFrontendTests
     {
         public bool IsAuthenticated => true;
         public event EventHandler<SessionEndedEventArgs>? SessionEnded { add { } remove { } }
-        public Task<SignInResult> SignInAsync(CancellationToken cancellationToken) => Task.FromResult(SignInResult.Success);
+        public Task<SignInResult> SignInAsync(string email, string password, CancellationToken cancellationToken) => Task.FromResult(SignInResult.Success);
         public Task SignOutAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
