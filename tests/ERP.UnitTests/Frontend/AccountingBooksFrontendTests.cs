@@ -1,8 +1,11 @@
 using System.IO.Compression;
 using System.Net;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Web;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
 using ERP.Frontend.Modules.Accounting;
 using ERP.Frontend.Modules.Accounting.ViewModels;
 using ERP.Frontend.Modules.Accounting.Views;
@@ -278,6 +281,73 @@ public sealed class AccountingBooksFrontendTests
         Assert.False(balance.HasPriorResults);
         Assert.Equal("Utilidad del ejercicio", balance.CurrentResultTitle);
         Assert.Equal("Al 1 de enero de 2026", AccountingBookExports.CutOffText(new DateOnly(2026, 1, 1)));
+    }
+
+    private static async Task ExportAsync(UserControl view)
+    {
+        view.GetType()
+            .GetMethod("ExportExcel", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .Invoke(view, [null, new RoutedEventArgs()]);
+        await HeadlessUi.SettleAsync(200);
+    }
+
+    [Fact]
+    public async Task Descargar_excel_avisa_donde_se_guardo_o_que_no_se_pudo_guardar()
+    {
+        var original = AccountingReportSaver.Save;
+        try
+        {
+            await HeadlessUi.RunAsync(async () =>
+            {
+                var saved = new List<string>();
+                AccountingReportSaver.Save = (_, file) =>
+                {
+                    saved.Add(file.FileName);
+                    return Task.FromResult<string?>(file.FileName);
+                };
+
+                var trial = new TrialBalanceViewModel(new TrialBalanceApi(Api(_ => Json(TrialReport(3, true)))), Clock, companyName: Company);
+                var trialView = new TrialBalanceView { DataContext = trial };
+                var window = HeadlessUi.Show(trialView);
+                await HeadlessUi.WaitUntilAsync(() => trial.HasLines && !trial.IsBusy);
+                await ExportAsync(trialView);
+                Assert.Equal("Balance de comprobación guardado en balance-de-comprobacion-20261201-20261231.xlsx.", trial.SuccessMessage);
+
+                var balance = new BalanceSheetViewModel(new FinancialStatementsApi(Api(_ => Json(Statement(0m, 10m)))), time: Clock);
+                var balanceView = new BalanceSheetView { DataContext = balance };
+                window.Content = balanceView;
+                await HeadlessUi.WaitUntilAsync(() => balance.HasReport && !balance.IsBusy);
+                await ExportAsync(balanceView);
+                Assert.Equal("Balance general guardado en balance-general-20261231.xlsx.", balance.SuccessMessage);
+
+                var ledger = Ledger(Api(LedgerServer(3, [])));
+                var ledgerView = new GeneralLedgerView { DataContext = ledger };
+                window.Content = ledgerView;
+                await HeadlessUi.WaitUntilAsync(() => ledger.Movements.Count > 0 && !ledger.IsBusy);
+                AccountingReportSaver.Save = (_, _) => throw new IOException("disco lleno");
+                await ExportAsync(ledgerView);
+                Assert.Equal("No se pudo guardar el archivo de Excel. Elija otra ubicación.", ledger.ErrorMessage);
+
+                AccountingReportSaver.Save = (_, _) => Task.FromResult<string?>(null);
+                ledger.ErrorMessage = null;
+                await ExportAsync(ledgerView);
+                Assert.Null(ledger.SuccessMessage);
+                Assert.Null(ledger.ErrorMessage);
+
+                ledgerView.DataContext = null;
+                trialView.DataContext = null;
+                balanceView.DataContext = null;
+                await ExportAsync(ledgerView);
+                await ExportAsync(trialView);
+                await ExportAsync(balanceView);
+                Assert.Equal(2, saved.Count);
+                window.Close();
+            });
+        }
+        finally
+        {
+            AccountingReportSaver.Save = original;
+        }
     }
 
     private sealed class FakeTimeProvider(DateTimeOffset now) : TimeProvider
