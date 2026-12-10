@@ -11,10 +11,10 @@ namespace ERP.Frontend.Modules.Inventory.ViewModels;
 public sealed record KindOption(string? Value, string Label)
 {
     public static readonly IReadOnlyList<KindOption> Filters =
-        [new(null, "Todos"), new("Product", "Productos"), new("Service", "Servicios")];
+        [new(null, "Tipos"), new("Product", "Productos"), new("Service", "Servicios"), new("Kit", "Kits")];
 
     public static readonly IReadOnlyList<KindOption> FormKinds =
-        [new("Product", "Producto"), new("Service", "Servicio")];
+        [new("Product", "Producto"), new("Service", "Servicio"), new("Kit", "Kit")];
 }
 
 /// <summary>Opción de categoría para selectores: Id null = "sin categoría" (formulario) o "todas" (filtro).</summary>
@@ -29,12 +29,16 @@ public sealed partial class ProductsViewModel : ViewModelBase
 {
     private const int PageSize = 20;
     private static readonly CategoryOption NoCategory = new(null, "Sin categoría");
-    private static readonly CategoryOption AllCategories = new(null, "Todas las categorías");
+    private static readonly CategoryOption AllCategories = new(null, "Categorías");
     private readonly InventoryApi _api;
+    private string? _appliedSearch;
+    private int _loadVersion;
+    private bool _resettingFilters = true;
 
-    public ProductsViewModel(InventoryApi api, SessionState session)
+    public ProductsViewModel(InventoryApi api, SessionState session, InventoryLiveRefresh? live = null)
     {
         _api = api;
+        Live = live ?? new();
         CanWrite = session.Can("inventory.products.write");
         CanReadCategories = session.Can("inventory.categories.read");
         KindFilter = KindOption.Filters[0];
@@ -43,10 +47,15 @@ public sealed partial class ProductsViewModel : ViewModelBase
         FormCategory = NoCategory;
         CategoryFilters.Add(AllCategories);
         FormCategories.Add(NoCategory);
+        VariantCategory = NoCategory;
+        SelectedTrackingMode = TrackingModes[0];
+        VariantTrackingMode = TrackingModes[0];
+        _resettingFilters = false;
         _ = InitializeAsync();
     }
 
     public bool CanWrite { get; }
+    public InventoryLiveRefresh Live { get; }
 
     public bool CanReadCategories { get; }
 
@@ -95,6 +104,7 @@ public sealed partial class ProductsViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(PageLabel))]
     [NotifyPropertyChangedFor(nameof(CanGoPrevious))]
     [NotifyPropertyChangedFor(nameof(CanGoNext))]
+    [NotifyPropertyChangedFor(nameof(HasMultiplePages))]
     public partial int TotalPages { get; set; } = 1;
 
     [ObservableProperty]
@@ -107,9 +117,16 @@ public sealed partial class ProductsViewModel : ViewModelBase
 
     public bool CanGoNext => Page < Math.Max(TotalPages, 1);
 
-    public bool IsEmpty => TotalCount == 0 && !IsBusy;
+    public bool HasMultiplePages => TotalPages > 1;
+    public bool IsEmpty => TotalCount == 0 && !IsBusy && ErrorMessage is null;
+    public bool HasFeedback => IsBusy || ErrorMessage is not null || SuccessMessage is not null;
+    public bool IsCatalogVisible => !IsEditorOpen && !IsVariantGeneratorOpen && InspectedKitAvailability is null;
 
     // ── Formulario ──
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCatalogVisible))]
+    public partial bool IsEditorOpen { get; set; }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FormTitle))]
     public partial ProductItem? Editing { get; set; }
@@ -122,6 +139,7 @@ public sealed partial class ProductsViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsProduct))]
+    [NotifyPropertyChangedFor(nameof(IsKit))]
     public partial KindOption FormKind { get; set; }
 
     [ObservableProperty]
@@ -185,15 +203,18 @@ public sealed partial class ProductsViewModel : ViewModelBase
     public partial string? MinStockError { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFeedback))]
     public partial string? SuccessMessage { get; set; }
 
     [ObservableProperty]
     public partial ProductItem? PendingToggle { get; set; }
 
-    public string FormTitle => Editing is null ? "Nuevo producto o servicio" : $"Editar {Editing.Sku}";
+    public string FormTitle => Editing is null ? "Nuevo artículo" : $"Editar {Editing.Sku}";
 
-    /// <summary>Un servicio nunca controla inventario: la casilla y el stock mínimo solo aplican a productos.</summary>
+    /// <summary>Un servicio y un kit nunca tienen saldo propio: la casilla y el stock mínimo solo aplican a productos normales.</summary>
     public bool IsProduct => FormKind?.Value == "Product";
+
+    public bool IsKit => FormKind?.Value == "Kit";
 
     /// <summary>Margen sobre el precio de venta, solo informativo: (precio − costo) / precio.</summary>
     public string MarginText =>
@@ -202,9 +223,27 @@ public sealed partial class ProductsViewModel : ViewModelBase
             ? $"Margen: {(price - cost) / price:P1}"
             : string.Empty;
 
-    partial void OnKindFilterChanged(KindOption value) => _ = SearchNowAsync();
+    partial void OnKindFilterChanged(KindOption value) => ApplyFilter();
 
-    partial void OnCategoryFilterChanged(CategoryOption value) => _ = SearchNowAsync();
+    partial void OnCategoryFilterChanged(CategoryOption value) => ApplyFilter();
+
+    partial void OnIncludeInactiveChanged(bool value) => ApplyFilter();
+
+    private void ApplyFilter()
+    {
+        if (!_resettingFilters)
+            _ = SearchNowAsync();
+    }
+
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is nameof(IsBusy) or nameof(ErrorMessage))
+        {
+            OnPropertyChanged(nameof(IsEmpty));
+            OnPropertyChanged(nameof(HasFeedback));
+        }
+    }
 
     partial void OnFormKindChanged(KindOption value)
     {
@@ -212,6 +251,18 @@ public sealed partial class ProductsViewModel : ViewModelBase
         if (!TracksInventory)
         {
             MinStockText = null;
+        }
+
+        if (value?.Value == "Kit")
+        {
+            SyncEligibleKitComponents();
+            // Los elegibles pueden estar fuera de la página visible: se completan desde la API sin pedirlo al usuario.
+            _ = LoadEligibleKitComponentsCommand.ExecuteAsync(null);
+        }
+        else
+        {
+            FormKitComponents.Clear();
+            KitComponentsError = null;
         }
     }
 
@@ -267,10 +318,40 @@ public sealed partial class ProductsViewModel : ViewModelBase
             return Task.CompletedTask;
         }
 
-        return RunAsync(async () =>
+        _appliedSearch = Search;
+        return RunAsync(() => ReloadProductsAsync(CancellationToken.None));
+    }
+
+    internal async Task RefreshLiveAsync(CancellationToken ct)
+    {
+        await ReloadProductsAsync(ct);
+        if (!IsBusy && InspectedKitProduct is { } kit && InspectedKitAvailability is not null)
         {
-            var result = await _api.ListProductsAsync(
-                Page, PageSize, Search, KindFilter?.Value, IncludeInactive ? null : true, CategoryFilter?.Id);
+            var warehouseId = SelectedKitWarehouse?.Id;
+            var availability = await _api.GetKitAvailabilityAsync(kit.Id, warehouseId, ct);
+            ct.ThrowIfCancellationRequested();
+            if (InspectedKitProduct == kit && SelectedKitWarehouse?.Id == warehouseId && InspectedKitAvailability is not null)
+                InspectedKitAvailability = availability;
+        }
+    }
+
+    private async Task ReloadProductsAsync(CancellationToken ct)
+    {
+        var version = ++_loadVersion;
+        var requestedPage = Page;
+        var kind = KindFilter?.Value;
+        var category = CategoryFilter?.Id;
+        var search = _appliedSearch;
+        bool? activeOnly = IncludeInactive ? null : true;
+        var result = await _api.ListProductsAsync(requestedPage, PageSize, search, kind, activeOnly, category, ct);
+        var validPage = Math.Clamp(requestedPage, 1, Math.Max(1, result.TotalPages));
+        if (validPage != requestedPage)
+            result = await _api.ListProductsAsync(validPage, PageSize, search, kind, activeOnly, category, ct);
+
+        ct.ThrowIfCancellationRequested();
+        if (version == _loadVersion && requestedPage == Page)
+        {
+            Page = validPage;
             Products.Clear();
             foreach (var product in result.Items)
             {
@@ -279,8 +360,11 @@ public sealed partial class ProductsViewModel : ViewModelBase
 
             TotalCount = result.TotalCount;
             TotalPages = result.TotalPages;
-            OnPropertyChanged(nameof(IsEmpty));
-        });
+            if (IsKit)
+            {
+                SyncEligibleKitComponents();
+            }
+        }
     }
 
     [RelayCommand]
@@ -291,7 +375,24 @@ public sealed partial class ProductsViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void ClearSearch() => Search = null;
+    private Task ClearSearchAsync()
+    {
+        Search = null;
+        return SearchNowAsync();
+    }
+
+    [RelayCommand]
+    private Task ClearFiltersAsync()
+    {
+        // Las notificaciones de los selectores se conservan, pero solo se consulta al terminar el restablecimiento.
+        _resettingFilters = true;
+        Search = null;
+        KindFilter = KindFilters[0];
+        CategoryFilter = AllCategories;
+        IncludeInactive = false;
+        _resettingFilters = false;
+        return SearchNowAsync();
+    }
 
     [RelayCommand]
     private Task NextPageAsync()
@@ -338,11 +439,39 @@ public sealed partial class ProductsViewModel : ViewModelBase
         TracksInventory = product.TracksInventory;
         MinStockText = product.MinStock?.ToString(CultureInfo.CurrentCulture);
         SelectedTrackingMode = TrackingModes.FirstOrDefault(mode => mode.Value == product.TrackingMode) ?? TrackingModes[0];
+        FormKitComponents.Clear();
+        if (product.KitComponents is { Count: > 0 })
+        {
+            foreach (var comp in product.KitComponents)
+            {
+                FormKitComponents.Add(new KitComponentDraft(comp.ComponentProductId, comp.Sku, comp.Name, comp.UnitCode, comp.Quantity));
+            }
+        }
+
+        if (product.IsKit)
+        {
+            SyncEligibleKitComponents();
+        }
+
         ClearMessages();
+        IsEditorOpen = true;
     }
 
     [RelayCommand]
     private void NewProduct()
+    {
+        ResetProduct();
+        IsEditorOpen = true;
+    }
+
+    [RelayCommand]
+    private void CancelEdit()
+    {
+        ResetProduct();
+        IsEditorOpen = false;
+    }
+
+    private void ResetProduct()
     {
         Editing = null;
         Sku = string.Empty;
@@ -358,6 +487,9 @@ public sealed partial class ProductsViewModel : ViewModelBase
         TracksInventory = true;
         MinStockText = null;
         SelectedTrackingMode = TrackingModes[0];
+        FormKitComponents.Clear();
+        ComponentQuantityText = "1";
+        SelectedComponentProduct = null;
         ClearMessages();
     }
 
@@ -382,7 +514,8 @@ public sealed partial class ProductsViewModel : ViewModelBase
                 var saved = Editing is null
                     ? await _api.CreateProductAsync(request)
                     : await _api.UpdateProductAsync(Editing.Id, request);
-                NewProduct();
+                ResetProduct();
+                IsEditorOpen = false;
                 SuccessMessage = $"{saved.KindLabel} {saved.Sku} guardado.";
             }
             catch (ApiException ex) when (ex.Problem?.Errors is { Count: > 0 } errors)
@@ -460,6 +593,22 @@ public sealed partial class ProductsViewModel : ViewModelBase
             valid = false;
         }
 
+        IReadOnlyList<SaveKitComponent>? kitComponents = null;
+        if (IsKit)
+        {
+            if (FormKitComponents.Count == 0)
+            {
+                KitComponentsError = "Agregue al menos un producto componente al kit.";
+                valid = false;
+            }
+            else
+            {
+                kitComponents = FormKitComponents
+                    .Select(c => new SaveKitComponent(c.ProductId, c.Quantity))
+                    .ToList();
+            }
+        }
+
         if (!valid)
         {
             return false;
@@ -469,7 +618,7 @@ public sealed partial class ProductsViewModel : ViewModelBase
             Sku, Name, FormKind.Value!, FormUnit!.Id, price, FormVat!.Value, FormCategory?.Id,
             string.IsNullOrWhiteSpace(Barcode) ? null : Barcode,
             string.IsNullOrWhiteSpace(Description) ? null : Description,
-            cost, tracks, minStock, tracks ? SelectedTrackingMode?.Value ?? "None" : "None");
+            cost, tracks, minStock, tracks ? SelectedTrackingMode?.Value ?? "None" : "None", kitComponents);
         return true;
     }
 
@@ -511,6 +660,7 @@ public sealed partial class ProductsViewModel : ViewModelBase
         BarcodeError = null;
         DescriptionError = null;
         MinStockError = null;
+        KitComponentsError = null;
     }
 }
 

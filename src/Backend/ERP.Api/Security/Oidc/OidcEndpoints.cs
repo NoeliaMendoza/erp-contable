@@ -21,6 +21,7 @@ namespace ERP.Api.Security.Oidc;
 /// <item><c>/connect/authorize</c>: exige la cookie de inicio de sesión; si falta, redirige a <c>/account/login</c>.</item>
 /// <item><c>/connect/token</c>: canjea el código (con PKCE) o el token de renovación, comprobando que la persona siga activa.</item>
 /// <item><c>/account/login</c>: formulario de correo y contraseña (Identity), con antifalsificación y bloqueo por intentos.</item>
+/// <item><c>/account/desktop/login</c>: valida las credenciales del formulario nativo y prepara la autorización.</item>
 /// </list>
 /// </summary>
 internal static class OidcEndpoints
@@ -28,6 +29,7 @@ internal static class OidcEndpoints
     public const string AuthorizePath = "/connect/authorize";
     public const string TokenPath = "/connect/token";
     public const string LoginPath = "/account/login";
+    public const string DesktopLoginPath = "/account/desktop/login";
 
     /// <summary>Marca que agrega la página de inicio de sesión cuando el usuario pulsa Cancelar.</summary>
     internal const string CancelParameter = "erp_cancel";
@@ -38,6 +40,7 @@ internal static class OidcEndpoints
         endpoints.MapPost(TokenPath, ExchangeAsync).ExcludeFromDescription();
         endpoints.MapGet(LoginPath, ShowLogin).ExcludeFromDescription();
         endpoints.MapPost(LoginPath, SubmitLoginAsync).ExcludeFromDescription();
+        endpoints.MapPost(DesktopLoginPath, SubmitDesktopLoginAsync).AllowAnonymous().ExcludeFromDescription();
         return endpoints;
     }
 
@@ -147,16 +150,10 @@ internal static class OidcEndpoints
             return LoginPage.Render(context, antiforgery, returnUrl, "Ingrese su correo y su contraseña.", email);
         }
 
-        var credentials = await users.FindByEmailAsync(email);
-        if (credentials is null || await directory.FindActiveUserAsync(credentials.Id, context.RequestAborted) is null)
-        {
-            return LoginPage.Render(context, antiforgery, returnUrl, rejected, email);
-        }
-
-        var check = await signIn.CheckPasswordSignInAsync(credentials, password, lockoutOnFailure: true);
+        var (userId, check) = await VerifyCredentialsAsync(context, users, signIn, directory, email, password);
         if (check.IsLockedOut)
         {
-            loggers.CreateLogger(typeof(OidcEndpoints)).LogWarning("Cuenta {UserId} bloqueada por intentos fallidos.", credentials.Id);
+            loggers.CreateLogger(typeof(OidcEndpoints)).LogWarning("Cuenta {UserId} bloqueada por intentos fallidos.", userId);
             return LoginPage.Render(context, antiforgery, returnUrl,
                 "La cuenta está bloqueada temporalmente por varios intentos fallidos. Intente de nuevo en unos minutos.", email);
         }
@@ -166,9 +163,72 @@ internal static class OidcEndpoints
             return LoginPage.Render(context, antiforgery, returnUrl, rejected, email);
         }
 
-        var identity = new ClaimsIdentity([new Claim(Claims.Subject, credentials.Id.ToString())], IdentityConstants.ApplicationScheme);
-        await context.SignInAsync(IdentityConstants.ApplicationScheme, new ClaimsPrincipal(identity));
+        await StartAuthorizationSessionAsync(context, userId);
         return Results.Redirect(returnUrl);
+    }
+
+    private static async Task<IResult> SubmitDesktopLoginAsync(
+        HttpContext context,
+        DesktopCredentials input,
+        UserManager<ErpIdentityUser> users,
+        SignInManager<ErpIdentityUser> signIn,
+        IUserDirectory directory)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+
+        // El formulario nativo usa HTTPS y JSON. La sesión de autorización solo dura hasta emitir el código.
+        if (!context.Request.IsHttps)
+        {
+            return Results.BadRequest();
+        }
+
+        var email = input.Email?.Trim();
+        if (email is not { Length: > 0 and <= 256 } || input.Password is not { Length: > 0 and <= 1024 })
+        {
+            return Results.BadRequest();
+        }
+
+        var (userId, check) = await VerifyCredentialsAsync(context, users, signIn, directory, email, input.Password,
+            rejectTwoFactor: true);
+        if (!check.Succeeded)
+        {
+            return Results.Unauthorized();
+        }
+
+        await StartAuthorizationSessionAsync(context, userId, TimeSpan.FromMinutes(2));
+        return Results.NoContent();
+    }
+
+    private static async Task<(Guid UserId, SignInResult Result)> VerifyCredentialsAsync(
+        HttpContext context, UserManager<ErpIdentityUser> users, SignInManager<ErpIdentityUser> signIn,
+        IUserDirectory directory, string email, string password, bool rejectTwoFactor = false)
+    {
+        var credentials = await users.FindByEmailAsync(email);
+        if (credentials is null || await directory.FindActiveUserAsync(credentials.Id, context.RequestAborted) is null)
+        {
+            return (Guid.Empty, SignInResult.Failed);
+        }
+
+        var check = await signIn.CheckPasswordSignInAsync(credentials, password, lockoutOnFailure: true);
+        if (check.Succeeded && rejectTwoFactor && await users.GetTwoFactorEnabledAsync(credentials))
+        {
+            return (Guid.Empty, SignInResult.TwoFactorRequired);
+        }
+
+        return (credentials.Id, check);
+    }
+
+    private static Task StartAuthorizationSessionAsync(HttpContext context, Guid userId, TimeSpan? lifetime = null)
+    {
+        var identity = new ClaimsIdentity([new Claim(Claims.Subject, userId.ToString())], IdentityConstants.ApplicationScheme);
+        var properties = lifetime is { } duration ? new AuthenticationProperties { ExpiresUtc = DateTimeOffset.UtcNow + duration } : null;
+        return context.SignInAsync(IdentityConstants.ApplicationScheme, new ClaimsPrincipal(identity), properties);
+    }
+
+    private sealed class DesktopCredentials
+    {
+        public string? Email { get; init; }
+        public string? Password { get; init; }
     }
 
     /// <summary>Solo se vuelve a la autorización OIDC de este mismo servidor (evita redirecciones abiertas).</summary>

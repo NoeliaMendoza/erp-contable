@@ -6,6 +6,7 @@ using ERP.Frontend.Shared.Api;
 using ERP.Frontend.Shared.Mvvm;
 using ERP.Frontend.Shared.Session;
 using ERP.Frontend.Shell;
+using FluentIcons.Common;
 
 namespace ERP.UnitTests.Frontend;
 
@@ -40,16 +41,18 @@ public sealed class ShellViewModelTests
         var viewModel = CreateShell();
 
         Assert.Equal(
-            ["Inicio", "Plataforma", "Inventario", "Ventas", "Compras", "Tesorería", "Reportes", "Contabilidad"],
+            ["Inicio", "Inventario", "Ventas", "Compras", "Tesorería", "Contabilidad", "Reportes", "Configuración"],
             viewModel.MenuGroups.Select(group => group.Title).ToArray());
+        Assert.Equal(
+            ["Plan de cuentas", "Cuentas por operación", "Centros de costos", "Períodos contables"],
+            viewModel.MenuGroups.Single(group => group.Title == "Contabilidad").Items.TakeLast(4).Select(item => item.Title).ToArray());
         Assert.Single(viewModel.MenuItems, item => item.Title == "Resumen y reportes");
-        Assert.Equal("Resumen", viewModel.SelectedItem!.Title);
-        Assert.IsType<DashboardViewModel>(viewModel.Content);
-
-        await Assert.IsType<DashboardViewModel>(viewModel.Content).LoadCommand.ExecutionTask!;
+        Assert.Equal("Resumen financiero", viewModel.SelectedItem!.Title);
+        var dashboard = Assert.IsType<OperationsDashboardViewModel>(viewModel.Content);
+        dashboard.SelectedPeriod = dashboard.Periods[1];
 
         var branches = viewModel.MenuGroups
-            .Single(group => group.Title == "Plataforma")
+            .Single(group => group.Title == "Configuración")
             .Items
             .Single(item => item.Title == "Sucursales");
         branches.NavigateCommand.Execute(null);
@@ -58,16 +61,20 @@ public sealed class ShellViewModelTests
         Assert.True(branches.IsSelected);
         Assert.IsType<BranchesViewModel>(viewModel.Content);
         await Assert.IsType<BranchesViewModel>(viewModel.Content).LoadCommand.ExecutionTask!;
+
+        viewModel.HomeItem.NavigateCommand.Execute(null);
+        Assert.Same(dashboard, viewModel.Content);
+        Assert.Same(dashboard.Periods[1], dashboard.SelectedPeriod);
     }
 
     [Fact]
-    public async Task Shell_omite_areas_sin_funciones_habilitadas()
+    public void Shell_omite_areas_sin_funciones_habilitadas()
     {
         var viewModel = CreateShell(["reporting.dashboard.read"], ["reporting"]);
 
         Assert.Equal(["Inicio", "Reportes"], viewModel.MenuGroups.Select(group => group.Title).ToArray());
         Assert.DoesNotContain(viewModel.MenuGroups, group => group.Title == "Próximamente");
-        await Assert.IsType<DashboardViewModel>(viewModel.Content).LoadCommand.ExecutionTask!;
+        Assert.False(Assert.IsType<OperationsDashboardViewModel>(viewModel.Content).HasOperations);
     }
 
     [Fact]
@@ -75,7 +82,7 @@ public sealed class ShellViewModelTests
     {
         var page = new FakeViewModel();
         MenuEntry? selected = null;
-        var entry = new MenuEntry("Prueba", "•", () => page, value => selected = value);
+        var entry = new MenuEntry("Prueba", Icon.Home, () => page, value => selected = value);
 
         entry.NavigateCommand.Execute(null);
 
@@ -103,7 +110,6 @@ public sealed class ShellViewModelTests
         var pages = new PageFactory(
             api,
             session,
-            new FrontendSettings(new Uri("https://api.test/")),
             auth);
         var tenant = new CurrentTenant(
             session.TenantId!.Value,
@@ -127,7 +133,7 @@ public sealed class ShellViewModelTests
             remove { }
         }
 
-        public Task<SignInResult> SignInAsync(CancellationToken cancellationToken) => Task.FromResult(SignInResult.Success);
+        public Task<SignInResult> SignInAsync(string email, string password, CancellationToken cancellationToken) => Task.FromResult(SignInResult.Success);
 
         public Task SignOutAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }

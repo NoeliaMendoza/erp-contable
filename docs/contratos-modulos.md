@@ -37,7 +37,7 @@ Interfaces en `ERP.Frontend.Shared/Session/AuthenticationContracts.cs`. Las pant
 
 | Tipo | Uso |
 |---|---|
-| `IAuthenticationService` | `SignInAsync(ct)` abre el navegador del sistema (Authorization Code + PKCE) y devuelve `SignInResult` (`Succeeded` / `Cancelled` / `Failed` + mensaje para el usuario). `SignOutAsync(ct)` cierra la sesión local. Evento `SessionEnded` (`SignedOut` / `Expired`). |
+| `IAuthenticationService` | `SignInAsync(email, password, ct)` valida las credenciales con la API por HTTPS y completa Authorization Code + PKCE. Devuelve `SignInResult` (`Succeeded` / `Cancelled` / `Failed` + mensaje). `SignOutAsync(ct)` cierra la sesión local. Evento `SessionEnded` (`SignedOut` / `Expired`). |
 | `IAccessTokenProvider` | Lo consume `SessionHeadersHandler`: `GetAccessTokenAsync(ct)` devuelve el token vigente (lo renueva una vez si está por expirar) o `null`; `ReportUnauthorized(token)` cuando la API responde 401 → fin de sesión, **sin reintentos**. |
 | `SessionState` | Se mantiene: perfil (`/api/v1/me`), empresa seleccionada, permisos y módulos habilitados (solo UX). |
 
@@ -1195,3 +1195,10 @@ el redondeo acumulado de ACUERDO-04.
 
 Consultas bajo `/api/v1/products/{productId}`: `lots`, `serials` y `fefo`. La propuesta FEFO puede
 cambiar hasta que se confirma la operación y se bloquean sus saldos.
+
+## Kits, variantes y listas de precios (INV-07, #74)
+
+- Cuando una venta comparte un componente por lote entre varias líneas, Inventario confirma un único despacho FEFO por artículo. Ventas reparte esa asignación en el orden de las líneas y la guarda en cada una. Las devoluciones consumen el saldo de esa asignación histórica y registran qué lotes se devolvieron por línea, incluso cuando el movimiento de Inventario vuelve a agruparlos por artículo.
+- `ProductSummary` (`ERP.Modules.Inventory.Contracts`) agrega al final `IsKit = false` y `KitComponents = null` (`KitComponentSummary`), manteniendo compatibilidad posicional con consumidores previos. Cuando `IsKit = true`, `TracksInventory = false` en la ficha comercial del kit y Ventas expande sus componentes hacia `IInventoryMovementService.RegisterAsync` y conserva el snapshot en `sales.sale_line_components` para devoluciones parciales (`IInventoryReturnService.RegisterReturnAsync`) y anulaciones.
+- `IPriceListCatalog` (`ERP.Modules.Inventory.Contracts`) publica `GetByIdAsync`, `GetByIdsAsync`, `ResolveSuggestedPriceAsync` y `ResolveSuggestedPricesAsync` alistándose en la transacción compartida cuando existe. Ventas valida la pertenencia y estado de `PriceListId` al guardar clientes (`customer_price_list_not_available`, `customer_price_list_inactive`) y resuelve el precio sugerido en `GET /api/v1/sales/suggested-price` y `POST /api/v1/sales/confirm`.
+- Permisos nuevos: `inventory.pricelists.read` (incluido también en el rol de sistema `Consulta`), `inventory.pricelists.write` y `sales.prices.override`. Si una solicitud de venta envía `unitPrice` distinto del precio sugerido sin contar con `sales.prices.override`, la API rechaza la operación con `403 sale_price_override_forbidden` antes de mover inventario o contabilizar. No se implementan promociones automáticas ni reglas combinables de descuentos.

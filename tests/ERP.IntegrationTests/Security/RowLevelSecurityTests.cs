@@ -42,6 +42,11 @@ public sealed class RowLevelSecurityTests(PostgresFixture db)
     [InlineData("inventory.inventory_movements")]
     [InlineData("inventory.inventory_movement_lines")]
     [InlineData("inventory.physical_counts")]
+    [InlineData("inventory.product_kit_components")]
+    [InlineData("inventory.product_variant_attributes")]
+    [InlineData("inventory.price_lists")]
+    [InlineData("inventory.price_list_items")]
+    [InlineData("sales.sale_line_components")]
     [InlineData("purchases.suppliers")]
     public async Task Sin_contexto_de_tenant_no_se_ve_ninguna_fila(string table)
     {
@@ -258,6 +263,54 @@ public sealed class RowLevelSecurityTests(PostgresFixture db)
     {
         await using var conn = await OpenAsync(db.MigratorConnectionString);
         Assert.Equal(0L, await ScalarAsync<long>(conn, null, "SELECT count(*) FROM platform.branches"));
+    }
+
+    [Fact]
+    public async Task Rls_y_restricciones_de_kits_variantes_y_listas_de_precios_aislan_empresas()
+    {
+        await using var conn = await OpenAsync(db.AppConnectionString);
+        await using var tx = await conn.BeginTransactionAsync(Ct);
+        await SetTenantAsync(conn, tx, A);
+
+        var productOfA = await ScalarAsync<Guid>(conn, tx, "SELECT id FROM inventory.products WHERE kind = 'Product' LIMIT 1");
+        var listId = Guid.NewGuid();
+        var itemId = Guid.NewGuid();
+        var code = "RLS-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+
+        await ExecuteAsync(conn, tx, $"""
+            INSERT INTO inventory.price_lists (id, tenant_id, code, name, is_active, created_at_utc)
+            VALUES ('{listId}', '{A}', '{code}', 'Lista RLS', true, now());
+            INSERT INTO inventory.price_list_items (id, tenant_id, price_list_id, product_id, min_quantity, unit_price)
+            VALUES ('{itemId}', '{A}', '{listId}', '{productOfA}', 1, 4.50);
+            """);
+
+        // DELETE revocado sobre inventory.price_lists (baja lógica únicamente)
+        await ExecuteAsync(conn, tx, "SAVEPOINT sp_delete_price_list");
+        var delEx = await Assert.ThrowsAsync<PostgresException>(() =>
+            ExecuteAsync(conn, tx, $"DELETE FROM inventory.price_lists WHERE id = '{listId}'"));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, delEx.SqlState);
+        await ExecuteAsync(conn, tx, "ROLLBACK TO SAVEPOINT sp_delete_price_list");
+
+        // Empresa B no ve ni puede modificar ni enlazar listas o productos de A
+        await SetTenantAsync(conn, tx, B);
+        Assert.Equal(0L, await ScalarAsync<long>(conn, tx, $"SELECT count(*) FROM inventory.price_lists WHERE id = '{listId}'"));
+        Assert.Equal(0L, await ScalarAsync<long>(conn, tx, $"SELECT count(*) FROM inventory.price_list_items WHERE id = '{itemId}'"));
+
+        var listOfB = Guid.NewGuid();
+        await ExecuteAsync(conn, tx, $"""
+            INSERT INTO inventory.price_lists (id, tenant_id, code, name, is_active, created_at_utc)
+            VALUES ('{listOfB}', '{B}', '{code}', 'Lista B', true, now());
+            """);
+        await ExecuteAsync(conn, tx, "SAVEPOINT sp_cross_fk");
+        var fkEx = await Assert.ThrowsAsync<PostgresException>(() =>
+            ExecuteAsync(conn, tx, $"""
+                INSERT INTO inventory.price_list_items (id, tenant_id, price_list_id, product_id, min_quantity, unit_price)
+                VALUES ('{Guid.NewGuid()}', '{B}', '{listOfB}', '{productOfA}', 1, 3.00);
+                """));
+        Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, fkEx.SqlState);
+        await ExecuteAsync(conn, tx, "ROLLBACK TO SAVEPOINT sp_cross_fk");
+
+        await tx.RollbackAsync(Ct);
     }
 
     [Fact]

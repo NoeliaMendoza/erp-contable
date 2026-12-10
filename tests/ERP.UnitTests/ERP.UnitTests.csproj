@@ -6,6 +6,10 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Avalonia.Skia" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
     <None Include="../../docs/validaciones/ejemplos/ats-2026-09-sintetico.xml"
           Link="Fixtures/ats-2026-09-sintetico.xml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/validaciones/ejemplos/ats-2026-09-compra-retenciones-sintetico.xml"

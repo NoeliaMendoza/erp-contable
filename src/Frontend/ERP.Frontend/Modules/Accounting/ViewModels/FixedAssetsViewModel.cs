@@ -34,6 +34,8 @@ public sealed partial class FixedAssetsViewModel : ViewModelBase
     public bool CanReconcile { get; }
     public bool CanReverse { get; }
     public ObservableCollection<FixedAssetItem> Assets { get; } = [];
+    public ClientPager<FixedAssetItem> AssetsPage => _assetsPage ??= new(Assets, 15);
+    private ClientPager<FixedAssetItem>? _assetsPage;
     public ObservableCollection<AssetDepreciationPreviewItem> PreviewRows { get; } = [];
     public ObservableCollection<AssetDepreciationItem> PostedRows { get; } = [];
     public ObservableCollection<FixedAssetReconciliationItem> Reconciliation { get; } = [];

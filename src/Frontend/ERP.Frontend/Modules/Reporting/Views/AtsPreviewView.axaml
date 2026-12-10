@@ -44,7 +44,7 @@
             </ItemsControl>
           </StackPanel>
         </Border>
-        <ItemsControl ItemsSource="{Binding Preview.Documents}">
+        <ItemsControl ItemsSource="{Binding DocumentsPage.Items}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="report:AtsPreviewDocument">
               <Border Classes="card" Margin="0,0,0,8">
@@ -82,6 +82,9 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
+        <controls:PaginationBar HorizontalAlignment="Right" CurrentPage="{Binding DocumentsPage.Page}" TotalPages="{Binding DocumentsPage.TotalPages}"
+                                CanGoPrevious="{Binding DocumentsPage.CanGoPrevious}" CanGoNext="{Binding DocumentsPage.CanGoNext}"
+                                PreviousCommand="{Binding DocumentsPage.PreviousCommand}" NextCommand="{Binding DocumentsPage.NextCommand}" />
       </StackPanel>
     </StackPanel>
   </ScrollViewer>

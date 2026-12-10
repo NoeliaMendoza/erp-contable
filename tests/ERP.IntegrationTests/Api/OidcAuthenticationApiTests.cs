@@ -44,6 +44,33 @@ public sealed class OidcAuthenticationApiTests(PostgresFixture db) : IAsyncLifet
     }
 
     [Fact]
+    public async Task Login_nativo_valida_credenciales_y_canjea_codigo_PKCE_sin_navegador()
+    {
+        var client = new OidcTestClient(_api);
+        using var rejected = await client.SubmitDesktopAsync(DevelopmentSeeder.AnaEmail, "contraseña-incorrecta", Ct);
+        Assert.Equal(HttpStatusCode.Unauthorized, rejected.StatusCode);
+        Assert.False(rejected.Headers.Contains("Set-Cookie"));
+
+        using var login = await client.SubmitDesktopAsync(DevelopmentSeeder.AnaEmail, db.DemoPassword, Ct);
+        Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
+        Assert.Null(login.Headers.Location);
+
+        using var authorization = await client.AuthorizeDesktopAsync(Ct);
+        Assert.Equal(HttpStatusCode.Redirect, authorization.StatusCode);
+        var callback = OidcTestClient.Callback(authorization);
+        Assert.Equal(client.State, callback["state"]);
+        using var exchange = await client.ExchangeCodeAsync(callback["code"].ToString(), client.CodeVerifier, Ct);
+        Assert.Equal(HttpStatusCode.OK, exchange.StatusCode);
+        var tokens = await exchange.Content.ReadFromJsonAsync<OidcTestClient.TokenResponse>(Ct);
+        Assert.False(string.IsNullOrEmpty(tokens!.RefreshToken));
+
+        using var desktop = OidcTestClient.Api(_api, tokens.AccessToken);
+        var me = await desktop.GetFromJsonAsync<MyProfileResponse>("/api/v1/me", Ct);
+        Assert.Equal(DevelopmentSeeder.AnaId, me!.UserId);
+        Assert.Equal([Andina], me.Memberships.Select(m => m.TenantId));
+    }
+
+    [Fact]
     public async Task Credenciales_rechazadas_muestran_error_y_no_emiten_codigo()
     {
         var browser = new OidcTestClient(_api);

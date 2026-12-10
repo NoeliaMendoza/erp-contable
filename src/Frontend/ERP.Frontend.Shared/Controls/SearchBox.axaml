@@ -1,14 +1,22 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:icons="using:FluentIcons.Avalonia"
              x:Class="ERP.Frontend.Shared.Controls.SearchBox"
              x:Name="root">
-  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-    <TextBox Text="{Binding SearchText, ElementName=root, Mode=TwoWay}"
-             PlaceholderText="{Binding PlaceholderText, ElementName=root}"
-             AutomationProperties.Name="Buscar" />
-    <Button Grid.Column="1"
-            Content="Limpiar"
-            Command="{Binding ClearCommand, ElementName=root}"
-            IsVisible="{Binding ClearCommand, ElementName=root, Converter={x:Static ObjectConverters.IsNotNull}}" />
-  </Grid>
+  <TextBox x:Name="Input" Classes="search-input"
+           Text="{Binding SearchText, ElementName=root, Mode=TwoWay}"
+           PlaceholderText="{Binding PlaceholderText, ElementName=root}"
+           AutomationProperties.Name="{Binding PlaceholderText, ElementName=root}">
+    <TextBox.InnerLeftContent>
+      <icons:FluentIcon Classes="search-glyph" Icon="Search" />
+    </TextBox.InnerLeftContent>
+    <TextBox.InnerRightContent>
+      <Button Classes="row-action neutral" Margin="0,0,4,0" MinHeight="26" Padding="5"
+              Command="{Binding ClearCommand, ElementName=root}"
+              ToolTip.Tip="Limpiar búsqueda" AutomationProperties.Name="Limpiar búsqueda"
+              IsVisible="{Binding SearchText, ElementName=root, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+        <icons:FluentIcon Icon="Dismiss" Classes="icon-xs" />
+      </Button>
+    </TextBox.InnerRightContent>
+  </TextBox>
 </UserControl>

@@ -17,7 +17,7 @@ public partial class SalesView : UserControl
 
     private async void OpenWithholdings(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button { DataContext: SaleResponse sale } || DataContext is not SalesViewModel model)
+        if (sender is not Button { DataContext: SaleResponse sale } || DataContext is not SalesViewModel { IsBusy: false } model)
             return;
 
         await model.OpenWithholdingsCommand.ExecuteAsync(sale);

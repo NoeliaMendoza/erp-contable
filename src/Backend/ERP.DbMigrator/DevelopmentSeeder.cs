@@ -127,6 +127,7 @@ public sealed class DevelopmentSeeder(DatabaseMigrator migrator, string? demoPas
         InventoryPermissions.UnitsRead,
         InventoryPermissions.ProductsRead,
         InventoryPermissions.CategoriesRead,
+        InventoryPermissions.PriceListsRead,
         InventoryPermissions.KardexRead,
         SalesPermissions.CustomersRead,
         PurchasesPermissions.SuppliersRead,

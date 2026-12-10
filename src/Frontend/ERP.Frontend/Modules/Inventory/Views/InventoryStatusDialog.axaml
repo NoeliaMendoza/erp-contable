@@ -1,0 +1,24 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:icons="using:FluentIcons.Avalonia"
+        x:Class="ERP.Frontend.Modules.Inventory.Views.InventoryStatusDialog"
+        Title="Confirmar cambio" Width="408" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{StaticResource ErpCardBrush}">
+  <StackPanel Margin="24" Spacing="{StaticResource ErpSpacingLarge}">
+    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+      <Border Width="36" Height="36" CornerRadius="{StaticResource ErpRadius}"
+              Background="{StaticResource ErpPrimarySoftBrush}" VerticalAlignment="Top">
+        <icons:FluentIcon Icon="Info" Classes="icon-md accent" HorizontalAlignment="Center" />
+      </Border>
+      <StackPanel Grid.Column="1" Spacing="{StaticResource ErpSpacingSmall}">
+        <TextBlock x:Name="DialogHeading" Classes="h2" TextWrapping="Wrap" />
+        <TextBlock x:Name="DialogMessage" Classes="muted" TextWrapping="Wrap" />
+      </StackPanel>
+    </Grid>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="{StaticResource ErpSpacingSmall}">
+      <Button x:Name="CancelButton" Classes="secondary" Content="Cancelar" IsCancel="True" Click="Cancel" />
+      <Button x:Name="ConfirmButton" Classes="primary" Click="Confirm" />
+    </StackPanel>
+  </StackPanel>
+</Window>

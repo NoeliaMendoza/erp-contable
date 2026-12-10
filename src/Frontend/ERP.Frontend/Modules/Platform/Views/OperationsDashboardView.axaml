@@ -1,0 +1,446 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ERP.Frontend.Modules.Platform.ViewModels"
+             xmlns:sales="using:ERP.Frontend.Modules.Sales"
+             xmlns:ui="using:ERP.Frontend.Shared.Controls"
+             xmlns:icons="using:FluentIcons.Avalonia"
+             x:Class="ERP.Frontend.Modules.Platform.Views.OperationsDashboardView"
+             x:DataType="vm:OperationsDashboardViewModel">
+  <UserControl.Styles>
+    <!-- Indicadores principales -->
+    <Style Selector="Border.kpi-card">
+      <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusLarge}" />
+      <Setter Property="Padding" Value="20,18" />
+    </Style>
+    <Style Selector="TextBlock.kpi-label">
+      <Setter Property="FontSize" Value="{StaticResource ErpFontSizeCaption}" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.kpi-value">
+      <Setter Property="FontSize" Value="{StaticResource ErpFontSizeTitle}" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Foreground" Value="{StaticResource ErpOperationsInkBrush}" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="TextBlock.kpi-note">
+      <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSmall}" />
+      <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="Border.icon-tile.sky">
+      <Setter Property="Background" Value="{StaticResource ErpKpiSkyBrush}" />
+    </Style>
+    <Style Selector="Border.icon-tile.sky icons|FluentIcon">
+      <Setter Property="Foreground" Value="{StaticResource ErpOnKpiSkyBrush}" />
+    </Style>
+    <Style Selector="Border.icon-tile.lavender">
+      <Setter Property="Background" Value="{StaticResource ErpKpiLavenderBrush}" />
+    </Style>
+    <Style Selector="Border.icon-tile.lavender icons|FluentIcon">
+      <Setter Property="Foreground" Value="{StaticResource ErpOnKpiLavenderBrush}" />
+    </Style>
+    <Style Selector="Border.icon-tile.amber">
+      <Setter Property="Background" Value="{StaticResource ErpWarningBadgeBrush}" />
+    </Style>
+    <Style Selector="Border.icon-tile.amber icons|FluentIcon">
+      <Setter Property="Foreground" Value="{StaticResource ErpWarningInkBrush}" />
+    </Style>
+    <!-- Variación frente al período anterior -->
+    <Style Selector="Border.delta-pill">
+      <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusPill}" />
+      <Setter Property="Padding" Value="8,2" />
+      <Setter Property="Background" Value="{StaticResource ErpNeutralBadgeBrush}" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+    <Style Selector="Border.delta-pill TextBlock">
+      <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSmall}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+    </Style>
+    <Style Selector="Border.delta-pill icons|FluentIcon">
+      <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSmall}" />
+      <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+    </Style>
+    <Style Selector="Border.delta-pill.up">
+      <Setter Property="Background" Value="{StaticResource ErpSuccessSurfaceBrush}" />
+    </Style>
+    <Style Selector="Border.delta-pill.up TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource ErpSuccessInkBrush}" />
+    </Style>
+    <Style Selector="Border.delta-pill.up icons|FluentIcon">
+      <Setter Property="Foreground" Value="{StaticResource ErpSuccessInkBrush}" />
+    </Style>
+    <Style Selector="Border.delta-pill.down">
+      <Setter Property="Background" Value="{StaticResource ErpWarningSurfaceBrush}" />
+    </Style>
+    <Style Selector="Border.delta-pill.down TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource ErpWarningInkBrush}" />
+    </Style>
+    <Style Selector="Border.delta-pill.down icons|FluentIcon">
+      <Setter Property="Foreground" Value="{StaticResource ErpWarningInkBrush}" />
+    </Style>
+    <!-- Ranking de clientes -->
+    <Style Selector="ProgressBar.share-bar">
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="MinHeight" Value="6" />
+      <Setter Property="Height" Value="6" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Minimum" Value="0" />
+      <Setter Property="Maximum" Value="1" />
+      <Setter Property="Foreground" Value="{StaticResource ErpPrimaryBrush}" />
+      <Setter Property="Background" Value="{StaticResource ErpNeutralBadgeBrush}" />
+    </Style>
+    <Style Selector="Border.rank-badge">
+      <Setter Property="Width" Value="26" />
+      <Setter Property="Height" Value="26" />
+      <Setter Property="CornerRadius" Value="13" />
+      <Setter Property="Background" Value="{StaticResource ErpPrimarySoftBrush}" />
+    </Style>
+    <Style Selector="Border.rank-badge TextBlock">
+      <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSmall}" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+  </UserControl.Styles>
+
+  <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+
+    <!-- Empresa activa, período consultado y aviso de conexión -->
+    <Border Classes="dashboard-header-card">
+      <Grid x:Name="HeaderGrid" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto"
+            ColumnSpacing="{StaticResource ErpSpacingLarge}">
+        <StackPanel x:Name="CompanyHeaderBlock" Spacing="{StaticResource ErpSpacingTiny}">
+          <TextBlock Classes="dashboard-overline" Text="EMPRESA ACTIVA" />
+          <WrapPanel ItemSpacing="{StaticResource ErpSpacingMedium}" LineSpacing="{StaticResource ErpSpacingTiny}">
+            <TextBlock Classes="dashboard-company-name" Text="{Binding TenantName}" VerticalAlignment="Center"
+                       ToolTip.Tip="{Binding TenantName}" />
+            <Button Classes="tenant-switcher" Command="{Binding SwitchTenantCommand}"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="{Binding TenantName, StringFormat='Cambiar de empresa activa ({0})'}"
+                    ToolTip.Tip="Cambiar a otra empresa autorizada">
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}">
+                <icons:FluentIcon Icon="ArrowSwap" Classes="operations-metric-icon" VerticalAlignment="Center" />
+                <TextBlock Classes="tenant-switcher-label" Text="Cambiar empresa" />
+              </StackPanel>
+            </Button>
+          </WrapPanel>
+          <WrapPanel ItemSpacing="{StaticResource ErpSpacingSmall}" LineSpacing="{StaticResource ErpSpacingTiny}">
+            <TextBlock Classes="dashboard-secondary" Text="{Binding CompanySubtitle}" VerticalAlignment="Center" />
+            <Button Classes="operations-link subtle" Command="{Binding OpenCompanyCommand}"
+                    IsVisible="{Binding CanOpenCompanySettings}"
+                    Content="Configuración fiscal" VerticalAlignment="Center" />
+          </WrapPanel>
+        </StackPanel>
+
+        <StackPanel x:Name="PeriodHeaderBlock" Grid.Column="1" Spacing="{StaticResource ErpSpacingSmall}"
+                    VerticalAlignment="Center">
+          <WrapPanel x:Name="PeriodControlsWrap" HorizontalAlignment="Right"
+                     ItemSpacing="{StaticResource ErpSpacingSmall}" LineSpacing="{StaticResource ErpSpacingSmall}">
+            <Border Classes="operations-connection"
+                    Classes.online="{Binding IsConnected}"
+                    Classes.offline="{Binding IsOffline}" IsVisible="{Binding !IsConnected}"
+                    ToolTip.Tip="{Binding ConnectionTooltip}"
+                    AutomationProperties.Name="{Binding ConnectionLabel, StringFormat='Estado de conexión: {0}'}">
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}">
+                <Ellipse Classes="operations-dot" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding ConnectionLabel}" />
+              </StackPanel>
+            </Border>
+
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}"
+                        IsVisible="{Binding CanReadSales}">
+              <TextBlock Classes="dashboard-secondary" Text="Período" VerticalAlignment="Center" />
+              <ComboBox Classes="operations-filter"
+                        ItemsSource="{Binding Periods}"
+                        SelectedItem="{Binding SelectedPeriod, Mode=TwoWay}"
+                        AutomationProperties.Name="Período de consulta de ventas" />
+            </StackPanel>
+          </WrapPanel>
+
+          <TextBlock x:Name="PeriodRangeText" Classes="dashboard-secondary"
+                     Text="{Binding PeriodLabel, StringFormat='Del {0}'}"
+                     HorizontalAlignment="Right"
+                     IsVisible="{Binding CanReadSales}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Estado de carga inicial y recuperación ante errores -->
+    <Border Classes="dashboard-loading" IsVisible="{Binding IsInitialLoading}">
+      <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
+        <TextBlock Classes="dashboard-secondary" Text="Consultando ventas del período y pendientes de la empresa…" />
+        <ProgressBar Classes="dashboard-progress" IsIndeterminate="True"
+                     AutomationProperties.Name="Cargando datos del panel de inicio" />
+      </StackPanel>
+    </Border>
+
+    <Border Classes="feedback-error"
+            IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+        <StackPanel Spacing="{StaticResource ErpSpacingTiny}" VerticalAlignment="Center">
+          <TextBlock Classes="h3" Text="No se pudieron actualizar algunos datos" />
+          <TextBlock Classes="error" Text="{Binding ErrorMessage}" />
+        </StackPanel>
+        <Button Grid.Column="1" Classes="secondary" Content="Reintentar"
+                Command="{Binding RetryCommand}" VerticalAlignment="Center"
+                AutomationProperties.Name="Reintentar carga del resumen" />
+      </Grid>
+    </Border>
+
+    <!-- 1. Indicadores principales del período -->
+    <Grid x:Name="KpiGrid" ColumnDefinitions="*,*,*,*" RowDefinitions="Auto,Auto"
+          ColumnSpacing="{StaticResource ErpSpacingLarge}" RowSpacing="{StaticResource ErpSpacingLarge}"
+          IsVisible="{Binding HasOperations}">
+      <Border x:Name="KpiSales" Classes="kpi-card" IsVisible="{Binding CanReadSales}">
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+          <TextBlock Classes="kpi-label" Text="Total facturado" VerticalAlignment="Center" />
+          <Border Grid.Column="1" Classes="icon-tile"><icons:FluentIcon Icon="Money" /></Border>
+          <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="kpi-value" Text="{Binding SalesTotal}" ToolTip.Tip="{Binding SalesTotal}" />
+          <Border Grid.Row="2" Grid.ColumnSpan="2" Classes="delta-pill" Classes.up="{Binding SalesDeltaUp}" Classes.down="{Binding SalesDeltaDown}"
+                  IsVisible="{Binding HasSalesDelta}">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <icons:FluentIcon Icon="ArrowTrending" IsVisible="{Binding SalesDeltaUp}" VerticalAlignment="Center" />
+              <icons:FluentIcon Icon="ArrowTrendingDown" IsVisible="{Binding SalesDeltaDown}" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding SalesDeltaLabel}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </Border>
+          <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="kpi-note" Text="Con IVA, ventas confirmadas"
+                     IsVisible="{Binding !HasSalesDelta}" />
+        </Grid>
+      </Border>
+
+      <Border x:Name="KpiCount" Grid.Column="1" Classes="kpi-card" IsVisible="{Binding CanReadSales}">
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+          <TextBlock Classes="kpi-label" Text="Ventas confirmadas" VerticalAlignment="Center" />
+          <Border Grid.Column="1" Classes="icon-tile sky"><icons:FluentIcon Icon="ReceiptMoney" /></Border>
+          <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="kpi-value" Text="{Binding SalesCountValue}" />
+          <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="kpi-note" Text="{Binding AverageTicket}" />
+        </Grid>
+      </Border>
+
+      <Border x:Name="KpiTax" Grid.Column="2" Classes="kpi-card" IsVisible="{Binding CanReadSales}">
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+          <TextBlock Classes="kpi-label" Text="Base imponible" VerticalAlignment="Center" />
+          <Border Grid.Column="1" Classes="icon-tile lavender"><icons:FluentIcon Icon="Calculator" /></Border>
+          <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="kpi-value" Text="{Binding SalesSubtotal}" ToolTip.Tip="{Binding SalesSubtotal}" />
+          <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="kpi-note" Text="{Binding SalesTaxTotal, StringFormat='IVA facturado {0}'}" />
+        </Grid>
+      </Border>
+
+      <Border x:Name="KpiPending" Grid.Column="3" Classes="kpi-card" IsVisible="{Binding HasPendingSections}">
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+          <TextBlock Classes="kpi-label" Text="Pendientes por atender" VerticalAlignment="Center" />
+          <Border Grid.Column="1" Classes="icon-tile amber"><icons:FluentIcon Icon="Alert" /></Border>
+          <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="kpi-value" Text="{Binding PendingAttentionCount}" />
+          <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="kpi-note" Text="{Binding PendingSummaryLabel}" />
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- 2. Ventas por día y pendientes al día de hoy -->
+    <Grid x:Name="OverviewGrid" ColumnDefinitions="1.75*,1*" RowDefinitions="Auto,Auto"
+          ColumnSpacing="{StaticResource ErpSpacingLarge}"
+          IsVisible="{Binding HasOperations}">
+
+      <Border x:Name="TrendCard" Classes="operations-panel" IsVisible="{Binding CanReadSales}">
+        <Grid RowDefinitions="Auto,*" RowSpacing="{StaticResource ErpSpacingMedium}">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSmall}">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="operations-title" Text="Ventas por día" />
+              <TextBlock Classes="dashboard-secondary" Text="{Binding PeriodContextLabel}" />
+            </StackPanel>
+            <Border Grid.Column="1" Classes="section-context-pill" VerticalAlignment="Top"
+                    IsVisible="{Binding HasSalesTrend}">
+              <TextBlock Text="{Binding BestDayLabel}" />
+            </Border>
+          </Grid>
+
+          <Panel Grid.Row="1" MinHeight="250">
+            <ui:ColumnChart Points="{Binding SalesTrend}"
+                            BarBrush="{StaticResource ErpPrimaryBrush}"
+                            HighlightBrush="{StaticResource ErpPrimaryDarkBrush}"
+                            GridBrush="{StaticResource ErpDividerBrush}"
+                            AxisTextBrush="{StaticResource ErpMutedTextBrush}"
+                            TooltipBackground="{StaticResource ErpOperationsInkBrush}"
+                            TooltipForeground="{StaticResource ErpOnPrimaryBrush}"
+                            FontSize="{StaticResource ErpFontSizeSmall}"
+                            AutomationProperties.Name="Gráfico de ventas por día del período" />
+            <ProgressBar Classes="dashboard-progress" IsIndeterminate="True" VerticalAlignment="Top"
+                         IsVisible="{Binding IsLoadingSales}" />
+            <TextBlock Classes="dashboard-secondary" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Text="Sin ventas confirmadas en este período" IsVisible="{Binding ShowEmptyTrend}" />
+          </Panel>
+        </Grid>
+      </Border>
+
+      <!-- Pendientes al día de hoy (independientes del período, ordenados por importancia) -->
+      <Border x:Name="PendingCard" Grid.Column="1" Classes="operations-panel" IsVisible="{Binding HasPendingSections}">
+        <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSmall}">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="operations-title" Text="Pendientes de hoy" />
+              <TextBlock Classes="dashboard-secondary" Text="Ordenados por prioridad" />
+            </StackPanel>
+            <Border Grid.Column="1" Classes="section-context-pill"
+                    Classes.attention="{Binding HasAttentionPending}"
+                    Classes.clear="{Binding AllPendingClear}"
+                    VerticalAlignment="Top">
+              <TextBlock Text="{Binding PendingSummaryLabel}" />
+            </Border>
+          </Grid>
+
+          <ItemsControl ItemsSource="{Binding PendingItems}" AutomationProperties.Name="Pendientes al día de hoy">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Spacing="{StaticResource ErpSpacingSmall}" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:DashboardPendingItem">
+                <Button Classes="pending-item-button"
+                        Classes.attention="{Binding RequiresAttention}"
+                        Classes.clear="{Binding IsClear}"
+                        Command="{Binding Open}"
+                        ToolTip.Tip="{Binding Action}"
+                        AutomationProperties.Name="{Binding AccessibilityLabel}">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                    <Border Classes="pending-count-badge"
+                            Classes.attention="{Binding RequiresAttention}"
+                            Classes.clear="{Binding IsClear}">
+                      <TextBlock Text="{Binding CountDisplay}" />
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                      <TextBlock Classes="pending-title" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="pending-context" Text="{Binding Context}"
+                                 TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Context}" />
+                    </StackPanel>
+                    <icons:FluentIcon Grid.Column="2" Classes="operations-metric-icon" Icon="ChevronRight"
+                                      VerticalAlignment="Center" />
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- 3. Ventas recientes y mejores clientes -->
+    <Grid x:Name="BottomGrid" ColumnDefinitions="1.75*,1*" RowDefinitions="Auto,Auto"
+          ColumnSpacing="{StaticResource ErpSpacingLarge}" IsVisible="{Binding CanReadSales}">
+      <Border x:Name="RecentSalesCard" Classes="operations-table-card">
+        <StackPanel>
+          <Border Classes="sales-table-header-box">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Classes="operations-title" Text="Ventas recientes" />
+                <TextBlock Classes="dashboard-secondary" Text="{Binding RecentSalesCaption}" />
+              </StackPanel>
+              <Button Grid.Column="1" Classes="operations-link" Command="{Binding OpenSalesCommand}"
+                      VerticalAlignment="Center"
+                      AutomationProperties.Name="Ver todas las ventas del período">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}">
+                  <TextBlock Text="Ver todas" VerticalAlignment="Center" />
+                  <icons:FluentIcon Icon="ArrowRight" Classes="operations-metric-icon" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </Grid>
+          </Border>
+
+          <Border Classes="sales-column-bar" IsVisible="{Binding !!SalesRows.Count}">
+            <Grid Classes="sales-columns sales-header" ColumnDefinitions="*,90,110,36">
+              <TextBlock Text="CLIENTE Y DOCUMENTO" />
+              <TextBlock Grid.Column="1" Text="FECHA" />
+              <TextBlock Grid.Column="2" Text="TOTAL (USD)" TextAlignment="Right" />
+            </Grid>
+          </Border>
+
+          <ItemsControl ItemsSource="{Binding SalesRows}" IsVisible="{Binding !!SalesRows.Count}"
+                        AutomationProperties.Name="Listado de ventas recientes">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="sales:SalesReportItem">
+                <Button Classes="sales-row-button"
+                        CommandParameter="{Binding}"
+                        Command="{Binding $parent[UserControl].((vm:OperationsDashboardViewModel)DataContext).OpenSaleDetailCommand}"
+                        ToolTip.Tip="Ver el detalle de la venta"
+                        AutomationProperties.Name="{Binding Number, StringFormat='Ver detalle de venta {0}'}">
+                  <Grid Classes="sales-columns" ColumnDefinitions="*,90,110,36">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Classes="sale-customer" Text="{Binding CustomerName}"
+                                 TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding CustomerName}" />
+                      <TextBlock Classes="document-id" Text="{Binding Number}" TextTrimming="CharacterEllipsis"
+                                 ToolTip.Tip="{Binding Number}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Classes="sale-date" Text="{Binding SaleDateLabel}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Classes="sale-amount" Text="{Binding Total, StringFormat='{}{0:N2}'}"
+                               TextAlignment="Right" VerticalAlignment="Center" />
+                    <icons:FluentIcon Grid.Column="3" Icon="ChevronRight" Classes="operations-metric-icon"
+                                      HorizontalAlignment="Right" VerticalAlignment="Center" />
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <Border Classes="dashboard-inline-empty" IsVisible="{Binding ShowEmptySales}">
+            <ui:EmptyState Title="Sin ventas confirmadas en este período"
+                           Message="Cambie el período en el encabezado o registre una venta en el módulo de Ventas."
+                           ActionText="Ir a Ventas"
+                           ActionCommand="{Binding OpenSalesCommand}" />
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <Border x:Name="CustomersCard" Grid.Column="1" Classes="operations-panel">
+        <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="operations-title" Text="Mejores clientes" />
+            <TextBlock Classes="dashboard-secondary" Text="Participación en las ventas del período" />
+          </StackPanel>
+
+          <ItemsControl ItemsSource="{Binding TopCustomers}" IsVisible="{Binding HasTopCustomers}"
+                        AutomationProperties.Name="Clientes con más ventas en el período">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Spacing="14" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:DashboardCustomerShare">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                  <Border Classes="rank-badge" VerticalAlignment="Top">
+                    <TextBlock Text="{Binding Rank}" />
+                  </Border>
+                  <StackPanel Grid.Column="1" Spacing="5">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSmall}">
+                      <TextBlock Classes="pending-title" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                      <TextBlock Grid.Column="1" Classes="pending-title" Text="{Binding TotalLabel}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSmall}">
+                      <ProgressBar Classes="share-bar" Value="{Binding Share}" VerticalAlignment="Center"
+                                   AutomationProperties.Name="{Binding PercentLabel, StringFormat='Participación {0}'}" />
+                      <TextBlock Grid.Column="1" Classes="pending-context" Text="{Binding PercentLabel}" MinWidth="44" TextAlignment="Right" />
+                    </Grid>
+                  </StackPanel>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <TextBlock Classes="dashboard-secondary" Text="Aún no hay ventas en este período."
+                     IsVisible="{Binding !HasTopCustomers}" />
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <ui:EmptyState IsVisible="{Binding !HasOperations}"
+                   Title="Sin módulos operativos habilitados en esta empresa"
+                   Message="Su cuenta tiene acceso a los módulos disponibles en el menú lateral para la empresa seleccionada." />
+  </StackPanel>
+</UserControl>

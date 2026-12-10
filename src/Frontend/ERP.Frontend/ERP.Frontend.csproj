@@ -6,9 +6,13 @@
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- Icono del ejecutable (Explorador, barra de tareas, acceso directo) -->
+    <ApplicationIcon>Assets\orvix.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\ERP.Frontend.Shared\ERP.Frontend.Shared.csproj" />
+    <AvaloniaResource Include="Assets/orvix-login.png" />
+    <AvaloniaResource Include="Assets/orvix.ico" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />
@@ -18,6 +22,7 @@
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="ERP.UnitTests" />

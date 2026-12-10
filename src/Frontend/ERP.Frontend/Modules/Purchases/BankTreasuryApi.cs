@@ -11,7 +11,10 @@ public sealed record BankMovement(Guid Id, DateOnly Date, string Reference, deci
     Guid? PurchasePaymentId, DateTimeOffset? ReconciledAtUtc, string? DiscardReason = null, DateTimeOffset? DiscardedAtUtc = null,
     Guid? JournalEntryId = null, int? JournalLineNumber = null, Guid? CollectionId = null)
 {
-    public string? JournalLinkLabel => JournalEntryId is { } id ? $"Asiento {id:D} · línea {JournalLineNumber}" : null;
+    public string? JournalLinkLabel => JournalEntryId is { } id ? $"Asiento {id:D}, línea {JournalLineNumber}" : null;
+
+    public bool IsReconciled => ReconciledAtUtc is not null;
+    public string KindLabel => Amount > 0 ? "Ingreso" : "Egreso";
 }
 public sealed record BankJournalCandidate(Guid JournalEntryId, int LineNumber, DateOnly AccountingDate, decimal Amount,
     string Description, string? Memo, string SourceModule, string SourceDocumentType, Guid SourceDocumentId);

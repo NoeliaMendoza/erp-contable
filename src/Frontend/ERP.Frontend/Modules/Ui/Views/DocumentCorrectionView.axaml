@@ -3,7 +3,8 @@
              xmlns:vm="using:ERP.Frontend.Modules.Ui.ViewModels"
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
              x:Class="ERP.Frontend.Modules.Ui.Views.DocumentCorrectionView"
-             x:DataType="vm:DocumentCorrectionViewModel">
+             x:DataType="vm:DocumentCorrectionViewModel"
+             IsVisible="{Binding HasContent}">
   <StackPanel Spacing="8">
     <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
                           SuccessMessage="{Binding ResultMessage}" />

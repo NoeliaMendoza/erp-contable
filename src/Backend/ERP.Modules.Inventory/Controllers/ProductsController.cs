@@ -10,12 +10,12 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ERP.Modules.Inventory.Controllers;
 
-/// <summary>Catálogo de productos y servicios de la empresa activa. No informa existencias.</summary>
+/// <summary>Catálogo de productos, servicios, kits y variantes de la empresa activa.</summary>
 [Route(ApiRoutes.V1 + "/products")]
 [Tags("Inventory")]
 public sealed class ProductsController(ProductService service) : ApiControllerBase
 {
-    /// <param name="kind">Filtro opcional: Product o Service.</param>
+    /// <param name="kind">Filtro opcional: Product, Service o Kit.</param>
     /// <param name="categoryId">Filtro opcional por categoría.</param>
     /// <param name="search">Busca en SKU, nombre y código de barras.</param>
     [HttpGet]
@@ -30,7 +30,7 @@ public sealed class ProductsController(ProductService service) : ApiControllerBa
         {
             if (!KindParser.TryParse(kind, out var parsed))
             {
-                ModelState.AddModelError(nameof(kind), "El tipo debe ser Product o Service.");
+                ModelState.AddModelError(nameof(kind), "El tipo debe ser Product, Service o Kit.");
                 return ValidationProblem(ModelState);
             }
 
@@ -44,6 +44,15 @@ public sealed class ProductsController(ProductService service) : ApiControllerBa
     [RequirePermission(InventoryPermissions.ProductsRead)]
     public Task<ProductResponse> Get(Guid id, CancellationToken ct) => service.GetAsync(id, ct);
 
+    [HttpGet("{id:guid}/kit-availability")]
+    [RequirePermission(InventoryPermissions.ProductsRead)]
+    public Task<KitAvailabilityResponse> GetKitAvailability(
+        Guid id,
+        [FromQuery] Guid? warehouseId = null,
+        [FromQuery] DateOnly? asOf = null,
+        CancellationToken ct = default) =>
+        service.GetKitAvailabilityAsync(id, warehouseId, asOf, ct);
+
     [HttpPost]
     [RequirePermission(InventoryPermissions.ProductsWrite)]
     [ProducesResponseType<ProductResponse>(StatusCodes.Status201Created)]
@@ -56,6 +65,23 @@ public sealed class ProductsController(ProductService service) : ApiControllerBa
 
         var created = await service.CreateAsync(request, ct);
         return CreatedAtAction(nameof(Get), new { id = created.Id }, created);
+    }
+
+    [HttpPost("variants/generate")]
+    [RequirePermission(InventoryPermissions.ProductsWrite)]
+    [ProducesResponseType<GeneratedVariantsResponse>(StatusCodes.Status201Created)]
+    public async Task<IActionResult> GenerateVariants(
+        GenerateVariantsRequest request,
+        [FromServices] IValidator<GenerateVariantsRequest> validator,
+        CancellationToken ct)
+    {
+        if (await this.ValidateAsync(validator, request, ct) is { } invalid)
+        {
+            return invalid;
+        }
+
+        var created = await service.GenerateVariantsAsync(request, ct);
+        return StatusCode(StatusCodes.Status201Created, created);
     }
 
     [HttpPut("{id:guid}")]

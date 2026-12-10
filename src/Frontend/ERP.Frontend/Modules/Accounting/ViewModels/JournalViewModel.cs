@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ERP.Frontend.Modules.Reporting;
 using ERP.Frontend.Shared.Mvvm;
 
 namespace ERP.Frontend.Modules.Accounting.ViewModels;
@@ -21,6 +22,14 @@ public sealed partial class JournalViewModel : ViewModelBase
     }
 
     public ObservableCollection<JournalEntryItem> Entries { get; } = [];
+
+    /// <summary>Asientos de la página con su número de partida, en el formato del libro diario.</summary>
+    public ObservableCollection<JournalBookEntry> BookEntries { get; } = [];
+
+    /// <summary>Sumas de la página: en un libro cuadrado, Debe y Haber coinciden.</summary>
+    public string PageDebitLabel => Entries.Sum(e => e.TotalDebit).ToString("N2", System.Globalization.CultureInfo.CurrentCulture);
+
+    public string PageCreditLabel => Entries.Sum(e => e.TotalCredit).ToString("N2", System.Globalization.CultureInfo.CurrentCulture);
 
     [ObservableProperty]
     public partial DateTime? From { get; set; }
@@ -55,6 +64,49 @@ public sealed partial class JournalViewModel : ViewModelBase
 
     public bool IsEmpty => TotalCount == 0 && !IsBusy && ErrorMessage is null;
 
+    [ObservableProperty]
+    public partial string? SuccessMessage { get; set; }
+
+    /// <summary>
+    /// Arma el libro diario completo del filtro actual (todas las páginas) como hoja de Excel,
+    /// una fila por línea de asiento. Devuelve null si el filtro es inválido o la consulta falla.
+    /// </summary>
+    public async Task<ReportingExportFile?> CreateExcelExportAsync()
+    {
+        if (IsBusy)
+        {
+            return null;
+        }
+
+        var from = AsDate(From);
+        var to = AsDate(To);
+        if (from is { } start && to is { } end && start > end)
+        {
+            FilterError = "La fecha inicial no puede ser posterior a la final.";
+            return null;
+        }
+
+        SuccessMessage = null;
+        ReportingExportFile? file = null;
+        await RunAsync(async () =>
+        {
+            var entries = new List<JournalEntryItem>();
+            for (var page = 1; ; page++)
+            {
+                var result = await _api.ListAsync(page, 100, from, to);
+                entries.AddRange(result.Items);
+                if (result.Items.Count == 0 || page >= Math.Max(result.TotalPages, 1))
+                {
+                    break;
+                }
+            }
+
+            file = JournalExcelExport.Create(entries, from, to);
+        });
+
+        return file;
+    }
+
     [RelayCommand]
     private async Task LoadAsync()
     {
@@ -82,14 +134,22 @@ public sealed partial class JournalViewModel : ViewModelBase
             }
 
             Entries.Clear();
-            foreach (var entry in result.Items)
+            BookEntries.Clear();
+            var firstIndex = (Page - 1) * PageSize;
+            for (var i = 0; i < result.Items.Count; i++)
             {
+                var entry = result.Items[i];
                 Entries.Add(entry);
+                // El servidor entrega del más reciente al más antiguo: la partida 1 es la más antigua del rango.
+                BookEntries.Add(new JournalBookEntry(result.TotalCount - (firstIndex + i), entry));
             }
 
             TotalCount = result.TotalCount;
             TotalPages = result.TotalPages;
         });
+
+        OnPropertyChanged(nameof(PageDebitLabel));
+        OnPropertyChanged(nameof(PageCreditLabel));
 
         OnPropertyChanged(nameof(PageLabel));
         OnPropertyChanged(nameof(IsEmpty));
@@ -139,4 +199,10 @@ public sealed partial class JournalViewModel : ViewModelBase
     }
 
     private static DateOnly? AsDate(DateTime? value) => value is { } date ? DateOnly.FromDateTime(date) : null;
+}
+
+/// <summary>Un asiento con su número correlativo de partida dentro del rango consultado.</summary>
+public sealed record JournalBookEntry(int Number, JournalEntryItem Entry)
+{
+    public string NumberLabel => $"Partida {Number}";
 }

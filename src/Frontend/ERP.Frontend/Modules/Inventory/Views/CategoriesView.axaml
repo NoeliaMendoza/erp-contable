@@ -3,41 +3,17 @@
              xmlns:vm="using:ERP.Frontend.Modules.Inventory.ViewModels"
              xmlns:inv="using:ERP.Frontend.Modules.Inventory"
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             xmlns:icons="using:FluentIcons.Avalonia"
              x:Class="ERP.Frontend.Modules.Inventory.Views.CategoriesView"
              x:DataType="vm:CategoriesViewModel">
-  <StackPanel Spacing="16">
-    <DockPanel>
-      <Button DockPanel.Dock="Right" Content="Actualizar" Command="{Binding LoadCommand}" />
-      <TextBlock Classes="h1" Text="Categorías" />
-    </DockPanel>
-    <TextBlock Classes="muted" TextWrapping="Wrap"
+  <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+    <TextBlock Classes="page-lead"
                Text="Agrupan el catálogo por línea (Papelería, Bebidas, Servicios técnicos…) para buscar y sacar reportes." />
 
     <controls:FeedbackBar IsBusy="{Binding IsBusy}"
                           ErrorMessage="{Binding ErrorMessage}"
                           SuccessMessage="{Binding SuccessMessage}"
                           RetryCommand="{Binding LoadCommand}" />
-
-    <!-- Formulario -->
-    <Border Classes="card" IsVisible="{Binding CanWrite}">
-      <StackPanel Spacing="8">
-        <DockPanel>
-          <Button DockPanel.Dock="Right" Content="Cancelar" Command="{Binding NewCategoryCommand}" />
-          <TextBlock Classes="h2" Text="{Binding FormTitle}" />
-        </DockPanel>
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-          <controls:FormField Grid.Column="0" Label="Nombre" ErrorMessage="{Binding NameError}">
-            <controls:FormField.FieldContent>
-              <TextBox Text="{Binding Name}" PlaceholderText="Papelería" AutomationProperties.Name="Nombre de la categoría" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <Button Grid.Column="1" Classes="primary" Content="Guardar" Command="{Binding SaveCommand}"
-                  VerticalAlignment="Bottom" IsDefault="True" />
-        </Grid>
-        <TextBlock Classes="muted small" TextWrapping="Wrap"
-                   Text="El nombre es único en la empresa sin importar mayúsculas: «Papelería» y «PAPELERÍA» son la misma." />
-      </StackPanel>
-    </Border>
 
     <!-- Confirmación de activar/desactivar -->
     <controls:ConfirmationDialog IsVisible="{Binding PendingToggle, Converter={x:Static ObjectConverters.IsNotNull}}"
@@ -48,51 +24,118 @@
                                  ConfirmCommand="{Binding ConfirmToggleCommand}"
                                  CancelCommand="{Binding CancelToggleCommand}" />
 
-    <!-- Búsqueda -->
-    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-      <controls:SearchBox Grid.Column="0" SearchText="{Binding Search, Mode=TwoWay}"
-                          PlaceholderText="Buscar por nombre"
-                          ClearCommand="{Binding ClearSearchCommand}" />
-      <CheckBox Grid.Column="1" Content="Incluir inactivas" IsChecked="{Binding IncludeInactive}" />
-      <Button Grid.Column="2" Content="Buscar" Command="{Binding SearchNowCommand}" />
-    </Grid>
-
-    <!-- Listado -->
-    <Border Classes="card">
-      <StackPanel Spacing="4">
-        <Grid ColumnDefinitions="2*,*,2*">
-          <TextBlock Grid.Column="0" Classes="muted" Text="Nombre" />
-          <TextBlock Grid.Column="1" Classes="muted" Text="Estado" />
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSection}">
+      <!-- ═════ Listado ═════ -->
+      <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+          <controls:SearchBox SearchText="{Binding Search, Mode=TwoWay}" PlaceholderText="Buscar categoría por nombre"
+                              SearchCommand="{Binding SearchNowCommand}" ClearCommand="{Binding ClearSearchCommand}" />
+          <CheckBox Grid.Column="1" Content="Incluir inactivas" IsChecked="{Binding IncludeInactive}" VerticalAlignment="Center" />
         </Grid>
-        <controls:EmptyState IsVisible="{Binding IsEmpty}"
-                             Title="No hay categorías"
-                             Message="Todavía no hay categorías. Cree la primera con el formulario, por ejemplo Papelería." />
-        <ItemsControl ItemsSource="{Binding Categories}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="inv:CategoryItem">
-              <Grid ColumnDefinitions="2*,*,2*" Margin="0,4">
-                <TextBlock Grid.Column="0" FontWeight="SemiBold" Text="{Binding Name}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Status}" VerticalAlignment="Center" />
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6"
-                            IsVisible="{Binding $parent[UserControl].((vm:CategoriesViewModel)DataContext).CanWrite}">
-                  <Button Content="Editar" CommandParameter="{Binding}"
-                          Command="{Binding $parent[UserControl].((vm:CategoriesViewModel)DataContext).EditCommand}" />
-                  <Button Content="Activar / desactivar" CommandParameter="{Binding}"
-                          Command="{Binding $parent[UserControl].((vm:CategoriesViewModel)DataContext).AskToggleCommand}" />
-                </StackPanel>
-              </Grid>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </StackPanel>
-    </Border>
 
-    <!-- Paginación -->
-    <controls:PaginationBar CurrentPage="{Binding Page}"
-                            TotalPages="{Binding TotalPages}"
-                            CanGoPrevious="{Binding CanGoPrevious}"
-                            CanGoNext="{Binding CanGoNext}"
-                            PreviousCommand="{Binding PreviousPageCommand}"
-                            NextCommand="{Binding NextPageCommand}" />
+        <Border Classes="data-table">
+          <StackPanel>
+            <Border Classes="table-head">
+              <Grid ColumnDefinitions="*,120,200" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                <TextBlock Text="Nombre" />
+                <TextBlock Grid.Column="1" Text="Estado" />
+                <TextBlock Grid.Column="2" Text="Acciones" TextAlignment="Right"
+                           IsVisible="{Binding CanWrite}" />
+              </Grid>
+            </Border>
+            <StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" Margin="24,36"
+                        Spacing="{StaticResource ErpSpacingSmall}">
+              <icons:FluentIcon Icon="Folder" Classes="empty-glyph" />
+              <TextBlock Classes="section-title" Text="No hay categorías" TextAlignment="Center" />
+              <TextBlock Classes="section-caption" TextAlignment="Center"
+                         Text="Cree la primera con el formulario, por ejemplo «Papelería»." />
+            </StackPanel>
+            <ItemsControl ItemsSource="{Binding Categories}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="inv:CategoryItem">
+                  <Border Classes="table-row">
+                    <Grid ColumnDefinitions="*,120,200" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                      <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <Border Classes="icon-tile">
+                          <icons:FluentIcon Icon="Folder" />
+                        </Border>
+                        <TextBlock Classes="cell-primary" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" />
+                      </StackPanel>
+                      <Border Grid.Column="1" Classes="status-pill" Classes.positive="{Binding IsActive}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <Ellipse />
+                          <TextBlock Text="{Binding Status}" />
+                        </StackPanel>
+                      </Border>
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="2"
+                                  VerticalAlignment="Center"
+                                  IsVisible="{Binding $parent[UserControl].((vm:CategoriesViewModel)DataContext).CanWrite}">
+                        <Button Classes="row-action" CommandParameter="{Binding}" ToolTip.Tip="Editar categoría"
+                                AutomationProperties.Name="Editar categoría"
+                                Command="{Binding $parent[UserControl].((vm:CategoriesViewModel)DataContext).EditCommand}">
+                          <StackPanel Classes="button-content" Spacing="6">
+                            <icons:FluentIcon Icon="Edit" />
+                            <TextBlock Text="Editar" />
+                          </StackPanel>
+                        </Button>
+                        <Button Classes="row-action neutral" Content="{Binding ToggleLabel}" CommandParameter="{Binding}"
+                                Command="{Binding $parent[UserControl].((vm:CategoriesViewModel)DataContext).AskToggleCommand}" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <DockPanel>
+          <controls:PaginationBar DockPanel.Dock="Right"
+                                  CurrentPage="{Binding Page}"
+                                  TotalPages="{Binding TotalPages}"
+                                  CanGoPrevious="{Binding CanGoPrevious}"
+                                  CanGoNext="{Binding CanGoNext}"
+                                  PreviousCommand="{Binding PreviousPageCommand}"
+                                  NextCommand="{Binding NextPageCommand}" />
+          <TextBlock Classes="count-caption" Text="{Binding TotalCount, StringFormat='{}{0:N0} categorías'}"
+                     IsVisible="{Binding !IsEmpty}" />
+        </DockPanel>
+      </StackPanel>
+
+      <!-- ═════ Formulario lateral ═════ -->
+      <Border Grid.Column="1" Classes="form-card" Width="{StaticResource ErpSideFormWidth}" VerticalAlignment="Top"
+              IsVisible="{Binding CanWrite}">
+        <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section-title" Text="{Binding FormTitle}" />
+            <TextBlock Classes="section-caption" Text="Complete el nombre y guarde. Puede editar una existente desde la lista." />
+          </StackPanel>
+          <controls:FormField Label="Nombre" ErrorMessage="{Binding NameError}">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding Name}" PlaceholderText="Ej.: Papelería" AutomationProperties.Name="Nombre de la categoría" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <Border Classes="hint-box">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource ErpSpacingSmall}">
+              <icons:FluentIcon Icon="Info" VerticalAlignment="Top" Margin="0,1,0,0" />
+              <TextBlock Grid.Column="1"
+                         Text="El nombre es único en la empresa sin importar mayúsculas: «Papelería» y «PAPELERÍA» son la misma." />
+            </Grid>
+          </Border>
+          <Border Classes="form-footer">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="{StaticResource ErpSpacingSmall}">
+              <Button Classes="secondary" Content="Cancelar" Command="{Binding NewCategoryCommand}"
+                      IsVisible="{Binding Editing, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              <Button Classes="primary" Command="{Binding SaveCommand}" IsDefault="True">
+                <StackPanel Classes="button-content">
+                  <icons:FluentIcon Icon="Save" />
+                  <TextBlock Text="Guardar" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+    </Grid>
   </StackPanel>
 </UserControl>

@@ -3,41 +3,78 @@
              xmlns:vm="using:ERP.Frontend.Modules.Purchases.ViewModels"
              xmlns:pur="using:ERP.Frontend.Modules.Purchases"
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             xmlns:icons="using:FluentIcons.Avalonia"
              x:Class="ERP.Frontend.Modules.Purchases.Views.PayablesView"
              x:DataType="vm:PayablesViewModel">
-  <StackPanel Spacing="12">
-    <Grid ColumnDefinitions="*,Auto">
-      <TextBlock Classes="h1" Text="Cuentas por pagar" />
-      <Button Grid.Column="1" Content="Actualizar" Command="{Binding LoadCommand}" />
-    </Grid>
+  <UserControl.Styles>
+    <Style Selector="TextBlock.form-section-title">
+      <Setter Property="FontSize" Value="{StaticResource ErpFontSizeOverline}" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="LetterSpacing" Value="0.6" />
+      <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+    </Style>
+    <Style Selector="StackPanel.table-title">
+      <Setter Property="Margin" Value="20,16" />
+      <Setter Property="Spacing" Value="2" />
+    </Style>
+    <Style Selector="TextBlock.table-empty">
+      <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+      <Setter Property="Margin" Value="20,4,20,20" />
+    </Style>
+  </UserControl.Styles>
+
+  <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+    <TextBlock Classes="page-lead"
+               Text="Saldos pendientes con proveedores por compras a crédito. Registre pagos y consulte el estado de cuenta de cada uno." />
 
     <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
                           SuccessMessage="{Binding SuccessMessage}" RetryCommand="{Binding LoadCommand}" />
 
-    <Border x:Name="PaymentForm" Classes="card"
+    <!-- ═════ Registrar pago ═════ -->
+    <Border x:Name="PaymentForm" Classes="form-card"
             IsVisible="{Binding Paying, Converter={x:Static ObjectConverters.IsNotNull}}">
-      <StackPanel Spacing="10">
-        <TextBlock Classes="h2" Text="{Binding Paying.Number, StringFormat='Registrar pago · {0}'}" />
-        <TextBlock Text="{Binding Paying.SupplierName}" />
-        <TextBlock Text="{Binding Paying.Balance, StringFormat='Saldo pendiente: USD {0:N2}'}" />
-        <Grid ColumnDefinitions="*,*" ColumnSpacing="12" IsEnabled="{Binding CanEditPayment}">
+      <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section-title" Text="Registrar pago" />
+            <TextBlock Classes="section-caption" TextTrimming="CharacterEllipsis">
+              <Run Text="{Binding Paying.Number, StringFormat='Documento {0} de', Mode=OneWay}" />
+              <Run Text="{Binding Paying.SupplierName, Mode=OneWay}" />
+            </TextBlock>
+          </StackPanel>
+          <Border Grid.Column="1" Classes="period-submetric" VerticalAlignment="Top">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="operations-metric-label" Text="Saldo pendiente" />
+              <TextBlock Classes="period-submetric-value" Text="{Binding Paying.Balance, StringFormat='USD {0:N2}'}" />
+            </StackPanel>
+          </Border>
+        </Grid>
+
+        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="{StaticResource ErpSpacingMedium}" IsEnabled="{Binding CanEditPayment}">
           <controls:FormField Label="Monto del pago (USD)">
             <controls:FormField.FieldContent>
-              <TextBox Text="{Binding AmountText}" AutomationProperties.Name="Monto del pago (USD)" />
+              <TextBox Text="{Binding AmountText}" PlaceholderText="0.00" AutomationProperties.Name="Monto del pago (USD)" />
             </controls:FormField.FieldContent>
           </controls:FormField>
           <controls:FormField Grid.Column="1" Label="Fecha del pago (opcional)">
             <controls:FormField.FieldContent>
-              <CalendarDatePicker SelectedDate="{Binding PaymentDate}" AutomationProperties.Name="Fecha del pago" />
+              <CalendarDatePicker SelectedDate="{Binding PaymentDate}" HorizontalAlignment="Stretch" PlaceholderText="Hoy" AutomationProperties.Name="Fecha del pago" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Grid.Column="2" Label="Referencia del pago">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding PaymentReference}" MaxLength="100" PlaceholderText="N.º de transferencia o cheque"
+                       AutomationProperties.Name="Referencia del pago" />
             </controls:FormField.FieldContent>
           </controls:FormField>
         </Grid>
-        <StackPanel Spacing="8" IsEnabled="{Binding CanEditPayment}">
-          <CheckBox Content="Transferencia bancaria" IsChecked="{Binding IsBankTransfer}" />
-          <controls:FormField Label="Cuenta bancaria de origen" IsVisible="{Binding IsBankTransfer}">
+
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource ErpSpacingLarge}" IsEnabled="{Binding CanEditPayment}">
+          <CheckBox Content="Transferencia bancaria" IsChecked="{Binding IsBankTransfer}" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+          <controls:FormField Grid.Column="1" Label="Cuenta bancaria de origen" IsVisible="{Binding IsBankTransfer}">
             <controls:FormField.FieldContent>
               <ComboBox ItemsSource="{Binding Banks}" SelectedItem="{Binding SelectedBank}" HorizontalAlignment="Stretch"
-                        AutomationProperties.Name="Cuenta bancaria de origen">
+                        PlaceholderText="Seleccione una cuenta" AutomationProperties.Name="Cuenta bancaria de origen">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="pur:PurchaseBankAccount">
                     <TextBlock Text="{Binding Label}" />
@@ -46,137 +83,246 @@
               </ComboBox>
             </controls:FormField.FieldContent>
           </controls:FormField>
-          <Button Content="Recargar cuentas bancarias" Command="{Binding LoadBanksCommand}" IsVisible="{Binding IsBankTransfer}" />
-          <controls:FormField Label="Referencia del pago">
-            <controls:FormField.FieldContent>
-              <TextBox Text="{Binding PaymentReference}" MaxLength="100" AutomationProperties.Name="Referencia del pago" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-        </StackPanel>
-        <TextBlock IsVisible="{Binding !CanEditPayment}" TextWrapping="Wrap"
-                   Text="El resultado del pago está pendiente. Reintenta desde este formulario para conservar la misma clave." />
-        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" IsEnabled="{Binding !IsBusy}">
-          <Button Content="Cancelar" IsVisible="{Binding CanEditPayment}" Command="{Binding CancelPaymentCommand}" />
-          <Button Classes="primary" Content="{Binding PaymentActionLabel}" Command="{Binding SubmitPaymentCommand}" />
-        </StackPanel>
+        </Grid>
+
+        <Border Classes="hint-box" IsVisible="{Binding !CanEditPayment}">
+          <TextBlock TextWrapping="Wrap"
+                     Text="El resultado del pago está pendiente. Reintente desde este formulario para conservar la misma clave y no duplicarlo." />
+        </Border>
+
+        <Border Classes="form-footer">
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}" HorizontalAlignment="Right" IsEnabled="{Binding !IsBusy}">
+            <Button Classes="secondary" Content="Cancelar" IsVisible="{Binding CanEditPayment}" Command="{Binding CancelPaymentCommand}" />
+            <Button Classes="primary" Command="{Binding SubmitPaymentCommand}">
+              <StackPanel Classes="button-content">
+                <icons:FluentIcon Icon="Payment" />
+                <TextBlock Text="{Binding PaymentActionLabel}" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Border>
       </StackPanel>
     </Border>
 
-    <Border x:Name="StatementPanel" Classes="card"
+    <!-- ═════ Estado de cuenta ═════ -->
+    <Border x:Name="StatementPanel" Classes="form-card"
             IsVisible="{Binding StatementSupplier, Converter={x:Static ObjectConverters.IsNotNull}}">
-      <StackPanel Spacing="10">
-        <Grid ColumnDefinitions="*,Auto">
-          <TextBlock Classes="h2" Text="{Binding StatementSupplier.SupplierName, StringFormat='Estado de cuenta · {0}'}"
-                     TextWrapping="Wrap" />
-          <Button Grid.Column="1" Content="Cerrar" Command="{Binding CloseStatementCommand}" />
+      <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+          <StackPanel Spacing="2" VerticalAlignment="Center">
+            <TextBlock Classes="section-title" Text="{Binding StatementSupplier.SupplierName, StringFormat='Estado de cuenta de {0}'}"
+                       TextTrimming="CharacterEllipsis" />
+            <TextBlock Classes="section-caption" Text="{Binding Statement.AsOf, StringFormat='Saldos al {0:dd/MM/yyyy}', FallbackValue=''}" />
+          </StackPanel>
+          <CalendarDatePicker Grid.Column="1" SelectedDate="{Binding StatementDate}" Width="170" VerticalAlignment="Center"
+                              AutomationProperties.Name="Fecha de corte" ToolTip.Tip="Fecha de corte" />
+          <Button Grid.Column="2" Classes="secondary" Command="{Binding RefreshStatementCommand}" VerticalAlignment="Center">
+            <StackPanel Classes="button-content">
+              <icons:FluentIcon Icon="CalendarSearch" />
+              <TextBlock Text="Consultar" />
+            </StackPanel>
+          </Button>
+          <Button Grid.Column="3" Classes="icon-button" Command="{Binding CloseStatementCommand}" VerticalAlignment="Center"
+                  ToolTip.Tip="Cerrar" AutomationProperties.Name="Cerrar estado de cuenta">
+            <icons:FluentIcon Icon="Dismiss" />
+          </Button>
         </Grid>
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <controls:FormField Label="Fecha de corte">
-            <controls:FormField.FieldContent>
-              <CalendarDatePicker SelectedDate="{Binding StatementDate}" AutomationProperties.Name="Fecha de corte" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <Button Content="Consultar" Command="{Binding RefreshStatementCommand}" VerticalAlignment="Bottom" />
-        </StackPanel>
-        <StackPanel Spacing="10" IsVisible="{Binding Statement, Converter={x:Static ObjectConverters.IsNotNull}}">
-          <TextBlock Text="{Binding Statement.AsOf, StringFormat='Al {0:dd/MM/yyyy}'}" />
-          <WrapPanel Orientation="Horizontal">
-            <TextBlock Margin="0,0,16,4" Text="{Binding Statement.TotalCredit, StringFormat='Compras a crédito: USD {0:N2}'}" />
-            <TextBlock Margin="0,0,16,4" Text="{Binding Statement.TotalPaid, StringFormat='Pagado: USD {0:N2}'}" />
-            <TextBlock Margin="0,0,16,4" FontWeight="SemiBold" Text="{Binding Statement.Outstanding, StringFormat='Saldo: USD {0:N2}'}" />
-          </WrapPanel>
-          <TextBlock Classes="h2" Text="Antigüedad de saldos" />
-          <WrapPanel Orientation="Horizontal">
-            <TextBlock Margin="0,0,16,4" Text="{Binding Statement.Aging.Current, StringFormat='Vigente: USD {0:N2}'}" />
-            <TextBlock Margin="0,0,16,4" Text="{Binding Statement.Aging.Days1To30, StringFormat='1–30 días: USD {0:N2}'}" />
-            <TextBlock Margin="0,0,16,4" Text="{Binding Statement.Aging.Days31To60, StringFormat='31–60 días: USD {0:N2}'}" />
-            <TextBlock Margin="0,0,16,4" Text="{Binding Statement.Aging.Days61To90, StringFormat='61–90 días: USD {0:N2}'}" />
-            <TextBlock Margin="0,0,16,4" Text="{Binding Statement.Aging.Over90, StringFormat='Más de 90 días: USD {0:N2}'}" />
-          </WrapPanel>
-          <ItemsControl ItemsSource="{Binding Statement.Documents.Items}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="pur:SupplierStatementDocument">
-                <Border Classes="list-row" Margin="0,2">
-                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
-                    <StackPanel>
-                      <TextBlock Text="{Binding Number}" FontWeight="SemiBold" />
-                      <TextBlock Text="{Binding DueDate, StringFormat='Vence el {0:dd/MM/yyyy}'}" />
-                    </StackPanel>
-                    <TextBlock Grid.Column="1" Text="{Binding Paid, StringFormat='Pagado: USD {0:N2}'}" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="2" Text="{Binding Balance, StringFormat='Saldo: USD {0:N2}'}" VerticalAlignment="Center" />
-                  </Grid>
-                </Border>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-          <controls:PaginationBar CurrentPage="{Binding Statement.Documents.Page}" TotalPages="{Binding StatementPages}"
+
+        <StackPanel Spacing="{StaticResource ErpSpacingLarge}" IsVisible="{Binding Statement, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <UniformGrid Columns="3" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+            <Border Classes="period-submetric">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="operations-metric-label" Text="Compras a crédito" />
+                <TextBlock Classes="period-submetric-value" Text="{Binding Statement.TotalCredit, StringFormat='USD {0:N2}'}" />
+              </StackPanel>
+            </Border>
+            <Border Classes="period-submetric">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="operations-metric-label" Text="Pagado" />
+                <TextBlock Classes="period-submetric-value" Text="{Binding Statement.TotalPaid, StringFormat='USD {0:N2}'}" />
+              </StackPanel>
+            </Border>
+            <Border Classes="period-submetric">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="operations-metric-label" Text="Saldo" />
+                <TextBlock Classes="period-submetric-value" Text="{Binding Statement.Outstanding, StringFormat='USD {0:N2}'}" />
+              </StackPanel>
+            </Border>
+          </UniformGrid>
+
+          <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
+            <TextBlock Classes="form-section-title" Text="ANTIGÜEDAD DE SALDOS" />
+            <UniformGrid Columns="5" ColumnSpacing="{StaticResource ErpSpacingSmall}">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="cell-secondary" Text="Vigente" />
+                <TextBlock Classes="cell-primary" Text="{Binding Statement.Aging.Current, StringFormat='USD {0:N2}'}" />
+              </StackPanel>
+              <StackPanel Spacing="2">
+                <TextBlock Classes="cell-secondary" Text="1–30 días" />
+                <TextBlock Classes="cell-primary" Text="{Binding Statement.Aging.Days1To30, StringFormat='USD {0:N2}'}" />
+              </StackPanel>
+              <StackPanel Spacing="2">
+                <TextBlock Classes="cell-secondary" Text="31–60 días" />
+                <TextBlock Classes="cell-primary" Text="{Binding Statement.Aging.Days31To60, StringFormat='USD {0:N2}'}" />
+              </StackPanel>
+              <StackPanel Spacing="2">
+                <TextBlock Classes="cell-secondary" Text="61–90 días" />
+                <TextBlock Classes="cell-primary" Text="{Binding Statement.Aging.Days61To90, StringFormat='USD {0:N2}'}" />
+              </StackPanel>
+              <StackPanel Spacing="2">
+                <TextBlock Classes="cell-secondary" Text="Más de 90 días" />
+                <TextBlock Classes="cell-primary" Text="{Binding Statement.Aging.Over90, StringFormat='USD {0:N2}'}" />
+              </StackPanel>
+            </UniformGrid>
+          </StackPanel>
+
+          <Border Classes="data-table">
+            <StackPanel>
+              <Border Classes="table-head">
+                <Grid ColumnDefinitions="*,120,140,140" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                  <TextBlock Text="Documento" />
+                  <TextBlock Grid.Column="1" Text="Vence" />
+                  <TextBlock Grid.Column="2" Text="Pagado (USD)" TextAlignment="Right" />
+                  <TextBlock Grid.Column="3" Text="Saldo (USD)" TextAlignment="Right" />
+                </Grid>
+              </Border>
+              <ItemsControl ItemsSource="{Binding Statement.Documents.Items, FallbackValue={x:Null}}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="pur:SupplierStatementDocument">
+                    <Border Classes="table-row">
+                      <Grid ColumnDefinitions="*,120,140,140" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                        <TextBlock Classes="cell-code" Text="{Binding Number}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Classes="cell" Text="{Binding DueDate, StringFormat='{}{0:dd/MM/yyyy}'}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Classes="cell-number" Text="{Binding Paid, StringFormat='{}{0:N2}'}" />
+                        <TextBlock Grid.Column="3" Classes="cell-number" FontWeight="SemiBold" Text="{Binding Balance, StringFormat='{}{0:N2}'}" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+          <controls:PaginationBar HorizontalAlignment="Right" CurrentPage="{Binding Statement.Documents.Page}" TotalPages="{Binding StatementPages}"
                                   CanGoPrevious="{Binding HasPreviousStatementPage}" CanGoNext="{Binding HasNextStatementPage}"
                                   PreviousCommand="{Binding PreviousStatementCommand}" NextCommand="{Binding NextStatementCommand}" />
         </StackPanel>
       </StackPanel>
     </Border>
 
-    <Grid ColumnDefinitions="2*,3*" ColumnSpacing="12">
-      <Border Classes="card" VerticalAlignment="Top">
-        <StackPanel Spacing="10">
-          <TextBlock Classes="h2" Text="Saldos por proveedor" />
-          <TextBlock IsVisible="{Binding !Suppliers.Count}" Text="No hay saldos pendientes." />
+    <!-- ═════ Saldos y documentos ═════ -->
+    <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource ErpSpacingSection}">
+      <Border Classes="data-table" VerticalAlignment="Top">
+        <StackPanel>
+          <StackPanel Classes="table-title">
+            <TextBlock Classes="section-title" Text="Saldos por proveedor" />
+            <TextBlock Classes="section-caption" Text="Elija un proveedor para ver solo sus documentos." />
+          </StackPanel>
+          <Border Classes="table-head" IsVisible="{Binding !!Suppliers.Count}">
+            <Grid ColumnDefinitions="*,110,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+              <TextBlock Text="Proveedor" />
+              <TextBlock Grid.Column="1" Text="Saldo (USD)" TextAlignment="Right" />
+              <Border Grid.Column="2" Width="280" />
+            </Grid>
+          </Border>
+          <TextBlock Classes="table-empty" IsVisible="{Binding !Suppliers.Count}" Text="No hay saldos pendientes con proveedores." />
           <ItemsControl ItemsSource="{Binding Suppliers}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="pur:SupplierBalance">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,2">
-                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                        Command="{Binding $parent[ItemsControl].((vm:PayablesViewModel)DataContext).FilterBySupplierCommand}"
-                        CommandParameter="{Binding}">
-                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                    <StackPanel>
-                      <TextBlock Text="{Binding SupplierName}" TextWrapping="Wrap" />
-                      <TextBlock Text="{Binding PendingDocuments, StringFormat='Documentos: {0}'}" />
+                <Border Classes="table-row">
+                  <Grid ColumnDefinitions="*,110,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                    <StackPanel VerticalAlignment="Center" Spacing="3">
+                      <TextBlock Classes="cell-primary" Text="{Binding SupplierName}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SupplierName}" />
+                      <TextBlock Classes="cell-secondary" Text="{Binding DocumentsLabel}" />
                     </StackPanel>
-                    <TextBlock Grid.Column="1" Text="{Binding Balance, StringFormat='USD {0:N2}'}" VerticalAlignment="Center" />
-                  </Grid>
-                </Button>
-                <Button Grid.Column="1" Content="Estado de cuenta" Click="OpenStatement" />
-                </Grid>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-          <controls:PaginationBar CurrentPage="{Binding SupplierPage}" TotalPages="{Binding SupplierPages}"
-                                  CanGoPrevious="{Binding HasPreviousSupplierPage}" CanGoNext="{Binding HasNextSupplierPage}"
-                                  PreviousCommand="{Binding PreviousSuppliersCommand}" NextCommand="{Binding NextSuppliersCommand}" />
-        </StackPanel>
-      </Border>
-
-      <Border Grid.Column="1" Classes="card" VerticalAlignment="Top">
-        <StackPanel Spacing="10">
-          <TextBlock Classes="h2" Text="Documentos pendientes" />
-          <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding SupplierFilter, Converter={x:Static ObjectConverters.IsNotNull}}">
-            <TextBlock Text="{Binding SupplierFilter.SupplierName}" VerticalAlignment="Center" TextWrapping="Wrap" />
-            <Button Grid.Column="1" Content="Ver todos" Command="{Binding FilterBySupplierCommand}" />
-          </Grid>
-          <TextBlock IsVisible="{Binding !Documents.Count}" Text="No hay documentos pendientes." />
-          <ItemsControl ItemsSource="{Binding Documents}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="pur:PayableDocument">
-                <Border Classes="list-row" Margin="0,2">
-                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                    <StackPanel Spacing="3">
-                      <TextBlock Text="{Binding Number}" FontWeight="SemiBold" />
-                      <TextBlock Text="{Binding SupplierName}" TextWrapping="Wrap" />
-                      <TextBlock Text="{Binding DueDate, StringFormat='Vence el {0:dd/MM/yyyy}'}" />
+                    <TextBlock Grid.Column="1" Classes="cell-number" FontWeight="SemiBold" Text="{Binding Balance, StringFormat='{}{0:N2}'}" />
+                    <Border Grid.Column="2" Width="280">
+                    <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+                      <Button Classes="row-action neutral" CommandParameter="{Binding}" Content="Ver documentos"
+                              ToolTip.Tip="Mostrar solo sus documentos pendientes"
+                              AutomationProperties.Name="{Binding SupplierName, StringFormat='Ver documentos de {0}'}"
+                              Command="{Binding $parent[UserControl].((vm:PayablesViewModel)DataContext).FilterBySupplierCommand}" />
+                      <Button Classes="row-action" Click="OpenStatement"
+                              AutomationProperties.Name="{Binding SupplierName, StringFormat='Estado de cuenta de {0}'}">
+                        <StackPanel Classes="button-content" Spacing="6">
+                          <icons:FluentIcon Icon="DocumentTable" />
+                          <TextBlock Text="Estado de cuenta" />
+                        </StackPanel>
+                      </Button>
                     </StackPanel>
-                    <StackPanel Grid.Column="1" Spacing="6" HorizontalAlignment="Right">
-                      <TextBlock Text="{Binding Balance, StringFormat='Saldo: USD {0:N2}'}" HorizontalAlignment="Right" />
-                      <Button Content="Pagar" Click="OpenPaymentForm" HorizontalAlignment="Right"
-                              IsVisible="{Binding $parent[ItemsControl].((vm:PayablesViewModel)DataContext).CanPay}"
-                              IsEnabled="{Binding $parent[ItemsControl].((vm:PayablesViewModel)DataContext).CanEditPayment}" />
-                    </StackPanel>
+                    </Border>
                   </Grid>
                 </Border>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-          <controls:PaginationBar CurrentPage="{Binding DocumentPage}" TotalPages="{Binding DocumentPages}"
+          <controls:PaginationBar Margin="20,10" HorizontalAlignment="Right" CurrentPage="{Binding SupplierPage}" TotalPages="{Binding SupplierPages}"
+                                  CanGoPrevious="{Binding HasPreviousSupplierPage}" CanGoNext="{Binding HasNextSupplierPage}"
+                                  PreviousCommand="{Binding PreviousSuppliersCommand}" NextCommand="{Binding NextSuppliersCommand}" />
+        </StackPanel>
+      </Border>
+
+      <Border Grid.Column="1" Classes="data-table" VerticalAlignment="Top">
+        <StackPanel>
+          <DockPanel Margin="20,16">
+            <Button DockPanel.Dock="Right" Classes="row-action neutral" Command="{Binding FilterBySupplierCommand}" VerticalAlignment="Center"
+                    IsVisible="{Binding SupplierFilter, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <StackPanel Classes="button-content" Spacing="6">
+                <icons:FluentIcon Icon="Dismiss" />
+                <TextBlock Text="Ver todos" />
+              </StackPanel>
+            </Button>
+            <StackPanel Spacing="2">
+              <TextBlock Classes="section-title" Text="Documentos pendientes" />
+              <TextBlock Classes="section-caption" Text="Todas las compras a crédito con saldo."
+                         IsVisible="{Binding SupplierFilter, Converter={x:Static ObjectConverters.IsNull}}" />
+              <TextBlock Classes="section-caption" Text="{Binding SupplierFilter.SupplierName, StringFormat='Solo de {0}'}"
+                         IsVisible="{Binding SupplierFilter, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            </StackPanel>
+          </DockPanel>
+          <Border Classes="table-head" IsVisible="{Binding !!Documents.Count}">
+            <Grid ColumnDefinitions="*,110,100,110,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+              <TextBlock Text="Documento" />
+              <TextBlock Grid.Column="1" Text="Vence" />
+              <TextBlock Grid.Column="2" Text="Estado" />
+              <TextBlock Grid.Column="3" Text="Saldo (USD)" TextAlignment="Right" />
+              <Border Grid.Column="4" Width="80" />
+            </Grid>
+          </Border>
+          <TextBlock Classes="table-empty" IsVisible="{Binding !Documents.Count}" Text="No hay documentos pendientes de pago." />
+          <ItemsControl ItemsSource="{Binding Documents}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="pur:PayableDocument">
+                <Border Classes="table-row">
+                  <Grid ColumnDefinitions="*,110,100,110,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                    <StackPanel VerticalAlignment="Center" Spacing="3">
+                      <TextBlock Classes="cell-code" Text="{Binding Number}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Number}" />
+                      <TextBlock Classes="cell-secondary" Text="{Binding SupplierName}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Classes="cell" Text="{Binding DueDate, StringFormat='{}{0:dd/MM/yyyy}'}" VerticalAlignment="Center" />
+                    <Border Grid.Column="2" Classes="status-pill" Classes.warning="{Binding IsOverdue}" Classes.positive="{Binding !IsOverdue}">
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <Ellipse />
+                        <TextBlock Text="{Binding DueLabel}" />
+                      </StackPanel>
+                    </Border>
+                    <TextBlock Grid.Column="3" Classes="cell-number" FontWeight="SemiBold" Text="{Binding Balance, StringFormat='{}{0:N2}'}" />
+                    <Border Grid.Column="4" Width="80">
+                      <Button Classes="row-action" Click="OpenPaymentForm" HorizontalAlignment="Right"
+                              AutomationProperties.Name="{Binding Number, StringFormat='Pagar {0}'}"
+                              IsVisible="{Binding $parent[UserControl].((vm:PayablesViewModel)DataContext).CanPay}"
+                              IsEnabled="{Binding $parent[UserControl].((vm:PayablesViewModel)DataContext).CanEditPayment}">
+                        <StackPanel Classes="button-content" Spacing="6">
+                          <icons:FluentIcon Icon="Payment" />
+                          <TextBlock Text="Pagar" />
+                        </StackPanel>
+                      </Button>
+                    </Border>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <controls:PaginationBar Margin="20,10" HorizontalAlignment="Right" CurrentPage="{Binding DocumentPage}" TotalPages="{Binding DocumentPages}"
                                   CanGoPrevious="{Binding HasPreviousDocumentPage}" CanGoNext="{Binding HasNextDocumentPage}"
                                   PreviousCommand="{Binding PreviousDocumentsCommand}" NextCommand="{Binding NextDocumentsCommand}" />
         </StackPanel>

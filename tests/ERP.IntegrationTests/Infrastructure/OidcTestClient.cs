@@ -54,6 +54,35 @@ internal sealed partial class OidcTestClient(WebApplicationFactory<Program> fact
 
     public Task<HttpResponseMessage> GetAsync(string url, CancellationToken ct) => _browser.GetAsync(url, ct);
 
+    public Task<HttpResponseMessage> SubmitDesktopAsync(string email, string password, CancellationToken ct) =>
+        _browser.PostAsJsonAsync("/account/desktop/login", new { Email = email, Password = password }, ct);
+
+    public Task<HttpResponseMessage> AuthorizeDesktopAsync(CancellationToken ct) =>
+        _browser.PostAsync("/connect/authorize", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["client_id"] = ClientId,
+            ["redirect_uri"] = RedirectUri,
+            ["response_type"] = "code",
+            ["scope"] = "offline_access",
+            ["prompt"] = "none",
+            ["code_challenge"] = Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(CodeVerifier))),
+            ["code_challenge_method"] = "S256",
+            ["state"] = State,
+        }), ct);
+
+    public async Task<TokenResponse> LoginNativeAsync(string email, string password, CancellationToken ct)
+    {
+        using var login = await SubmitDesktopAsync(email, password, ct);
+        Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
+        using var authorized = await AuthorizeDesktopAsync(ct);
+        Assert.Equal(HttpStatusCode.Redirect, authorized.StatusCode);
+        var callback = Callback(authorized);
+        Assert.Equal(State, callback["state"]);
+        using var exchange = await ExchangeCodeAsync(callback["code"].ToString(), CodeVerifier, ct);
+        Assert.Equal(HttpStatusCode.OK, exchange.StatusCode);
+        return (await exchange.Content.ReadFromJsonAsync<TokenResponse>(ct))!;
+    }
+
     /// <summary>Abre la autorización y devuelve la página de inicio de sesión (y sus campos ocultos).</summary>
     public async Task<LoginForm> OpenLoginPageAsync(CancellationToken ct)
     {

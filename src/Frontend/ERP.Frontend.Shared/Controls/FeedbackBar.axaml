@@ -3,7 +3,7 @@
              x:Class="ERP.Frontend.Shared.Controls.FeedbackBar"
              x:Name="root">
   <StackPanel Spacing="8">
-    <ProgressBar IsIndeterminate="True"
+    <ProgressBar Classes="dashboard-progress" IsIndeterminate="True"
                  IsVisible="{Binding IsBusy, ElementName=root}"
                  AutomationProperties.Name="Cargando" />
     <Border Classes="feedback-error"

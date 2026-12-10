@@ -1,0 +1,85 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ERP.Frontend.Modules.Sales.ViewModels"
+             xmlns:sales="using:ERP.Frontend.Modules.Sales"
+             xmlns:ui="using:ERP.Frontend.Shared.Controls"
+             xmlns:icons="using:FluentIcons.Avalonia"
+             x:Class="ERP.Frontend.Modules.Sales.Views.SaleDetailView"
+             x:DataType="vm:SaleDetailViewModel">
+  <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+    <Button x:Name="BackButton" Classes="operations-link" Command="{Binding BackCommand}"
+            HorizontalAlignment="Left" AutomationProperties.Name="{Binding BackLabel}">
+      <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}">
+        <icons:FluentIcon Icon="ArrowLeft" Classes="operations-metric-icon" VerticalAlignment="Center" />
+        <TextBlock Text="{Binding BackLabel}" VerticalAlignment="Center" />
+      </StackPanel>
+    </Button>
+
+    <ui:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}" RetryCommand="{Binding LoadCommand}" />
+
+    <Border Classes="operations-panel" IsVisible="{Binding Sale, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+          <StackPanel Spacing="{StaticResource ErpSpacingTiny}">
+            <TextBlock Classes="dashboard-overline" Text="COMPROBANTE DE VENTA" />
+            <TextBlock Classes="h1" Text="{Binding Sale.CustomerName}" TextWrapping="Wrap" />
+            <SelectableTextBlock Classes="document-id" Text="{Binding Sale.Number}" TextWrapping="Wrap"
+                                 AutomationProperties.Name="Número completo de la venta" />
+          </StackPanel>
+          <Border Grid.Column="1" Classes="section-context-pill clear" VerticalAlignment="Top">
+            <TextBlock Text="{Binding Sale.StatusLabel}" />
+          </Border>
+        </Grid>
+
+        <Border Classes="period-submetric">
+          <WrapPanel ItemSpacing="{StaticResource ErpSpacingSection}" LineSpacing="{StaticResource ErpSpacingSmall}">
+            <TextBlock Classes="dashboard-secondary"
+                       Text="{Binding Sale.SaleDate, StringFormat='Fecha de emisión: {0:dd/MM/yyyy}'}" />
+            <TextBlock Classes="dashboard-secondary"
+                       Text="{Binding Sale.PaymentLabel, StringFormat='Condición: {0}'}" />
+            <TextBlock Classes="dashboard-secondary"
+                       Text="{Binding Sale.ElectronicStatusLabel}" />
+          </WrapPanel>
+        </Border>
+
+        <TableView Classes="operations-table" ItemsSource="{Binding Sale.Lines}" AutomationProperties.Name="Partidas de la venta">
+          <TableView.Columns>
+            <TableViewColumn x:DataType="sales:SaleLineResponse" Header="Producto o servicio" Width="2*"
+                             Binding="{CompiledBinding Name}" />
+            <TableViewColumn x:DataType="sales:SaleLineResponse" Header="SKU" Width="130"
+                             Binding="{CompiledBinding Sku}" />
+            <TableViewColumn x:DataType="sales:SaleLineResponse" Header="Cantidad" Width="96"
+                             HorizontalContentAlignment="Right"
+                             Binding="{CompiledBinding Quantity, StringFormat='{}{0:0.####}'}" />
+            <TableViewColumn x:DataType="sales:SaleLineResponse" Header="Precio (USD)" Width="116"
+                             HorizontalContentAlignment="Right"
+                             Binding="{CompiledBinding UnitPrice, StringFormat='{}{0:N2}'}" />
+            <TableViewColumn x:DataType="sales:SaleLineResponse" Header="Total (USD)" Width="120"
+                             HorizontalContentAlignment="Right"
+                             Binding="{CompiledBinding LineTotal, StringFormat='{}{0:N2}'}" />
+          </TableView.Columns>
+        </TableView>
+
+        <Border Classes="period-submetric" HorizontalAlignment="Right" MinWidth="260">
+          <StackPanel Spacing="{StaticResource ErpSpacingTiny}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingLarge}">
+              <TextBlock Classes="dashboard-secondary" Text="Subtotal (sin IVA)" />
+              <TextBlock Grid.Column="1" Classes="sale-subtotal"
+                         Text="{Binding Sale.Subtotal, StringFormat='USD {0:N2}'}" />
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingLarge}">
+              <TextBlock Classes="dashboard-secondary" Text="IVA" />
+              <TextBlock Grid.Column="1" Classes="sale-subtotal"
+                         Text="{Binding Sale.TaxTotal, StringFormat='USD {0:N2}'}" />
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingLarge}">
+              <TextBlock Classes="h3" Text="Total facturado" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Classes="h2"
+                         Text="{Binding Sale.Total, StringFormat='USD {0:N2}'}" />
+            </Grid>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

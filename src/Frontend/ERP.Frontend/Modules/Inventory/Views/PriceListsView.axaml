@@ -1,0 +1,338 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ERP.Frontend.Modules.Inventory.ViewModels"
+             xmlns:inv="using:ERP.Frontend.Modules.Inventory"
+             xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             xmlns:icons="using:FluentIcons.Avalonia"
+             x:Class="ERP.Frontend.Modules.Inventory.Views.PriceListsView"
+             x:DataType="vm:PriceListsViewModel">
+  <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+
+    <controls:FeedbackBar IsVisible="{Binding HasFeedback}" IsBusy="{Binding IsBusy}"
+                          ErrorMessage="{Binding ErrorMessage}"
+                          SuccessMessage="{Binding SuccessMessage}"
+                          RetryCommand="{Binding LoadCommand}" />
+
+    <!-- Solo aparece si se pierde la sincronización automática; no hay indicador permanente. -->
+    <Border Classes="inline-notice" HorizontalAlignment="Left"
+            IsVisible="{Binding Live.ConnectionWarning, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}">
+        <icons:FluentIcon Icon="ArrowSync" />
+        <TextBlock Text="{Binding Live.ConnectionWarning}" />
+      </StackPanel>
+    </Border>
+
+    <!-- ═════ Editor de lista ═════ -->
+    <Grid IsVisible="{Binding IsEditorOpen}">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MaxWidth="1040" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+    <Border Classes="form-card" IsEnabled="{Binding !IsBusy}">
+      <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+        <StackPanel Spacing="2">
+          <TextBlock Classes="section-title" Text="{Binding FormTitle}" />
+          <TextBlock Classes="section-caption"
+                     Text="Defina la vigencia y las escalas de precio por artículo. Se asigna a clientes desde Ventas." />
+        </StackPanel>
+
+        <Grid ColumnDefinitions="1*,2*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}"
+              RowSpacing="{StaticResource ErpSpacingMedium}">
+          <controls:FormField Label="Código">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding Code}" PlaceholderText="MAYORISTA" AutomationProperties.Name="Código de la lista" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Grid.Column="1" Label="Nombre">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding Name}" PlaceholderText="Precios al por mayor" AutomationProperties.Name="Nombre de la lista" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="*,*" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+            <controls:FormField Label="Vigente desde" Hint="Formato AAAA-MM-DD. Vacío = sin fecha de inicio.">
+              <controls:FormField.FieldContent>
+                <TextBox Text="{Binding ValidFromText}" PlaceholderText="2026-01-01" AutomationProperties.Name="Vigente desde" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <controls:FormField Grid.Column="1" Label="Vigente hasta" Hint="Formato AAAA-MM-DD. Vacío = sin vencimiento.">
+              <controls:FormField.FieldContent>
+                <TextBox Text="{Binding ValidToText}" PlaceholderText="2026-12-31" AutomationProperties.Name="Vigente hasta" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+          </Grid>
+          <controls:FormField Grid.Row="2" Grid.ColumnSpan="2" Label="Descripción (opcional)">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding Description}" PlaceholderText="Condiciones comerciales de la lista"
+                       AutomationProperties.Name="Descripción de la lista" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+        </Grid>
+
+        <!-- Escalas -->
+        <Border Classes="data-table">
+          <StackPanel>
+            <Border Padding="16,14" BorderBrush="{StaticResource ErpDividerBrush}" BorderThickness="0,0,0,1">
+              <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="h3" Text="Escalas por artículo y cantidad mínima" />
+                  <TextBlock Classes="section-caption"
+                             Text="A partir de la cantidad indicada se aplica el precio unitario de la escala." />
+                </StackPanel>
+                <Grid ColumnDefinitions="2.5*,1*,1*,Auto" ColumnSpacing="{StaticResource ErpSpacingSmall}">
+                  <controls:FormField Label="Artículo">
+                    <controls:FormField.FieldContent>
+                      <ComboBox ItemsSource="{Binding Products}" SelectedItem="{Binding SelectedTierProduct}"
+                                HorizontalAlignment="Stretch" PlaceholderText="Seleccione un artículo"
+                                AutomationProperties.Name="Artículo de la escala">
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate x:DataType="inv:ProductItem">
+                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                          </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                    </controls:FormField.FieldContent>
+                  </controls:FormField>
+                  <controls:FormField Grid.Column="1" Label="Desde cantidad">
+                    <controls:FormField.FieldContent>
+                      <TextBox Text="{Binding TierMinQuantityText}" PlaceholderText="10" AutomationProperties.Name="Desde cantidad" />
+                    </controls:FormField.FieldContent>
+                  </controls:FormField>
+                  <controls:FormField Grid.Column="2" Label="Precio unitario (USD)">
+                    <controls:FormField.FieldContent>
+                      <TextBox Text="{Binding TierUnitPriceText}" PlaceholderText="4,50" AutomationProperties.Name="Precio unitario" />
+                    </controls:FormField.FieldContent>
+                  </controls:FormField>
+                  <Button Grid.Column="3" Classes="secondary" Command="{Binding AddTierCommand}" VerticalAlignment="Bottom">
+                    <StackPanel Classes="button-content">
+                      <icons:FluentIcon Icon="Add" />
+                      <TextBlock Text="Agregar" />
+                    </StackPanel>
+                  </Button>
+                </Grid>
+              </StackPanel>
+            </Border>
+            <TextBlock Classes="section-caption" Margin="16,12" Text="Todavía no hay escalas en esta lista."
+                       IsVisible="{Binding !FormTiers.Count}" />
+            <ItemsControl ItemsSource="{Binding FormTiers}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PriceTierDraft">
+                  <Border Classes="table-row" MinHeight="44" Padding="16,6">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSmall}">
+                      <TextBlock Classes="cell" Text="{Binding Display}" TextWrapping="Wrap" />
+                      <Button Grid.Column="1" Classes="row-action neutral" CommandParameter="{Binding}"
+                              ToolTip.Tip="Quitar escala" AutomationProperties.Name="Quitar escala"
+                              Command="{Binding $parent[UserControl].((vm:PriceListsViewModel)DataContext).RemoveTierCommand}">
+                        <icons:FluentIcon Icon="Delete" />
+                      </Button>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="form-footer">
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="{StaticResource ErpSpacingSmall}">
+            <Button Classes="secondary" Content="Cancelar" Command="{Binding CancelEditCommand}" />
+            <Button Classes="primary" Content="Guardar lista" Command="{Binding SaveCommand}" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Border>
+    </Grid>
+
+    <!-- ═════ Consulta de precio sugerido ═════ -->
+    <Grid IsVisible="{Binding IsSimulationOpen}">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MaxWidth="1040" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+    <Border Classes="form-card" IsEnabled="{Binding !IsBusy}">
+      <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Classes="secondary" Command="{Binding CloseSimulationCommand}" VerticalAlignment="Center">
+            <StackPanel Classes="button-content">
+              <icons:FluentIcon Icon="ChevronLeft" />
+              <TextBlock Text="Volver a las listas" />
+            </StackPanel>
+          </Button>
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section-title" Text="Consultar precio sugerido" />
+            <TextBlock Classes="section-caption"
+                       Text="Calcula el precio que se propondrá en una venta según la lista, la cantidad y la fecha." />
+          </StackPanel>
+        </DockPanel>
+        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}"
+              RowSpacing="{StaticResource ErpSpacingMedium}">
+          <controls:FormField Label="Lista de precios (opcional)">
+            <controls:FormField.FieldContent>
+              <ComboBox ItemsSource="{Binding PriceLists}" SelectedItem="{Binding SimPriceList}" HorizontalAlignment="Stretch"
+                        PlaceholderText="Precio base de la ficha" AutomationProperties.Name="Lista de precios">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="inv:PriceListRecord">
+                    <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Grid.Column="1" Label="Artículo">
+            <controls:FormField.FieldContent>
+              <ComboBox ItemsSource="{Binding Products}" SelectedItem="{Binding SimProduct}" HorizontalAlignment="Stretch"
+                        PlaceholderText="Seleccione un artículo" AutomationProperties.Name="Artículo">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="inv:ProductItem">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="*,*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+            <controls:FormField Label="Cantidad">
+              <controls:FormField.FieldContent>
+                <TextBox Text="{Binding SimQuantityText}" PlaceholderText="1" AutomationProperties.Name="Cantidad" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <controls:FormField Grid.Column="1" Label="Fecha (AAAA-MM-DD)">
+              <controls:FormField.FieldContent>
+                <TextBox Text="{Binding SimDateText}" PlaceholderText="Hoy" AutomationProperties.Name="Fecha de la consulta" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <Button Grid.Column="2" Classes="primary" Command="{Binding SimulateSuggestedPriceCommand}" VerticalAlignment="Bottom">
+              <StackPanel Classes="button-content">
+                <icons:FluentIcon Icon="Calculator" />
+                <TextBlock Text="Calcular" />
+              </StackPanel>
+            </Button>
+          </Grid>
+        </Grid>
+        <Border Classes="result-box" IsVisible="{Binding SimResultLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}">
+            <icons:FluentIcon Icon="Money" Classes="icon-md accent" />
+            <TextBlock Text="{Binding SimResultLabel}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Border>
+    </Grid>
+
+    <!-- ═════ Catálogo de listas ═════ -->
+    <StackPanel IsVisible="{Binding IsCatalogVisible}" Spacing="{StaticResource ErpSpacingLarge}">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}">
+          <Button Classes="secondary" Command="{Binding OpenSimulationCommand}" IsVisible="{Binding CanReadProducts}">
+            <StackPanel Classes="button-content">
+              <icons:FluentIcon Icon="Calculator" />
+              <TextBlock Text="Consultar precio" />
+            </StackPanel>
+          </Button>
+          <Button Classes="primary" Command="{Binding NewPriceListCommand}" IsVisible="{Binding CanWrite}">
+            <StackPanel Classes="button-content">
+              <icons:FluentIcon Icon="Add" />
+              <TextBlock Text="Nueva lista" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+        <TextBlock Classes="page-lead" Margin="0,0,16,0"
+                   Text="Listas comerciales con vigencia y escalas de precio por cantidad. Se asignan a clientes en Ventas." />
+      </DockPanel>
+
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}" IsEnabled="{Binding !IsBusy}">
+        <controls:SearchBox SearchText="{Binding Search, Mode=TwoWay}" PlaceholderText="Buscar por código o nombre"
+                            SearchCommand="{Binding SearchNowCommand}" ClearCommand="{Binding ClearSearchCommand}" />
+        <CheckBox Grid.Column="1" Content="Incluir inactivas" IsChecked="{Binding IncludeInactive}" VerticalAlignment="Center" />
+      </Grid>
+
+      <Border Classes="data-table" IsVisible="{Binding IsEmpty}">
+        <StackPanel HorizontalAlignment="Center" Margin="24,40" Spacing="{StaticResource ErpSpacingSmall}">
+          <icons:FluentIcon Icon="TagMultiple" Classes="empty-glyph" />
+          <TextBlock Classes="section-title" Text="No hay listas de precios" TextAlignment="Center" />
+          <TextBlock Classes="section-caption" TextAlignment="Center"
+                     Text="Cree una lista para ofrecer precios por volumen o por tipo de cliente." />
+          <Button Classes="primary" HorizontalAlignment="Center" Margin="0,8,0,0" Command="{Binding NewPriceListCommand}"
+                  IsVisible="{Binding CanWrite}">
+            <StackPanel Classes="button-content">
+              <icons:FluentIcon Icon="Add" />
+              <TextBlock Text="Nueva lista" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="data-table" IsVisible="{Binding PriceLists.Count}" IsEnabled="{Binding !IsBusy}">
+        <StackPanel>
+          <Border Classes="table-head">
+            <Grid ColumnDefinitions="130,*,200,110,190" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+              <TextBlock Text="Código" />
+              <TextBlock Grid.Column="1" Text="Lista" />
+              <TextBlock Grid.Column="2" Text="Vigencia" />
+              <TextBlock Grid.Column="3" Text="Estado" />
+              <TextBlock Grid.Column="4" Text="Acciones" TextAlignment="Right" />
+            </Grid>
+          </Border>
+          <ItemsControl ItemsSource="{Binding PriceLists}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="inv:PriceListRecord">
+                <Border Classes="table-row">
+                  <StackPanel Spacing="{StaticResource ErpSpacingTiny}">
+                    <Grid ColumnDefinitions="130,*,200,110,190" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                      <TextBlock Classes="cell-code" Text="{Binding Code}" ToolTip.Tip="{Binding Code}" />
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                        <TextBlock Classes="cell-primary" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" />
+                        <TextBlock Classes="cell-secondary" Text="Sin escalas: usa el precio base de cada artículo."
+                                   IsVisible="{Binding !Items.Count}" />
+                        <ItemsControl ItemsSource="{Binding Items}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="inv:PriceListTierItem">
+                              <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,1">
+                                <Ellipse Width="5" Height="5" Fill="{StaticResource ErpPrimaryBrush}" VerticalAlignment="Center" />
+                                <TextBlock Classes="cell-secondary" Text="{Binding Display}" ToolTip.Tip="{Binding Display}" />
+                              </StackPanel>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <icons:FluentIcon Icon="Calendar" Classes="icon-xs muted" />
+                        <TextBlock Classes="cell-secondary" Text="{Binding ValidityLabel}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <Border Grid.Column="3" Classes="status-pill" Classes.positive="{Binding IsActive}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <Ellipse />
+                          <TextBlock Text="{Binding Status}" />
+                        </StackPanel>
+                      </Border>
+                      <StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="2"
+                                  VerticalAlignment="Center"
+                                  IsVisible="{Binding $parent[UserControl].((vm:PriceListsViewModel)DataContext).CanWrite}">
+                        <Button Classes="row-action" CommandParameter="{Binding}" AutomationProperties.Name="Editar lista"
+                                ToolTip.Tip="Editar lista"
+                                Command="{Binding $parent[UserControl].((vm:PriceListsViewModel)DataContext).EditCommand}">
+                          <StackPanel Classes="button-content" Spacing="6">
+                            <icons:FluentIcon Icon="Edit" />
+                            <TextBlock Text="Editar" />
+                          </StackPanel>
+                        </Button>
+                        <Button Classes="row-action neutral" Content="{Binding StatusActionLabel}" Click="ChangeStatus" />
+                      </StackPanel>
+                    </Grid>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <DockPanel IsVisible="{Binding PriceLists.Count}">
+        <controls:PaginationBar DockPanel.Dock="Right" IsVisible="{Binding HasPagination}" CurrentPage="{Binding Page}"
+                                TotalPages="{Binding TotalPages}"
+                                CanGoPrevious="{Binding CanGoPrevious}" CanGoNext="{Binding CanGoNext}"
+                                PreviousCommand="{Binding PreviousPageCommand}" NextCommand="{Binding NextPageCommand}" />
+        <TextBlock Classes="count-caption" Text="{Binding TotalCount, StringFormat='{}{0:N0} listas en total'}" />
+      </DockPanel>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

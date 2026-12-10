@@ -75,6 +75,10 @@ namespace ERP.Modules.Sales.Data.Migrations
                         .HasColumnType("character varying(30)")
                         .HasColumnName("phone");
 
+                    b.Property<Guid?>("PriceListId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_list_id");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
@@ -331,11 +335,28 @@ namespace ERP.Modules.Sales.Data.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("line_total");
 
+                    b.Property<string>("LotAllocationsJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("lot_allocations_json");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("name");
+
+                    b.Property<string>("PriceListCode")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("price_list_code");
+
+                    b.Property<Guid?>("PriceListId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_list_id");
+
+                    b.Property<bool>("PriceOverridden")
+                        .HasColumnType("boolean")
+                        .HasColumnName("price_overridden");
 
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uuid")
@@ -355,6 +376,11 @@ namespace ERP.Modules.Sales.Data.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
                         .HasColumnName("sku");
+
+                    b.Property<decimal>("SuggestedUnitPrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("suggested_unit_price");
 
                     b.Property<decimal>("TaxAmount")
                         .HasPrecision(18, 2)
@@ -382,6 +408,67 @@ namespace ERP.Modules.Sales.Data.Migrations
                         .HasName("ak_sale_lines_tenant_id_sale_id_id");
 
                     b.ToTable("sale_lines", "sales");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SaleLineComponent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ComponentName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("component_name");
+
+                    b.Property<Guid>("ComponentProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("component_product_id");
+
+                    b.Property<string>("ComponentSku")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("component_sku");
+
+                    b.Property<decimal>("QuantityPerKit")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("quantity_per_kit");
+
+                    b.Property<Guid>("SaleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sale_id");
+
+                    b.Property<Guid>("SaleLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sale_line_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<decimal>("TotalQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("total_quantity");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sale_line_components");
+
+                    b.HasIndex("TenantId", "SaleId", "SaleLineId")
+                        .HasDatabaseName("ix_sale_line_components_tenant_id_sale_id_sale_line_id");
+
+                    b.HasIndex("TenantId", "SaleLineId", "ComponentProductId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_sale_line_components_tenant_id_sale_line_id_component_produ");
+
+                    b.ToTable("sale_line_components", "sales", t =>
+                        {
+                            t.HasCheckConstraint("ck_sale_line_components_quantities", "quantity_per_kit > 0 AND total_quantity > 0");
+                        });
                 });
 
             modelBuilder.Entity("ERP.Modules.Sales.Models.SaleReceivedWithholding", b =>
@@ -521,6 +608,10 @@ namespace ERP.Modules.Sales.Data.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("discount");
 
+                    b.Property<string>("LotAllocationsJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("lot_allocations_json");
+
                     b.Property<decimal>("Quantity")
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)")
@@ -587,6 +678,496 @@ namespace ERP.Modules.Sales.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SalesOrder", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CloseReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("close_reason");
+
+                    b.Property<DateTimeOffset?>("ClosedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at_utc");
+
+                    b.Property<Guid?>("ClosedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("closed_by");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<string>("CustomerName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("customer_name");
+
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("due_date");
+
+                    b.Property<bool>("IsCredit")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_credit");
+
+                    b.Property<DateOnly>("OrderedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("ordered_on");
+
+                    b.Property<Guid>("ProformaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("proforma_id");
+
+                    b.Property<string>("ReviewDecision")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("review_decision");
+
+                    b.Property<string>("ReviewReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("review_reason");
+
+                    b.Property<DateTimeOffset?>("ReviewedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reviewed_at_utc");
+
+                    b.Property<Guid?>("ReviewedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reviewed_by");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("status");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_orders");
+
+                    b.HasIndex("TenantId", "CustomerId")
+                        .HasDatabaseName("ix_orders_tenant_id_customer_id");
+
+                    b.HasIndex("TenantId", "ProformaId")
+                        .HasDatabaseName("ix_orders_tenant_id_proforma_id");
+
+                    b.HasIndex("TenantId", "Status", "OrderedOn")
+                        .HasDatabaseName("ix_orders_tenant_id_status_ordered_on");
+
+                    b.ToTable("orders", "sales", t =>
+                        {
+                            t.HasCheckConstraint("ck_sales_orders_due_date", "(is_credit = TRUE AND due_date IS NOT NULL) OR (is_credit = FALSE AND due_date IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SalesOrderDelivery", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ConfirmedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirmed_at_utc");
+
+                    b.Property<Guid?>("ConfirmedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("confirmed_by");
+
+                    b.Property<DateOnly>("DeliveryDate")
+                        .HasColumnType("date")
+                        .HasColumnName("delivery_date");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("request_hash");
+
+                    b.Property<Guid?>("SaleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sale_id");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("warehouse_id");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_order_deliveries");
+
+                    b.HasAlternateKey("TenantId", "OrderId", "Id")
+                        .HasName("ak_order_deliveries_tenant_id_order_id_id");
+
+                    b.HasIndex("TenantId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_order_deliveries_tenant_id_idempotency_key");
+
+                    b.HasIndex("TenantId", "SaleId")
+                        .HasDatabaseName("ix_order_deliveries_tenant_id_sale_id");
+
+                    b.ToTable("order_deliveries", "sales");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SalesOrderDeliveryLine", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<Guid>("DeliveryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("delivery_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Discount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("discount");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("OrderLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_line_id");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("quantity");
+
+                    b.Property<string>("Sku")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("sku");
+
+                    b.Property<decimal>("Subtotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("subtotal");
+
+                    b.Property<decimal>("TaxAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("tax_amount");
+
+                    b.Property<decimal>("TaxRate")
+                        .HasPrecision(8, 4)
+                        .HasColumnType("numeric(8,4)")
+                        .HasColumnName("tax_rate");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("total");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("unit_price");
+
+                    b.HasKey("TenantId", "OrderId", "DeliveryId", "Id")
+                        .HasName("pk_order_delivery_lines");
+
+                    b.HasIndex("TenantId", "OrderId", "OrderLineId")
+                        .HasDatabaseName("ix_order_delivery_lines_tenant_id_order_id_order_line_id");
+
+                    b.ToTable("order_delivery_lines", "sales", t =>
+                        {
+                            t.HasCheckConstraint("ck_sales_order_delivery_lines_amounts", "quantity > 0 AND subtotal >= 0 AND tax_amount >= 0 AND total >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SalesOrderLine", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("CancelledQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("cancelled_quantity");
+
+                    b.Property<decimal>("DeliveredDiscount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("delivered_discount");
+
+                    b.Property<decimal>("DeliveredQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("delivered_quantity");
+
+                    b.Property<decimal>("Discount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("discount");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("quantity");
+
+                    b.Property<string>("Sku")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("sku");
+
+                    b.Property<decimal>("Subtotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("subtotal");
+
+                    b.Property<decimal>("TaxAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("tax_amount");
+
+                    b.Property<decimal>("TaxRate")
+                        .HasPrecision(8, 4)
+                        .HasColumnType("numeric(8,4)")
+                        .HasColumnName("tax_rate");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("total");
+
+                    b.Property<bool>("TracksInventory")
+                        .HasColumnType("boolean")
+                        .HasColumnName("tracks_inventory");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("unit_price");
+
+                    b.HasKey("TenantId", "OrderId", "Id")
+                        .HasName("pk_order_lines");
+
+                    b.ToTable("order_lines", "sales", t =>
+                        {
+                            t.HasCheckConstraint("ck_sales_order_lines_quantities", "quantity > 0 AND delivered_quantity >= 0 AND cancelled_quantity >= 0 AND delivered_quantity + cancelled_quantity <= quantity");
+                        });
+                });
+
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SalesProforma", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ConvertedOrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("converted_order_id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateOnly>("CreatedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("created_on");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<string>("CustomerName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("customer_name");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<decimal>("Subtotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("subtotal");
+
+                    b.Property<decimal>("TaxTotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("tax_total");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("total");
+
+                    b.Property<DateOnly>("ValidUntil")
+                        .HasColumnType("date")
+                        .HasColumnName("valid_until");
+
+                    b.HasKey("TenantId", "Id")
+                        .HasName("pk_proformas");
+
+                    b.HasIndex("TenantId", "CustomerId")
+                        .HasDatabaseName("ix_proformas_tenant_id_customer_id");
+
+                    b.ToTable("proformas", "sales", t =>
+                        {
+                            t.HasCheckConstraint("ck_sales_proformas_validity", "valid_until >= created_on");
+                        });
+                });
+
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SalesProformaLine", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("ProformaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("proforma_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Discount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("discount");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("quantity");
+
+                    b.Property<string>("Sku")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("sku");
+
+                    b.Property<decimal>("Subtotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("subtotal");
+
+                    b.Property<decimal>("TaxAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("tax_amount");
+
+                    b.Property<decimal>("TaxRate")
+                        .HasPrecision(8, 4)
+                        .HasColumnType("numeric(8,4)")
+                        .HasColumnName("tax_rate");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("total");
+
+                    b.Property<bool>("TracksInventory")
+                        .HasColumnType("boolean")
+                        .HasColumnName("tracks_inventory");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("unit_price");
+
+                    b.HasKey("TenantId", "ProformaId", "Id")
+                        .HasName("pk_proforma_lines");
+
+                    b.ToTable("proforma_lines", "sales", t =>
+                        {
+                            t.HasCheckConstraint("ck_sales_proforma_lines_amounts", "quantity > 0 AND unit_price >= 0 AND discount >= 0 AND subtotal >= 0 AND tax_amount >= 0 AND total >= 0");
+                        });
+                });
+
             modelBuilder.Entity("ERP.Modules.Sales.Models.SaleCollection", b =>
                 {
                     b.HasOne("ERP.Modules.Sales.Models.Sale", null)
@@ -607,6 +1188,25 @@ namespace ERP.Modules.Sales.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_sale_lines_sales_tenant_id_sale_id");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SaleLineComponent", b =>
+                {
+                    b.HasOne("ERP.Modules.Sales.Models.Sale", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SaleId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_sale_line_components_sales_tenant_id_sale_id");
+
+                    b.HasOne("ERP.Modules.Sales.Models.SaleLine", null)
+                        .WithMany("Components")
+                        .HasForeignKey("TenantId", "SaleId", "SaleLineId")
+                        .HasPrincipalKey("TenantId", "SaleId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_sale_line_components_sale_lines_tenant_id_sale_id_sale_line");
                 });
 
             modelBuilder.Entity("ERP.Modules.Sales.Models.SaleReceivedWithholding", b =>
@@ -650,12 +1250,118 @@ namespace ERP.Modules.Sales.Data.Migrations
                         .HasConstraintName("fk_sale_return_lines_sale_returns_tenant_id_sale_id_sale_retur");
                 });
 
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SalesOrder", b =>
+                {
+                    b.HasOne("ERP.Modules.Sales.Models.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CustomerId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_orders_customers_tenant_id_customer_id");
+
+                    b.HasOne("ERP.Modules.Sales.Models.SalesProforma", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ProformaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_orders_proformas_tenant_id_proforma_id");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SalesOrderDelivery", b =>
+                {
+                    b.HasOne("ERP.Modules.Sales.Models.SalesOrder", null)
+                        .WithMany("Deliveries")
+                        .HasForeignKey("TenantId", "OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_order_deliveries_orders_tenant_id_order_id");
+
+                    b.HasOne("ERP.Modules.Sales.Models.Sale", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SaleId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_order_deliveries_sales_tenant_id_sale_id");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SalesOrderDeliveryLine", b =>
+                {
+                    b.HasOne("ERP.Modules.Sales.Models.SalesOrderDelivery", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("TenantId", "OrderId", "DeliveryId")
+                        .HasPrincipalKey("TenantId", "OrderId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_order_delivery_lines_order_deliveries_tenant_id_order_id_de");
+
+                    b.HasOne("ERP.Modules.Sales.Models.SalesOrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "OrderId", "OrderLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_order_delivery_lines_order_lines_tenant_id_order_id_order_l");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SalesOrderLine", b =>
+                {
+                    b.HasOne("ERP.Modules.Sales.Models.SalesOrder", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("TenantId", "OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_order_lines_orders_tenant_id_order_id");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SalesProforma", b =>
+                {
+                    b.HasOne("ERP.Modules.Sales.Models.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CustomerId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_proformas_customers_tenant_id_customer_id");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SalesProformaLine", b =>
+                {
+                    b.HasOne("ERP.Modules.Sales.Models.SalesProforma", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("TenantId", "ProformaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_proforma_lines_proformas_tenant_id_proforma_id");
+                });
+
             modelBuilder.Entity("ERP.Modules.Sales.Models.Sale", b =>
                 {
                     b.Navigation("Lines");
                 });
 
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SaleLine", b =>
+                {
+                    b.Navigation("Components");
+                });
+
             modelBuilder.Entity("ERP.Modules.Sales.Models.SaleReturn", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SalesOrder", b =>
+                {
+                    b.Navigation("Deliveries");
+
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SalesOrderDelivery", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Sales.Models.SalesProforma", b =>
                 {
                     b.Navigation("Lines");
                 });

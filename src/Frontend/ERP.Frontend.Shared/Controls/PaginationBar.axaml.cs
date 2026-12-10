@@ -25,7 +25,24 @@ public partial class PaginationBar : UserControl
     public static readonly StyledProperty<ICommand?> NextCommandProperty =
         AvaloniaProperty.Register<PaginationBar, ICommand?>(nameof(NextCommand));
 
-    public PaginationBar() => InitializeComponent();
+    public PaginationBar()
+    {
+        InitializeComponent();
+        UpdateBarVisibility();
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == TotalPagesProperty)
+            UpdateBarVisibility();
+    }
+
+    private void UpdateBarVisibility()
+    {
+        if (Bar is not null)
+            Bar.IsVisible = TotalPages > 1;
+    }
 
     public int CurrentPage
     {

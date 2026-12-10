@@ -31,7 +31,12 @@ public static class SalesModule
         services.AddSingleton<ITaxRateCatalogProvider, SalesTaxRateCatalogProvider>();
         services.AddSingleton<IAccessKeyGenerator, SriAccessKeyGenerator>();
         services.AddSingleton<IElectronicDocumentXmlBuilder, SriInvoiceXmlBuilder>();
+        services.AddHttpClient<SriTestGateway>();
+        services.AddScoped<ISriGateway>(provider => provider.GetRequiredService<SriTestGateway>());
+        services.AddSingleton<ISriElectronicSignatureVerifier, SriSignatureVerificationUnavailable>();
+        services.Configure<SalesOrderOptions>(configuration.GetSection(SalesOrderOptions.SectionName));
         services.AddScoped<SaleService>();
+        services.AddScoped<SalesOrderFlowService>();
         services.AddScoped<IBankCollectionDirectory, BankCollectionDirectory>();
         services.AddScoped<SalesReportService>();
         services.AddScoped<IAtsDocumentSource, SaleAtsDocumentSource>();
@@ -49,7 +54,15 @@ public static class SalesPermissions
     public const string CustomersWrite = "sales.customers.write";
     public const string InvoicesRead = "sales.invoices.read";
     public const string InvoicesIssue = "sales.invoices.issue";
+    public const string PricesOverride = "sales.prices.override";
     public const string ReceivablesRead = "sales.receivables.read";
+    public const string ProformasRead = "sales.proformas.read";
+    public const string ProformasWrite = "sales.proformas.write";
+    public const string OrdersRead = "sales.orders.read";
+    public const string OrdersWrite = "sales.orders.write";
+    public const string OrdersApprove = "sales.orders.approve";
+    public const string OrdersDeliver = "sales.orders.deliver";
+    public const string OrdersClose = "sales.orders.close";
     public const string ReceivablesCollect = "sales.receivables.collect";
 }
 
@@ -62,7 +75,15 @@ public sealed class SalesPermissionProvider : IPermissionProvider
         new(SalesPermissions.CustomersManage, SalesModule.Module, "Administrar clientes"),
         new(SalesPermissions.InvoicesRead, SalesModule.Module, "Consultar documentos de venta"),
         new(SalesPermissions.InvoicesIssue, SalesModule.Module, "Emitir documentos de venta"),
+        new(SalesPermissions.PricesOverride, SalesModule.Module, "Modificar el precio unitario sugerido al emitir ventas"),
         new(SalesPermissions.ReceivablesRead, SalesModule.Module, "Consultar cuentas por cobrar"),
+        new(SalesPermissions.ProformasRead, SalesModule.Module, "Consultar proformas"),
+        new(SalesPermissions.ProformasWrite, SalesModule.Module, "Crear y convertir proformas"),
+        new(SalesPermissions.OrdersRead, SalesModule.Module, "Consultar pedidos y entregas"),
+        new(SalesPermissions.OrdersWrite, SalesModule.Module, "Crear pedidos desde proformas"),
+        new(SalesPermissions.OrdersApprove, SalesModule.Module, "Aprobar o rechazar pedidos"),
+        new(SalesPermissions.OrdersDeliver, SalesModule.Module, "Confirmar entregas de pedidos"),
+        new(SalesPermissions.OrdersClose, SalesModule.Module, "Cerrar pedidos con saldo pendiente"),
         new(SalesPermissions.ReceivablesCollect, SalesModule.Module, "Registrar cobros de clientes"),
     ];
 }

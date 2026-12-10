@@ -2,33 +2,118 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ERP.Frontend.Modules.Platform.ViewModels"
              xmlns:ui="using:ERP.Frontend.Shared.Controls"
+             xmlns:icons="using:FluentIcons.Avalonia"
              x:Class="ERP.Frontend.Modules.Platform.Views.LoginView"
-             x:DataType="vm:LoginViewModel">
-  <Border Classes="card" Width="420" HorizontalAlignment="Center" VerticalAlignment="Center">
-    <StackPanel Spacing="12">
-      <ui:OrvixLogo Height="44" />
-      <TextBlock Classes="muted" Text="ERP contable para tu negocio" />
-      <TextBlock Classes="muted" TextWrapping="Wrap"
-                 Text="Se abrirá su navegador para ingresar su correo y contraseña de forma segura. Esta aplicación no ve su contraseña." />
+             x:DataType="vm:LoginViewModel"
+             Background="{StaticResource ErpSubtleSurfaceBrush}">
+  <UserControl.Resources>
+    <x:Double x:Key="LoginFormWidth">336</x:Double>
+    <x:Double x:Key="LoginFieldHeight">44</x:Double>
+    <Thickness x:Key="LoginPanelPadding">32</Thickness>
+    <Thickness x:Key="LoginBrandMargin">0,0,0,24</Thickness>
+    <StaticResource x:Key="LoginFieldBorderBrush" ResourceKey="ErpLoginFieldBorderBrush" />
+    <StaticResource x:Key="TextControlPlaceholderForeground" ResourceKey="ErpLoginPlaceholderBrush" />
+    <StaticResource x:Key="TextControlPlaceholderForegroundFocused" ResourceKey="ErpLoginPlaceholderBrush" />
+    <x:Double x:Key="TextControlPlaceholderOpacity">1</x:Double>
+  </UserControl.Resources>
 
-      <Button Classes="primary" Content="Iniciar sesión" Command="{Binding SignInCommand}" IsDefault="True"
-              IsVisible="{Binding !IsWaitingForBrowser}"
-              HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-              AutomationProperties.Name="Iniciar sesión en el navegador" />
+  <UserControl.Styles>
+    <Style Selector="TextBox.login-input">
+      <Setter Property="MinHeight" Value="{StaticResource LoginFieldHeight}" />
+      <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
+      <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource LoginFieldBorderBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource ErpTextBrush}" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBox.login-input:pointerover /template/ Border#PART_BorderElement">
+      <Setter Property="BorderBrush" Value="{StaticResource ErpFocusBrush}" />
+    </Style>
+    <Style Selector="TextBox.login-input:focus-within /template/ Border#PART_BorderElement">
+      <Setter Property="BorderBrush" Value="{StaticResource ErpFocusBrush}" />
+      <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.password-toggle">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+      <Setter Property="Width" Value="36" />
+      <Setter Property="Height" Value="36" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0,0,4,0" />
+      <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusSmall}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="AutomationProperties.Name" Value="Mostrar contraseña" />
+      <Setter Property="ToolTip.Tip" Value="Mostrar contraseña" />
+    </Style>
+    <Style Selector="ToggleButton.password-toggle:checked">
+      <Setter Property="AutomationProperties.Name" Value="Ocultar contraseña" />
+      <Setter Property="ToolTip.Tip" Value="Ocultar contraseña" />
+    </Style>
+    <Style Selector="ToggleButton.password-toggle icons|FluentIcon">
+      <Setter Property="FontSize" Value="24" />
+      <Setter Property="IconSize" Value="Size24" />
+    </Style>
+    <Style Selector="ToggleButton.password-toggle:pointerover /template/ ContentPresenter, ToggleButton.password-toggle:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource ErpPrimarySoftBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+    </Style>
+  </UserControl.Styles>
 
-      <StackPanel Spacing="8" IsVisible="{Binding IsWaitingForBrowser}">
-        <TextBlock TextWrapping="Wrap"
-                   Text="Complete el inicio de sesión en la ventana del navegador. Al terminar, vuelva a esta aplicación." />
-        <Button Content="Cancelar" Command="{Binding CancelSignInCommand}" IsCancel="True"
-                HorizontalAlignment="Right" AutomationProperties.Name="Cancelar inicio de sesión" />
+  <Grid ColumnDefinitions="5*,6*">
+    <Border>
+      <Border.Background>
+        <ImageBrush Source="avares://ERP.Frontend/Assets/orvix-login.png" Stretch="UniformToFill" />
+      </Border.Background>
+    </Border>
+
+    <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch"
+                  VerticalAlignment="Center" Padding="{StaticResource LoginPanelPadding}">
+      <StackPanel MaxWidth="{StaticResource LoginFormWidth}" Spacing="{StaticResource ErpSpacingLarge}">
+        <StackPanel Spacing="{StaticResource ErpSpacingSection}">
+          <StackPanel Spacing="{StaticResource ErpSpacingTiny}">
+            <ui:OrvixLogo Height="{StaticResource ErpLogoHeight}" Margin="{StaticResource LoginBrandMargin}" />
+            <TextBlock Text="Iniciar sesión" FontSize="{StaticResource ErpFontSizeHero}"
+                       Foreground="{StaticResource ErpTextBrush}" FontWeight="SemiBold" />
+          </StackPanel>
+          <StackPanel IsEnabled="{Binding !IsBusy}" Spacing="{StaticResource ErpSpacingLarge}">
+            <StackPanel Spacing="{StaticResource ErpSpacingTiny}">
+              <TextBlock Classes="field-label" Text="Correo electrónico" />
+              <TextBox x:Name="EmailField" Classes="login-input" Text="{Binding Email, Mode=TwoWay}"
+                       MaxLength="256" PlaceholderText="nombre@empresa.com"
+                       AutomationProperties.Name="Correo electrónico" />
+            </StackPanel>
+            <StackPanel Spacing="{StaticResource ErpSpacingTiny}">
+              <TextBlock Classes="field-label" Text="Contraseña" />
+              <TextBox Classes="login-input" Text="{Binding Password, Mode=TwoWay}"
+                       PasswordChar="•" RevealPassword="{Binding ShowPassword}" MaxLength="1024"
+                       AutomationProperties.Name="Contraseña">
+                <TextBox.InnerRightContent>
+                  <ToggleButton Classes="password-toggle" IsChecked="{Binding ShowPassword, Mode=TwoWay}">
+                    <Panel>
+                      <icons:FluentIcon Icon="Eye" IsVisible="{Binding !ShowPassword}" />
+                      <icons:FluentIcon Icon="EyeOff" IsVisible="{Binding ShowPassword}" />
+                    </Panel>
+                  </ToggleButton>
+                </TextBox.InnerRightContent>
+              </TextBox>
+            </StackPanel>
+            <Button Classes="primary" Content="Entrar" Command="{Binding SignInCommand}" IsDefault="True"
+                    MinHeight="{StaticResource LoginFieldHeight}"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+          </StackPanel>
+        </StackPanel>
+        <StackPanel>
+          <ui:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}" />
+          <TextBlock Classes="muted" Text="{Binding Notice}" TextWrapping="Wrap"
+                     IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
+        <Button Classes="secondary" Content="Cancelar" Command="{Binding CancelSignInCommand}"
+                IsCancel="True" IsVisible="{Binding IsBusy}" HorizontalAlignment="Right" />
       </StackPanel>
-
-      <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
-      <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Notice}"
-                 IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}" />
-      <TextBlock Classes="error" TextWrapping="Wrap" Text="{Binding ErrorMessage}"
-                 IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
-      <TextBlock Classes="muted small" Text="{Binding ApiBaseUrl, StringFormat='API: {0}'}" />
-    </StackPanel>
-  </Border>
+    </ScrollViewer>
+  </Grid>
 </UserControl>

@@ -38,7 +38,7 @@
       <Border Classes="card">
         <StackPanel Spacing="8">
           <TextBlock Classes="h2" Text="Auxiliar de activos" />
-          <ItemsControl ItemsSource="{Binding Assets}">
+          <ItemsControl ItemsSource="{Binding AssetsPage.Items}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="acc:FixedAssetItem">
                 <Border Classes="list-row" Margin="0,3">
@@ -53,6 +53,9 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
+          <controls:PaginationBar HorizontalAlignment="Right" CurrentPage="{Binding AssetsPage.Page}" TotalPages="{Binding AssetsPage.TotalPages}"
+                                  CanGoPrevious="{Binding AssetsPage.CanGoPrevious}" CanGoNext="{Binding AssetsPage.CanGoNext}"
+                                  PreviousCommand="{Binding AssetsPage.PreviousCommand}" NextCommand="{Binding AssetsPage.NextCommand}" />
         </StackPanel>
       </Border>
 

@@ -1,10 +1,11 @@
 using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 
 namespace ERP.Frontend.Shared.Controls;
 
-/// <summary>Campo de búsqueda con una acción de limpieza consistente.</summary>
+/// <summary>Campo de búsqueda con icono, limpieza integrada y búsqueda inmediata con Enter.</summary>
 public partial class SearchBox : UserControl
 {
     public static readonly StyledProperty<string> SearchTextProperty =
@@ -16,7 +17,21 @@ public partial class SearchBox : UserControl
     public static readonly StyledProperty<ICommand?> ClearCommandProperty =
         AvaloniaProperty.Register<SearchBox, ICommand?>(nameof(ClearCommand));
 
-    public SearchBox() => InitializeComponent();
+    public static readonly StyledProperty<ICommand?> SearchCommandProperty =
+        AvaloniaProperty.Register<SearchBox, ICommand?>(nameof(SearchCommand));
+
+    public SearchBox()
+    {
+        InitializeComponent();
+        Input.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter && SearchCommand is { } command && command.CanExecute(null))
+            {
+                command.Execute(null);
+                e.Handled = true;
+            }
+        };
+    }
 
     public string SearchText
     {
@@ -34,5 +49,12 @@ public partial class SearchBox : UserControl
     {
         get => GetValue(ClearCommandProperty);
         set => SetValue(ClearCommandProperty, value);
+    }
+
+    /// <summary>Comando opcional que se ejecuta al pulsar Enter.</summary>
+    public ICommand? SearchCommand
+    {
+        get => GetValue(SearchCommandProperty);
+        set => SetValue(SearchCommandProperty, value);
     }
 }

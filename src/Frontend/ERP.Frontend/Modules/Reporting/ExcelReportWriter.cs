@@ -29,21 +29,33 @@ public static class ExcelReportWriter
     private static readonly XNamespace ContentTypes = "http://schemas.openxmlformats.org/package/2006/content-types";
     private static readonly XNamespace Xml = "http://www.w3.org/XML/1998/namespace";
 
-    public static ReportingExportFile Create(ReportingExportData data)
+    public static ReportingExportFile Create(ReportingExportData data) =>
+        Package($"orvix-reportes-{data.From:yyyyMMdd}-{data.To:yyyyMMdd}.xlsx", "Reportes", WorksheetDocument(data));
+
+    /// <summary>
+    /// Libro de una sola hoja a partir de filas genéricas: los <see cref="decimal"/> se escriben como
+    /// números y el resto como texto; una fila vacía deja una línea en blanco.
+    /// </summary>
+    public static ReportingExportFile CreateSheet(string fileName, string sheetName, IEnumerable<IReadOnlyList<object?>> rows) =>
+        Package(fileName, sheetName, SheetDocument(rows
+            .Select(row => (IReadOnlyList<ExportCell>)row
+                .Select(value => value is decimal number ? Number(number) : new ExportCell(value?.ToString() ?? string.Empty))
+                .ToArray())
+            .ToList()));
+
+    private static ReportingExportFile Package(string fileName, string sheetName, XDocument sheet)
     {
         using var stream = new MemoryStream();
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
         {
             WriteEntry(archive, "[Content_Types].xml", ContentTypesDocument());
             WriteEntry(archive, "_rels/.rels", PackageRelationshipsDocument());
-            WriteEntry(archive, "xl/workbook.xml", WorkbookDocument());
+            WriteEntry(archive, "xl/workbook.xml", WorkbookDocument(sheetName));
             WriteEntry(archive, "xl/_rels/workbook.xml.rels", WorkbookRelationshipsDocument());
-            WriteEntry(archive, "xl/worksheets/sheet1.xml", WorksheetDocument(data));
+            WriteEntry(archive, "xl/worksheets/sheet1.xml", sheet);
         }
 
-        return new ReportingExportFile(
-            $"orvix-reportes-{data.From:yyyyMMdd}-{data.To:yyyyMMdd}.xlsx",
-            stream.ToArray());
+        return new ReportingExportFile(fileName, stream.ToArray());
     }
 
     private static XDocument ContentTypesDocument() =>
@@ -62,13 +74,13 @@ public static class ExcelReportWriter
                     new XAttribute("Type", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"),
                     new XAttribute("Target", "xl/workbook.xml"))));
 
-    private static XDocument WorkbookDocument() =>
+    private static XDocument WorkbookDocument(string sheetName) =>
         new(new XDeclaration("1.0", "UTF-8", "yes"),
             new XElement(Spreadsheet + "workbook",
                 new XAttribute(XNamespace.Xmlns + "r", Relationships),
                 new XElement(Spreadsheet + "sheets",
                     new XElement(Spreadsheet + "sheet",
-                        new XAttribute("name", "Reportes"),
+                        new XAttribute("name", sheetName),
                         new XAttribute("sheetId", "1"),
                         new XAttribute(Relationships + "id", "rId1")))));
 
@@ -109,6 +121,11 @@ public static class ExcelReportWriter
             Cells(item.AccountCode, item.AccountName, Number(item.Debit), Number(item.Credit),
                 Number(decimal.Abs(item.Debit - item.Credit)))));
 
+        return SheetDocument(rows);
+    }
+
+    private static XDocument SheetDocument(IReadOnlyList<IReadOnlyList<ExportCell>> rows)
+    {
         var sheetData = new XElement(Spreadsheet + "sheetData");
         for (var rowIndex = 0; rowIndex < rows.Count; rowIndex++)
         {

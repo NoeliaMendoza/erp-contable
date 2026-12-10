@@ -17,19 +17,32 @@ using ERP.Frontend.Shared.Session;
 namespace ERP.Frontend.Shell;
 
 /// <summary>Crea ViewModels con sus dependencias. Cada módulo agrega aquí sus páginas.</summary>
-public sealed class PageFactory(ErpApiClient api, SessionState session, FrontendSettings settings, IAuthenticationService auth)
+public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthenticationService auth,
+    IDashboardRealtime? realtime = null)
 {
     public INavigator Navigator { get; set; } = null!;
 
     internal Action<ViewModelBase>? OpenShellPage { get; set; }
+    internal Action<ViewModelBase, string, string>? OpenDashboardPage { get; set; }
+    internal Action? ReturnToDashboard { get; set; }
 
-    public LoginViewModel Login(string? notice = null) => new(auth, api, session, this, settings.ApiBaseUrl, notice);
+    public LoginViewModel Login(string? notice = null) => new(auth, api, session, this, notice);
 
     public TenantSelectionViewModel TenantSelection(MyProfile profile) => new(auth, api, session, this, profile);
 
     public ShellViewModel Shell(CurrentTenant tenant) => new(session, this, tenant, auth, api);
 
-    public DashboardViewModel Dashboard() => new(api, session, this);
+    public OperationsDashboardViewModel Dashboard() => new(api, session, this, realtime);
+    public DashboardViewModel CompanySettings() => new(api, session, this);
+    internal void ShowDashboardSales(SalesListFilter filter) =>
+        OpenDashboardPage?.Invoke(new SalesViewModel(new SalesApi(api), new InventoryApi(api), session, filter), "Ventas", filter.Title);
+    internal void ShowDashboardSaleDetail(Guid saleId, Guid tenantId) =>
+        OpenDashboardPage?.Invoke(new SaleDetailViewModel(new SalesApi(api.ForTenant(tenantId)), saleId, () => ReturnToDashboard?.Invoke()),
+            "Ventas", "Detalle de venta");
+    internal void ShowDashboardPayables() => OpenDashboardPage?.Invoke(PurchasePayables(), "Cuentas por pagar", "Cuentas por pagar");
+    internal void ShowDashboardStock(Guid? warehouseId) =>
+        OpenDashboardPage?.Invoke(new StockViewModel(InventoryData(), session.Can("inventory.movements.register"),
+            belowMinimumOnly: true, initialWarehouse: warehouseId, live: new(realtime, session.TenantId)), "Existencias", "Existencias bajo mínimo");
 
     public ComponentGalleryViewModel UiGallery() => new();
 
@@ -112,16 +125,27 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, Frontend
     public FixedAssetsViewModel AccountingFixedAssets() => new(new FixedAssetsApi(api), session);
 
     // Inventario (Mendoza)
-    public UnitsViewModel InventoryUnits() => new(new InventoryApi(api), session);
+    public UnitsViewModel InventoryUnits() => new(InventoryData(), session, new(realtime, session.TenantId));
 
-    public ProductsViewModel InventoryProducts() => new(new InventoryApi(api), session);
+    public ProductsViewModel InventoryProducts() => new(InventoryData(), session, new(realtime, session.TenantId));
 
-    public CategoriesViewModel InventoryCategories() => new(new InventoryApi(api), session);
+    public CategoriesViewModel InventoryCategories() => new(InventoryData(), session, new(realtime, session.TenantId));
 
-    public StockViewModel InventoryStock() => new(new InventoryApi(api), session.Can("inventory.movements.register"));
+    public PriceListsViewModel InventoryPriceLists() => new(InventoryData(), session, new(realtime, session.TenantId));
 
-    public SalesViewModel Sales() => new(new SalesApi(api), new InventoryApi(api), session);
-    public CustomersViewModel Customers() => new(new SalesApi(api), session);
+    public StockViewModel InventoryStock() => new(InventoryData(), session.Can("inventory.movements.register"),
+        live: new(realtime, session.TenantId));
+
+    private InventoryApi InventoryData() => new(session.TenantId is { } tenantId ? api.ForTenant(tenantId) : api);
+
+    public SalesViewModel Sales()
+    {
+        var sales = new SalesViewModel(new SalesApi(api), new InventoryApi(api), session);
+        sales.OpenSaleDetail = sale => OpenShellPage?.Invoke(
+            new SaleDetailViewModel(new SalesApi(api), sale.Id, () => OpenShellPage?.Invoke(sales), "Volver a Ventas"));
+        return sales;
+    }
+    public CustomersViewModel Customers() => new(new SalesApi(api), session, new InventoryApi(api));
     public SuppliersViewModel PurchaseSuppliers() => new(new PurchasesApi(api), session);
     public PurchasesViewModel Purchases() => new(new PurchasesApi(api), new InventoryApi(api), session);
     public PayablesViewModel PurchasePayables() => new(new PurchasesApi(api), session);

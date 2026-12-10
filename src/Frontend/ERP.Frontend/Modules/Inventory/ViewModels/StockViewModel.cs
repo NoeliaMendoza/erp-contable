@@ -14,20 +14,32 @@ public sealed partial class StockViewModel : ViewModelBase
     private const int PageSize = 20;
     private const int KardexPageSize = 50;
     private readonly InventoryApi _api;
+    private readonly Guid? _initialWarehouse;
     private bool _loadingWarehouses;
     private Guid _adjustmentId;
+    private string? _appliedSearch;
+    private int _stockRequest;
+    private int _kardexRequest;
 
-    public StockViewModel(InventoryApi api, bool canAdjustStock = false)
+    public StockViewModel(InventoryApi api, bool canAdjustStock = false, bool belowMinimumOnly = false,
+        Guid? initialWarehouse = null, InventoryLiveRefresh? live = null)
     {
         _api = api;
+        _initialWarehouse = initialWarehouse;
+        Live = live ?? new();
         CanAdjustStock = canAdjustStock;
+        BelowMinimumOnly = belowMinimumOnly;
         _ = InitializeAsync();
     }
 
     public bool CanAdjustStock { get; }
+    public InventoryLiveRefresh Live { get; }
+    public bool BelowMinimumOnly { get; }
+    public string Title => BelowMinimumOnly ? "Existencias bajo mínimo" : "Existencias y toma física";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasAdjustment))]
+    [NotifyPropertyChangedFor(nameof(ShowStockList))]
     public partial StockItem? AdjustmentItem { get; set; }
 
     public bool HasAdjustment => AdjustmentItem is not null;
@@ -52,6 +64,7 @@ public sealed partial class StockViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasAdjustmentMessage))]
+    [NotifyPropertyChangedFor(nameof(HasFeedback))]
     public partial string? AdjustmentMessage { get; set; }
 
     public bool HasAdjustmentMessage => AdjustmentMessage is not null;
@@ -72,6 +85,7 @@ public sealed partial class StockViewModel : ViewModelBase
     public partial int Page { get; set; } = 1;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasStockPagination))]
     public partial int TotalPages { get; set; } = 1;
 
     partial void OnPageChanged(int value) => NotifyPaging();
@@ -92,12 +106,23 @@ public sealed partial class StockViewModel : ViewModelBase
     public partial string TotalValueLabel { get; set; } = string.Empty;
 
     [ObservableProperty]
+    public partial string TotalValueCaption { get; set; } = "Valor total de la consulta";
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasKardex))]
+    [NotifyPropertyChangedFor(nameof(ShowStockList), nameof(HasKardexPagination))]
+    [NotifyPropertyChangedFor(nameof(ShowCounts))]
     [NotifyPropertyChangedFor(nameof(CanGoPreviousKardex))]
     [NotifyPropertyChangedFor(nameof(CanGoNextKardex))]
     public partial Kardex? SelectedKardex { get; set; }
 
     public bool HasKardex => SelectedKardex is not null;
+    public bool HasStockPagination => TotalPages > 1;
+    public bool HasKardexPagination => SelectedKardex?.Entries.TotalPages > 1;
+    public bool ShowStockList => !HasKardex && !HasCounts && !HasAdjustment;
+    public bool ShowCounts => HasCounts && !HasKardex;
+    public string KardexBackLabel => HasCounts ? "Volver al conteo" : "Volver a Existencias";
+    public bool HasFeedback => IsBusy || ErrorMessage is not null || HasAdjustmentMessage;
 
     public bool CanGoPreviousKardex => SelectedKardex?.Entries.Page > 1;
 
@@ -107,7 +132,17 @@ public sealed partial class StockViewModel : ViewModelBase
 
     public bool CanGoNext => Page < Math.Max(TotalPages, 1);
 
-    public bool IsEmpty => TotalCount == 0 && !IsBusy;
+    public bool IsEmpty => TotalCount == 0 && !IsBusy && ErrorMessage is null;
+
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is nameof(IsBusy) or nameof(ErrorMessage))
+        {
+            OnPropertyChanged(nameof(IsEmpty));
+            OnPropertyChanged(nameof(HasFeedback));
+        }
+    }
 
     partial void OnSelectedWarehouseChanged(WarehouseItem? value)
     {
@@ -139,7 +174,8 @@ public sealed partial class StockViewModel : ViewModelBase
                     Warehouses.Add(warehouse);
                 }
 
-                SelectedWarehouse = Warehouses.FirstOrDefault(w => w.IsDefault) ?? Warehouses.FirstOrDefault();
+                SelectedWarehouse = Warehouses.FirstOrDefault(w => w.Id == _initialWarehouse)
+                    ?? Warehouses.FirstOrDefault(w => w.IsDefault) ?? Warehouses.FirstOrDefault();
             }
             finally
             {
@@ -158,12 +194,34 @@ public sealed partial class StockViewModel : ViewModelBase
             return Task.CompletedTask;
         }
 
-        return RunAsync(LoadStockCoreAsync);
+        _appliedSearch = Search;
+        return RunAsync(() => LoadStockCoreAsync());
     }
 
-    private async Task LoadStockCoreAsync()
+    internal async Task RefreshLiveAsync(CancellationToken ct)
     {
-        var report = await _api.GetStockAsync(SelectedWarehouse?.Id, Page, PageSize, Search);
+        await LoadStockCoreAsync(ct);
+        if (!IsBusy && SelectedKardex is { } kardex && !HasAdjustment)
+            await LoadKardexCoreAsync(kardex.ProductId, kardex.Entries.Page,
+                showLatest: kardex.Entries.Page >= kardex.Entries.TotalPages, ct: ct);
+    }
+
+    private async Task LoadStockCoreAsync(CancellationToken ct = default)
+    {
+        var request = ++_stockRequest;
+        var warehouse = SelectedWarehouse?.Id;
+        var page = Page;
+        var search = _appliedSearch;
+        bool? belowMinimum = BelowMinimumOnly ? true : null;
+        var report = await _api.GetStockAsync(warehouse, page, PageSize, search, belowMinimum, ct);
+        var validPage = Math.Clamp(page, 1, Math.Max(1, report.Items.TotalPages));
+        if (validPage != page)
+            report = await _api.GetStockAsync(warehouse, validPage, PageSize, search, belowMinimum, ct);
+        ct.ThrowIfCancellationRequested();
+        if (request != _stockRequest || warehouse != SelectedWarehouse?.Id || page != Page)
+            return;
+
+        Page = validPage;
         Items.Clear();
         foreach (var item in report.Items.Items)
         {
@@ -172,9 +230,11 @@ public sealed partial class StockViewModel : ViewModelBase
 
         TotalCount = report.Items.TotalCount;
         TotalPages = report.Items.TotalPages;
-        TotalValueLabel = report.TotalValue is { } totalValue
-            ? $"Valor total de la consulta: USD {totalValue:N2}"
-            : $"Valor de esta página: USD {report.Items.Items.Sum(i => i.TotalValue):N2}";
+        var totalValue = report.TotalValue ?? report.Items.Items.Sum(i => i.TotalValue);
+        TotalValueLabel = totalValue.ToString("N2", CultureInfo.CurrentCulture);
+        TotalValueCaption = report.TotalValue is not null || TotalPages <= 1
+            ? "Valor total de la consulta (USD)"
+            : "Subtotal de esta página (USD)";
         OnPropertyChanged(nameof(IsEmpty));
     }
 
@@ -182,7 +242,11 @@ public sealed partial class StockViewModel : ViewModelBase
     private Task SearchNowAsync() => GoToPageAsync(1);
 
     [RelayCommand]
-    private void ClearSearch() => Search = null;
+    private Task ClearSearchAsync()
+    {
+        Search = null;
+        return SearchNowAsync();
+    }
 
     [RelayCommand]
     private Task NextPageAsync() => GoToPageAsync(Page + 1);
@@ -310,17 +374,20 @@ public sealed partial class StockViewModel : ViewModelBase
         return RunAsync(() => LoadKardexCoreAsync(productId, page, showLatest, movementId));
     }
 
-    private async Task LoadKardexCoreAsync(Guid productId, int page, bool showLatest = false, Guid? movementId = null)
+    private async Task LoadKardexCoreAsync(Guid productId, int page, bool showLatest = false, Guid? movementId = null,
+        CancellationToken ct = default)
     {
+        var request = ++_kardexRequest;
         var warehouseId = SelectedWarehouse?.Id;
         var previousKardex = SelectedKardex;
-        var kardex = await _api.GetKardexAsync(productId, warehouseId, page, KardexPageSize, movementId: movementId);
-        if (showLatest && kardex.Entries.TotalPages > 1)
+        var kardex = await _api.GetKardexAsync(productId, warehouseId, page, KardexPageSize, movementId: movementId, ct: ct);
+        if (showLatest && kardex.Entries.TotalPages > 1 && kardex.Entries.Page != kardex.Entries.TotalPages)
         {
-            kardex = await _api.GetKardexAsync(productId, warehouseId, kardex.Entries.TotalPages, KardexPageSize);
+            kardex = await _api.GetKardexAsync(productId, warehouseId, kardex.Entries.TotalPages, KardexPageSize, ct: ct);
         }
 
-        if (warehouseId != SelectedWarehouse?.Id || previousKardex != SelectedKardex)
+        ct.ThrowIfCancellationRequested();
+        if (request != _kardexRequest || warehouseId != SelectedWarehouse?.Id || previousKardex != SelectedKardex)
         {
             return;
         }
