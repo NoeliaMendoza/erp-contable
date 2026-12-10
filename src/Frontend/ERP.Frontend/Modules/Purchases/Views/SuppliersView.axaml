@@ -3,28 +3,112 @@
              xmlns:vm="using:ERP.Frontend.Modules.Purchases.ViewModels"
              xmlns:pur="using:ERP.Frontend.Modules.Purchases"
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             xmlns:icons="using:FluentIcons.Avalonia"
              x:Class="ERP.Frontend.Modules.Purchases.Views.SuppliersView"
              x:DataType="vm:SuppliersViewModel">
-  <StackPanel Spacing="14">
-    <DockPanel>
-      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
-        <Button Content="Nuevo proveedor" Command="{Binding NewSupplierCommand}" IsVisible="{Binding CanWrite}" />
-        <Button Content="Actualizar" Command="{Binding LoadCommand}" />
-      </StackPanel>
-      <TextBlock Classes="h1" Text="Proveedores" />
-    </DockPanel>
+  <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+    <TextBlock Classes="page-lead"
+               Text="Empresas y personas a las que se compra. Sus datos se usan en compras, retenciones y el ATS." />
 
     <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
                           SuccessMessage="{Binding SuccessMessage}" RetryCommand="{Binding LoadCommand}" />
 
-    <Border Classes="card" IsVisible="{Binding CanWrite}">
-      <StackPanel Spacing="8">
-        <DockPanel>
-          <Button DockPanel.Dock="Right" Content="Cancelar" Command="{Binding NewSupplierCommand}" />
-          <TextBlock Classes="h2" Text="{Binding FormTitle}" />
+    <controls:ConfirmationDialog IsVisible="{Binding PendingToggle, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                 Title="Cambiar estado"
+                                 Message="{Binding PendingToggle.Name, StringFormat='¿Cambiar el estado de {0}?'}"
+                                 IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
+                                 ConfirmCommand="{Binding ConfirmToggleCommand}" CancelCommand="{Binding CancelToggleCommand}" />
+
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSection}">
+      <!-- ═════ Listado ═════ -->
+      <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+          <controls:SearchBox SearchText="{Binding Search, Mode=TwoWay}" PlaceholderText="Buscar por nombre o identificación"
+                              SearchCommand="{Binding SearchNowCommand}" ClearCommand="{Binding ClearSearchCommand}" />
+          <CheckBox Grid.Column="1" Content="Incluir inactivos" IsChecked="{Binding IncludeInactive}" VerticalAlignment="Center" />
+        </Grid>
+
+        <Border Classes="data-table">
+          <StackPanel>
+            <Border Classes="table-head" IsVisible="{Binding !IsEmpty}">
+              <Grid ColumnDefinitions="2*,1.4*,110,190" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                <TextBlock Text="Proveedor" />
+                <TextBlock Grid.Column="1" Text="Identificación" />
+                <TextBlock Grid.Column="2" Text="Estado" />
+                <TextBlock Grid.Column="3" Text="Acciones" TextAlignment="Right" IsVisible="{Binding CanWrite}" />
+              </Grid>
+            </Border>
+            <StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" Margin="24,36"
+                        Spacing="{StaticResource ErpSpacingSmall}">
+              <icons:FluentIcon Icon="BuildingRetail" Classes="empty-glyph" />
+              <TextBlock Classes="section-title" Text="No hay proveedores" TextAlignment="Center" />
+              <TextBlock Classes="section-caption" TextAlignment="Center"
+                         Text="Registre el primero con el formulario o cambie la búsqueda." />
+            </StackPanel>
+            <ItemsControl ItemsSource="{Binding Suppliers}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="pur:SupplierItem">
+                  <Border Classes="table-row">
+                    <Grid ColumnDefinitions="2*,1.4*,110,190" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                      <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <Border Classes="icon-tile">
+                          <icons:FluentIcon Icon="BuildingRetail" />
+                        </Border>
+                        <StackPanel VerticalAlignment="Center" Spacing="3">
+                          <TextBlock Classes="cell-primary" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" />
+                          <TextBlock Classes="cell-secondary" Text="{Binding ContactLabel}" ToolTip.Tip="{Binding Address}"
+                                     IsVisible="{Binding ContactLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        </StackPanel>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                        <TextBlock Classes="cell-code" Text="{Binding IdentificationNumber}" />
+                        <TextBlock Classes="cell-secondary" Text="{Binding IdentificationTypeLabel}" />
+                      </StackPanel>
+                      <Border Grid.Column="2" Classes="status-pill" Classes.positive="{Binding IsActive}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <Ellipse />
+                          <TextBlock Text="{Binding Status}" />
+                        </StackPanel>
+                      </Border>
+                      <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="2"
+                                  IsVisible="{Binding $parent[UserControl].((vm:SuppliersViewModel)DataContext).CanWrite}">
+                        <Button Classes="row-action" CommandParameter="{Binding}"
+                                AutomationProperties.Name="{Binding Name, StringFormat='Editar {0}'}"
+                                Command="{Binding $parent[UserControl].((vm:SuppliersViewModel)DataContext).EditCommand}">
+                          <StackPanel Classes="button-content" Spacing="6">
+                            <icons:FluentIcon Icon="Edit" />
+                            <TextBlock Text="Editar" />
+                          </StackPanel>
+                        </Button>
+                        <Button Classes="row-action neutral" Content="{Binding ToggleLabel}" CommandParameter="{Binding}"
+                                AutomationProperties.Name="{Binding ToggleLabel}"
+                                Command="{Binding $parent[UserControl].((vm:SuppliersViewModel)DataContext).AskToggleCommand}" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <DockPanel IsVisible="{Binding !IsEmpty}">
+          <controls:PaginationBar DockPanel.Dock="Right" CurrentPage="{Binding Page}" TotalPages="{Binding TotalPages}"
+                                  CanGoPrevious="{Binding CanGoPrevious}" CanGoNext="{Binding CanGoNext}"
+                                  PreviousCommand="{Binding PreviousPageCommand}" NextCommand="{Binding NextPageCommand}" />
+          <TextBlock Classes="count-caption" Text="{Binding TotalCount, StringFormat='{}{0:N0} proveedores'}" VerticalAlignment="Center" />
         </DockPanel>
-        <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8" RowDefinitions="Auto,Auto,Auto" RowSpacing="5">
-          <controls:FormField Grid.Row="0" Grid.Column="0" Label="Tipo de identificación" ErrorMessage="{Binding IdentificationTypeError}">
+      </StackPanel>
+
+      <!-- ═════ Formulario lateral ═════ -->
+      <Border Grid.Column="1" Classes="form-card" Width="{StaticResource ErpSideFormWidth}" VerticalAlignment="Top"
+              IsVisible="{Binding CanWrite}" IsEnabled="{Binding !IsBusy}">
+        <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+          <StackPanel Spacing="2" Margin="0,0,0,4">
+            <TextBlock Classes="section-title" Text="{Binding FormTitle}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Classes="section-caption" Text="Los datos de contacto son opcionales." />
+          </StackPanel>
+          <controls:FormField Label="Tipo de identificación" ErrorMessage="{Binding IdentificationTypeError}">
             <controls:FormField.FieldContent>
               <ComboBox ItemsSource="{Binding IdentificationTypes}" SelectedItem="{Binding SelectedIdentificationType}"
                         HorizontalAlignment="Stretch" AutomationProperties.Name="Tipo de identificación">
@@ -36,73 +120,45 @@
               </ComboBox>
             </controls:FormField.FieldContent>
           </controls:FormField>
-          <controls:FormField Grid.Row="0" Grid.Column="1" Label="Número" ErrorMessage="{Binding IdentificationNumberError}">
-            <controls:FormField.FieldContent><TextBox Text="{Binding IdentificationNumber}" /></controls:FormField.FieldContent>
+          <controls:FormField Label="Número" ErrorMessage="{Binding IdentificationNumberError}">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding IdentificationNumber}" PlaceholderText="1790012345001" AutomationProperties.Name="Número de identificación" />
+            </controls:FormField.FieldContent>
           </controls:FormField>
-          <controls:FormField Grid.Row="0" Grid.Column="2" Grid.ColumnSpan="2" Label="Nombre o razón social" ErrorMessage="{Binding NameError}">
-            <controls:FormField.FieldContent><TextBox Text="{Binding Name}" /></controls:FormField.FieldContent>
+          <controls:FormField Label="Nombre o razón social" ErrorMessage="{Binding NameError}">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding Name}" PlaceholderText="Papelera del Valle S.A." AutomationProperties.Name="Nombre del proveedor" />
+            </controls:FormField.FieldContent>
           </controls:FormField>
-          <controls:FormField Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Label="Correo electrónico (opcional)" ErrorMessage="{Binding EmailError}">
-            <controls:FormField.FieldContent><TextBox Text="{Binding Email}" /></controls:FormField.FieldContent>
+          <controls:FormField Label="Correo electrónico" ErrorMessage="{Binding EmailError}">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding Email}" PlaceholderText="ventas@proveedor.com" AutomationProperties.Name="Correo electrónico" />
+            </controls:FormField.FieldContent>
           </controls:FormField>
-          <controls:FormField Grid.Row="1" Grid.Column="2" Label="Teléfono (opcional)">
-            <controls:FormField.FieldContent><TextBox Text="{Binding Phone}" /></controls:FormField.FieldContent>
+          <controls:FormField Label="Teléfono">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding Phone}" PlaceholderText="022345678" AutomationProperties.Name="Teléfono" />
+            </controls:FormField.FieldContent>
           </controls:FormField>
-          <controls:FormField Grid.Row="1" Grid.Column="3" Label="Dirección (opcional)">
-            <controls:FormField.FieldContent><TextBox Text="{Binding Address}" /></controls:FormField.FieldContent>
+          <controls:FormField Label="Dirección">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding Address}" PlaceholderText="Av. 10 de Agosto y Colón" AutomationProperties.Name="Dirección" />
+            </controls:FormField.FieldContent>
           </controls:FormField>
-          <Button Grid.Row="2" Grid.Column="3" Classes="primary" Content="Guardar" Command="{Binding SaveCommand}"
-                  VerticalAlignment="Bottom" IsDefault="True" />
-        </Grid>
-      </StackPanel>
-    </Border>
-
-    <controls:ConfirmationDialog IsVisible="{Binding PendingToggle, Converter={x:Static ObjectConverters.IsNotNull}}"
-                                 Title="Cambiar estado"
-                                 Message="{Binding PendingToggle.Name, StringFormat='¿Cambiar el estado de {0}?'}"
-                                 IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
-                                 ConfirmCommand="{Binding ConfirmToggleCommand}" CancelCommand="{Binding CancelToggleCommand}" />
-
-    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-      <controls:SearchBox Grid.Column="0" SearchText="{Binding Search, Mode=TwoWay}"
-                          PlaceholderText="Buscar por nombre o identificación" ClearCommand="{Binding ClearSearchCommand}" />
-      <CheckBox Grid.Column="1" Content="Incluir inactivos" IsChecked="{Binding IncludeInactive}" />
-      <Button Grid.Column="2" Content="Buscar" Command="{Binding SearchNowCommand}" />
-    </Grid>
-
-    <Border Classes="card">
-      <StackPanel Spacing="4">
-        <Grid ColumnDefinitions="2*,2*,*,2*,2*">
-          <TextBlock Classes="muted" Text="Proveedor" />
-          <TextBlock Grid.Column="1" Classes="muted" Text="Identificación" />
-          <TextBlock Grid.Column="2" Classes="muted" Text="Estado" />
-          <TextBlock Grid.Column="3" Classes="muted" Text="Correo" />
-        </Grid>
-        <controls:EmptyState IsVisible="{Binding IsEmpty}" Title="No hay proveedores" Message="Registre el primer proveedor para esta empresa." />
-        <ItemsControl ItemsSource="{Binding Suppliers}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="pur:SupplierItem">
-              <Grid ColumnDefinitions="2*,2*,*,2*,2*" Margin="0,4">
-                <TextBlock FontWeight="SemiBold" Text="{Binding Name}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="{Binding Identification}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Status}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="3" Text="{Binding Email}" VerticalAlignment="Center" />
-                <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6"
-                            IsVisible="{Binding $parent[UserControl].((vm:SuppliersViewModel)DataContext).CanWrite}">
-                  <Button Content="Editar" CommandParameter="{Binding}"
-                          Command="{Binding $parent[UserControl].((vm:SuppliersViewModel)DataContext).EditCommand}" />
-                  <Button Content="Activar / desactivar" CommandParameter="{Binding}"
-                          Command="{Binding $parent[UserControl].((vm:SuppliersViewModel)DataContext).AskToggleCommand}" />
+          <Border Classes="form-footer">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="{StaticResource ErpSpacingSmall}">
+              <Button Classes="secondary" Content="Cancelar" Command="{Binding NewSupplierCommand}"
+                      IsVisible="{Binding Editing, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              <Button Classes="primary" Command="{Binding SaveCommand}" IsDefault="True">
+                <StackPanel Classes="button-content">
+                  <icons:FluentIcon Icon="Save" />
+                  <TextBlock Text="Guardar" />
                 </StackPanel>
-              </Grid>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </StackPanel>
-    </Border>
-
-    <controls:PaginationBar CurrentPage="{Binding Page}" TotalPages="{Binding TotalPages}"
-                            CanGoPrevious="{Binding CanGoPrevious}" CanGoNext="{Binding CanGoNext}"
-                            PreviousCommand="{Binding PreviousPageCommand}" NextCommand="{Binding NextPageCommand}" />
+              </Button>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+    </Grid>
   </StackPanel>
 </UserControl>

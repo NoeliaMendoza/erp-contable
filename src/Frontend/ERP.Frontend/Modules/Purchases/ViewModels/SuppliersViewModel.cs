@@ -79,6 +79,8 @@ public sealed partial class SuppliersViewModel : ViewModelBase
         });
     }
 
+    partial void OnIncludeInactiveChanged(bool value) => _ = SearchNowCommand.ExecuteAsync(null);
+
     [RelayCommand] private Task SearchNowAsync() { Page = 1; return LoadAsync(); }
     [RelayCommand] private void ClearSearch() => Search = null;
     [RelayCommand] private Task NextPageAsync() { if (Page < TotalPages) { Page++; return LoadAsync(); } return Task.CompletedTask; }

@@ -2,26 +2,102 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ERP.Frontend.Modules.Platform.ViewModels"
              xmlns:api="using:ERP.Frontend.Shared.Api"
+             xmlns:ui="using:ERP.Frontend.Shared.Controls"
+             xmlns:icons="using:FluentIcons.Avalonia"
              x:Class="ERP.Frontend.Modules.Platform.Views.TenantSelectionView"
-             x:DataType="vm:TenantSelectionViewModel">
-  <Border Classes="card" Width="460" HorizontalAlignment="Center" VerticalAlignment="Center">
-    <StackPanel Spacing="12">
-      <TextBlock Classes="h1" Text="{Binding Greeting}" />
-      <TextBlock Classes="muted" Text="Seleccione la empresa con la que desea trabajar:" />
-      <ListBox ItemsSource="{Binding Memberships}" SelectedItem="{Binding Selected}" MaxHeight="300"
-               AutomationProperties.Name="Empresas disponibles">
-        <ListBox.ItemTemplate>
-          <DataTemplate x:DataType="api:Membership">
-            <TextBlock Text="{Binding TenantName}" Padding="4" />
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
-      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-        <Button Content="Volver" Command="{Binding BackCommand}" />
-        <Button Classes="primary" Content="Entrar" Command="{Binding EnterCommand}" IsDefault="True" />
+             x:DataType="vm:TenantSelectionViewModel"
+             Background="{StaticResource ErpSubtleSurfaceBrush}">
+  <UserControl.Resources>
+    <Thickness x:Key="TenantPanelPadding">32</Thickness>
+    <Thickness x:Key="TenantRowPadding">14,10</Thickness>
+    <Thickness x:Key="TenantRowMargin">0,0,0,6</Thickness>
+    <x:Double x:Key="TenantPanelWidth">424</x:Double>
+    <x:Double x:Key="TenantListHeight">232</x:Double>
+    <x:Double x:Key="TenantIconTileSize">32</x:Double>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="ListBox.company-list">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBox.company-list ListBoxItem">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Margin" Value="{StaticResource TenantRowMargin}" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBox.company-list ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
+    </Style>
+    <Style Selector="ListBox.company-list ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource ErpRowHoverBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource ErpPrimarySoftBorderBrush}" />
+    </Style>
+    <Style Selector="ListBox.company-list ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.company-list ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource ErpPrimarySoftBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource ErpFocusBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid ColumnDefinitions="5*,6*">
+    <Border>
+      <Border.Background>
+        <ImageBrush Source="avares://ERP.Frontend/Assets/orvix-login.png" Stretch="UniformToFill" />
+      </Border.Background>
+    </Border>
+
+    <ScrollViewer Grid.Column="1" VerticalAlignment="Center" Padding="{StaticResource TenantPanelPadding}"
+                  HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+                  HorizontalContentAlignment="Stretch">
+      <StackPanel MaxWidth="{StaticResource TenantPanelWidth}" Spacing="{StaticResource ErpSpacingSection}">
+        <ui:OrvixLogo Height="{StaticResource ErpLogoHeight}" />
+        <StackPanel Spacing="{StaticResource ErpSpacingTiny}">
+          <TextBlock IsVisible="{Binding HasCompanies}" Text="Elige una empresa"
+                     FontSize="{StaticResource ErpFontSizeHero}" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <TextBlock IsVisible="{Binding !HasCompanies}" Text="Sin acceso a empresas"
+                     FontSize="{StaticResource ErpFontSizeHero}" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <TextBlock Classes="muted" Text="{Binding AccountEmail}" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <TextBlock IsVisible="{Binding !HasCompanies}" Classes="muted" TextWrapping="Wrap"
+                   Text="Tu cuenta aún no tiene acceso a una empresa. Pide a un administrador que te asigne una." />
+
+        <ListBox Classes="company-list" ItemsSource="{Binding Memberships}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+                 MaxHeight="{StaticResource TenantListHeight}" IsVisible="{Binding HasCompanies}"
+                 IsEnabled="{Binding !IsBusy}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 AutomationProperties.Name="Empresas autorizadas">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="api:Membership">
+              <Grid ColumnDefinitions="Auto,*,20" ColumnSpacing="{StaticResource ErpSpacingMedium}"
+                    Margin="{StaticResource TenantRowPadding}">
+                <Border Width="{StaticResource TenantIconTileSize}" Height="{StaticResource TenantIconTileSize}"
+                        CornerRadius="{StaticResource ErpRadiusSmall}" Background="{StaticResource ErpDashboardMetricBrush}"
+                        VerticalAlignment="Center">
+                  <icons:FluentIcon Icon="Building" Classes="icon-md accent" HorizontalAlignment="Center" />
+                </Border>
+                <TextBlock Grid.Column="1" Text="{Binding TenantName}" FontWeight="SemiBold"
+                           VerticalAlignment="Center" TextWrapping="Wrap" />
+                <icons:FluentIcon Grid.Column="2" Icon="Checkmark" Classes="icon-md"
+                                  IsVisible="{Binding IsSelected, RelativeSource={RelativeSource FindAncestor, AncestorType=ListBoxItem}}"
+                                  Foreground="{StaticResource ErpPrimaryDarkBrush}" VerticalAlignment="Center" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}"
+              IsEnabled="{Binding !IsBusy}">
+          <Button Classes="secondary" Content="Cerrar sesión" Command="{Binding SignOutCommand}" />
+          <Button Grid.Column="1" Classes="primary" Content="Entrar" IsVisible="{Binding HasCompanies}"
+                  Command="{Binding EnterCommand}" IsDefault="True" />
+        </Grid>
+
+        <ui:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}" />
       </StackPanel>
-      <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
-      <TextBlock Classes="error" Text="{Binding ErrorMessage}" IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
-    </StackPanel>
-  </Border>
+    </ScrollViewer>
+  </Grid>
 </UserControl>

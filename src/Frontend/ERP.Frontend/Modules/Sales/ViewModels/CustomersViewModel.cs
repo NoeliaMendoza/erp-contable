@@ -61,6 +61,8 @@ public sealed partial class CustomersViewModel : ViewModelBase
     [ObservableProperty] public partial string? SuccessMessage { get; set; }
     [ObservableProperty] public partial CustomerItem? PendingToggle { get; set; }
 
+    partial void OnIncludeInactiveChanged(bool value) => _ = SearchNowCommand.ExecuteAsync(null);
+
     public string FormTitle => Editing is null ? "Nuevo cliente" : $"Editar {Editing.Name}";
     public bool IsEmpty => TotalCount == 0 && !IsBusy && ErrorMessage is null;
     public string PageLabel => $"Página {Page} de {Math.Max(TotalPages, 1)}";
@@ -76,7 +78,7 @@ public sealed partial class CustomersViewModel : ViewModelBase
                 var lists = await _inventory.ListPriceListsAsync(1, 100, null, isActive: true);
                 foreach (var item in lists.Items)
                 {
-                    PriceLists.Add(new CustomerPriceListOption(item.Id, $"{item.Code} — {item.Name}"));
+                    PriceLists.Add(new CustomerPriceListOption(item.Id, $"{item.Name} ({item.Code})"));
                 }
             });
         }

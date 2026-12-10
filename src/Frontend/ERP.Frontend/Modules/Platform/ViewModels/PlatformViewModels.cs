@@ -9,38 +9,48 @@ using ERP.Frontend.Shell;
 namespace ERP.Frontend.Modules.Platform.ViewModels;
 
 /// <summary>
-/// Inicio de sesión real (PLAT-01): abre el navegador del sistema (OIDC Authorization Code + PKCE) y, al volver,
-/// carga el perfil y las empresas autorizadas. La aplicación nunca ve ni guarda la contraseña.
+/// Inicio de sesión en Orvix y carga del perfil y de las empresas autorizadas.
 /// </summary>
 public sealed partial class LoginViewModel(
-    IAuthenticationService auth, ErpApiClient api, SessionState session, PageFactory pages, Uri apiBaseUrl, string? notice = null)
+    IAuthenticationService auth, ErpApiClient api, SessionState session, PageFactory pages, string? notice = null)
     : ViewModelBase
 {
     private CancellationTokenSource? _signIn;
-
-    public string ApiBaseUrl { get; } = apiBaseUrl.ToString();
 
     /// <summary>Aviso informativo (sesión expirada, inicio cancelado). Los errores van en <see cref="ViewModelBase.ErrorMessage"/>.</summary>
     [ObservableProperty]
     public partial string? Notice { get; set; } = notice;
 
-    /// <summary>El navegador está abierto esperando que el usuario ingrese sus credenciales.</summary>
     [ObservableProperty]
-    public partial bool IsWaitingForBrowser { get; set; }
+    public partial string Email { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string Password { get; set; } = string.Empty;
+    [ObservableProperty]
+    public partial bool ShowPassword { get; set; }
 
     [RelayCommand]
     private async Task SignInAsync()
     {
         ErrorMessage = null;
         Notice = null;
+        var email = Email.Trim();
+        if (email.Length == 0 || Password.Length == 0)
+        {
+            ErrorMessage = "Ingrese su correo y su contraseña.";
+            return;
+        }
+
+        ShowPassword = false;
         IsBusy = true;
-        IsWaitingForBrowser = true;
         using var cts = new CancellationTokenSource();
         _signIn = cts;
         try
         {
-            var result = await auth.SignInAsync(cts.Token);
-            IsWaitingForBrowser = false;
+            var signIn = auth.SignInAsync(email, Password, cts.Token);
+            Password = string.Empty;
+            var result = await signIn;
+            cts.Token.ThrowIfCancellationRequested();
             if (result.Status == SignInStatus.Cancelled)
             {
                 Notice = result.Message ?? "Inicio de sesión cancelado.";
@@ -58,33 +68,37 @@ public sealed partial class LoginViewModel(
             session.SignIn(profile.Email);
             session.SetProfile(profile.DisplayName);
 
-            if (profile.Memberships.Count == 0)
+            var selection = pages.TenantSelection(profile);
+            if (profile.Memberships.Count == 1 && await selection.TryEnterSelectedAsync(cts.Token))
             {
-                ErrorMessage = "El usuario no pertenece a ninguna empresa activa.";
-                await auth.SignOutAsync(CancellationToken.None);
                 return;
             }
 
-            pages.Navigator.NavigateTo(pages.TenantSelection(profile));
+            cts.Token.ThrowIfCancellationRequested();
+            if (auth.IsAuthenticated)
+                pages.Navigator.NavigateTo(selection);
         }
         catch (ApiException ex)
         {
             ErrorMessage = ex.Message;
+            session.SignOut();
             await auth.SignOutAsync(CancellationToken.None);
         }
         catch (OperationCanceledException)
         {
             Notice = "Inicio de sesión cancelado.";
+            session.SignOut();
+            await auth.SignOutAsync(CancellationToken.None);
         }
         finally
         {
             _signIn = null;
-            IsWaitingForBrowser = false;
+            Password = string.Empty;
             IsBusy = false;
         }
     }
 
-    /// <summary>Deja de esperar al navegador (el usuario cerró la pestaña o cambió de opinión).</summary>
+    /// <summary>Cancela el intento en curso.</summary>
     [RelayCommand]
     private void CancelSignIn() => _signIn?.Cancel();
 }
@@ -92,9 +106,9 @@ public sealed partial class LoginViewModel(
 public sealed partial class TenantSelectionViewModel(
     IAuthenticationService auth, ErpApiClient api, SessionState session, PageFactory pages, MyProfile profile) : ViewModelBase
 {
-    public string Greeting { get; } = $"Hola, {profile.DisplayName}";
-
-    public ObservableCollection<Membership> Memberships { get; } = [.. profile.Memberships];
+    public string AccountEmail { get; } = profile.Email;
+    public IReadOnlyList<Membership> Memberships { get; } = profile.Memberships;
+    public bool HasCompanies => Memberships.Count > 0;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(EnterCommand))]
@@ -104,28 +118,46 @@ public sealed partial class TenantSelectionViewModel(
 
     /// <summary>La API valida membresía y permisos de la empresa elegida (403 si no corresponde); aquí solo se selecciona.</summary>
     [RelayCommand(CanExecute = nameof(CanEnter))]
-    private Task EnterAsync() => RunAsync(async () =>
+    private async Task EnterAsync() => await TryEnterSelectedAsync(CancellationToken.None);
+
+    internal async Task<bool> TryEnterSelectedAsync(CancellationToken cancellationToken)
     {
-        session.SelectTenant(Selected!.TenantId, Selected.TenantName);
-        try
+        if (Selected is not { } selected || IsBusy)
+            return false;
+
+        var entered = false;
+        await RunAsync(async () =>
         {
-            var current = await api.GetCurrentTenantAsync();
-            session.SetTenantDetails(current.MyPermissions, current.EnabledFeatures);
-            pages.Navigator.NavigateTo(pages.Shell(current));
-        }
-        catch (ApiException)
-        {
-            session.ClearTenant();
-            throw;
-        }
-    });
+            session.SelectTenant(selected.TenantId, selected.TenantName);
+            try
+            {
+                var current = await api.GetCurrentTenantAsync(cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                session.SetTenantDetails(current.MyPermissions, current.EnabledFeatures);
+                pages.Navigator.NavigateTo(pages.Shell(current));
+                entered = true;
+            }
+            finally
+            {
+                if (!entered)
+                    session.ClearTenant();
+            }
+        });
+        return entered;
+    }
 
     [RelayCommand]
-    private async Task BackAsync()
+    private async Task SignOutAsync()
     {
-        session.SignOut();
-        await auth.SignOutAsync(CancellationToken.None);
-        pages.Navigator.NavigateTo(pages.Login());
+        if (IsBusy)
+            return;
+
+        await RunAsync(async () =>
+        {
+            session.SignOut();
+            await auth.SignOutAsync(CancellationToken.None);
+            pages.Navigator.NavigateTo(pages.Login("Sesión cerrada."));
+        });
     }
 }
 
@@ -158,6 +190,10 @@ public sealed partial class DashboardViewModel : ViewModelBase
     public ObservableCollection<EmissionPoint> EmissionPoints { get; } = [];
 
     public ObservableCollection<AuditEntry> AuditEntries { get; } = [];
+
+    /// <summary>Página visible de la auditoría (la API devuelve todos los eventos del filtro).</summary>
+    public ClientPager<AuditEntry> AuditPage => _auditPage ??= new(AuditEntries, 15);
+    private ClientPager<AuditEntry>? _auditPage;
 
     [ObservableProperty]
     public partial string? SuccessMessage { get; set; }
@@ -394,6 +430,9 @@ public sealed partial class BranchesViewModel : ViewModelBase
     public bool CanManage { get; }
 
     public ObservableCollection<Branch> Branches { get; } = [];
+
+    public ClientPager<Branch> BranchesPage => _branchesPage ??= new(Branches, 15);
+    private ClientPager<Branch>? _branchesPage;
 
     [ObservableProperty]
     public partial string NewCode { get; set; } = string.Empty;

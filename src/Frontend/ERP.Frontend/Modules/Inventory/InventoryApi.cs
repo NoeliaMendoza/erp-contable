@@ -10,11 +10,15 @@ public sealed record UnitItem(Guid Id, string Code, string Name, bool IsActive)
     public string Display => $"{Code} — {Name}";
 
     public string Status => IsActive ? "Activa" : "Inactiva";
+
+    public string ToggleLabel => IsActive ? "Desactivar" : "Activar";
 }
 
 public sealed record CategoryItem(Guid Id, string Name, bool IsActive)
 {
     public string Status => IsActive ? "Activa" : "Inactiva";
+
+    public string ToggleLabel => IsActive ? "Desactivar" : "Activar";
 }
 
 public sealed record SaveKitComponent(Guid ComponentProductId, decimal Quantity);
@@ -123,6 +127,8 @@ public sealed record PriceListRecord(
 {
     public string Status => IsActive ? "Activa" : "Inactiva";
 
+    public string StatusActionLabel => IsActive ? "Desactivar" : "Activar";
+
     public string ValidityLabel => (ValidFrom, ValidTo) switch
     {
         (null, null) => "Vigencia abierta",
@@ -212,6 +218,7 @@ public sealed record ProductItem(
     }
 
     public string Status => IsActive ? "Activo" : "Inactivo";
+    public string StatusActionLabel => IsActive ? "Desactivar" : "Activar";
 }
 
 public sealed record SaveUnit(string Code, string Name);

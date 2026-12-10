@@ -1,7 +1,7 @@
 # Autenticación real (PLAT-01)
 
 Responsable: Reyes · Revisa: Noelia Mendoza.
-Inicio de sesión con **ASP.NET Core Identity + OpenIddict**, flujo **Authorization Code + PKCE** y **navegador del sistema**.
+Inicio de sesión dentro de Orvix con **ASP.NET Core Identity + OpenIddict** y **Authorization Code + PKCE**.
 Sustituye a la cabecera de desarrollo `X-Dev-User` en el escritorio ([ADR-0004](../adr/0004-oidc-identity-openiddict.md)).
 
 ## Cómo funciona
@@ -9,9 +9,8 @@ Sustituye a la cabecera de desarrollo `X-Dev-User` en el escritorio ([ADR-0004](
 ```text
 Avalonia (cliente público, sin secreto)              ERP.Api (emisor OIDC + API)                    PostgreSQL
 ───────────────────────────────────────              ─────────────────────────────                  ──────────
-1. "Iniciar sesión" ─ abre el navegador ──────────▶  /connect/authorize (PKCE S256 obligatorio)
-                                                     └▶ /account/login (correo + contraseña, Identity)  identity.users
-2. Servidor local http://localhost:7890 ◀── código ─ redirección de bucle local (RFC 8252)
+1. Correo y contraseña por HTTPS ────────────────▶  /account/desktop/login (Identity)                 identity.users
+2. Autorización con PKCE S256 ───────────────────▶  /connect/authorize → código y estado
 3. Canje código + code_verifier ─────────────────▶  /connect/token  → access (15 min) + refresh (8 h)  identity.oidc_*
 4. /api/v1/... con Authorization: Bearer ────────▶  Validación local del token (firma, cifrado,
                                                      emisor, audiencia, expiración) → claim sub
@@ -19,13 +18,14 @@ Avalonia (cliente público, sin secreto)              ERP.Api (emisor OIDC + API
 ```
 
 - **El emisor es la propia API** (`https://localhost:7180` en desarrollo). No hay un servidor aparte que arrancar.
-- **La contraseña solo la ve el navegador**; la aplicación de escritorio nunca la recibe.
+- **La contraseña se envía por HTTPS** a Identity y se limpia del formulario al enviarla. La cookie de autorización vive
+  en el cliente HTTP del intento. El escritorio valida la URI de retorno y el estado sin navegar a esa dirección.
 - **Tokens solo en memoria** del escritorio (`OidcAuthenticationService`): al cerrar la aplicación hay que volver a entrar.
   No se escriben en registros, archivos ni Git. Por eso el cliente OpenIddict usa `DisableTokenStorage()` (no hay base
-  local); el `state` del flujo va firmado y cifrado con claves efímeras del proceso.
+  local). El cliente comprueba un `state` aleatorio de un solo intento y canjea el código con el verificador de PKCE.
 - **`X-Tenant-Id` no autoriza por sí solo**: con un token válido, empresa ajena → 403; sin token → 401.
-- **Cada inicio pide credenciales**: la cookie de la página de inicio se borra al emitir el código. Por eso «Cerrar sesión»
-  en la aplicación no deja una sesión reutilizable en el navegador (no hace falta *logout* del proveedor).
+- **Cada inicio pide credenciales**. La API elimina la cookie temporal al emitir el código y la aplicación solicita la
+  revocación del token de renovación al cerrar sesión.
 
 ## Archivos
 
@@ -46,10 +46,11 @@ Avalonia (cliente público, sin secreto)              ERP.Api (emisor OIDC + API
 | Método | Ruta | Uso |
 |---|---|---|
 | GET | `/.well-known/openid-configuration` | Descubrimiento (lo usa el cliente OpenIddict) |
-| GET | `/connect/authorize` | Autorización; sin cookie de inicio redirige a `/account/login` |
+| GET/POST | `/connect/authorize` | Autorización con PKCE. En modo interactivo, sin cookie redirige a `/account/login` |
 | POST | `/connect/token` | Canje del código (con `code_verifier`) y renovación |
 | POST | `/connect/revoke` | Revocación del token de renovación al cerrar sesión |
 | GET/POST | `/account/login` | Página de correo y contraseña (antifalsificación, bloqueo tras 5 intentos durante 5 min) |
+| POST | `/account/desktop/login` | Valida el correo y la contraseña por HTTPS y JSON con el mismo bloqueo de Identity |
 
 Cliente registrado al arrancar la API (`OidcClientRegistrar`): `erp-desktop`, **público** (sin `client_secret`), nativo,
 solo `authorization_code` + `refresh_token`, PKCE obligatorio, redirección `http://localhost:7890/callback/login/local`.
@@ -88,8 +89,7 @@ Requisitos: README pasos 1–3 (SDK 10, Docker, base local o rama Neon propia).
    dotnet run --project src/Frontend/ERP.Frontend
    ```
 
-   «Iniciar sesión» abre el navegador → ingrese p. ej. `ana.admin@demo.local` y la contraseña del paso 1 → vuelva a la
-   aplicación y elija la empresa.
+   Ingrese `ana.admin@demo.local` y la contraseña del paso 1 en la ventana de Orvix. A continuación elija la empresa.
 
 Variables opcionales del escritorio: `ERP_API_BASE_URL` (emisor y API, por defecto `https://localhost:7180/`) y
 `ERP_OIDC_REDIRECT_PORT` (por defecto `7890`; si lo cambia, registre la misma URL en la API con
@@ -106,10 +106,9 @@ Fuera de esos entornos la API se niega a arrancar si alguien lo habilita, y el e
 | Situación | Resultado |
 |---|---|
 | Credenciales correctas | Código → token → `/api/v1/me` → selección de empresa |
-| Contraseña o usuario incorrecto | Mensaje genérico «Correo o contraseña incorrectos.» en el navegador; se puede reintentar |
+| Contraseña o usuario incorrecto | El formulario nativo muestra el rechazo y conserva el correo para el reintento |
 | 5 intentos fallidos | Cuenta bloqueada 5 min (Identity) |
-| «Cancelar» en el navegador | El escritorio recibe `access_denied` → «Inicio de sesión cancelado.» |
-| «Cancelar» en la aplicación o 5 min sin respuesta | Deja de esperar; no hay sesión |
+| «Cancelar» en la aplicación | Finaliza el intento de inicio de sesión |
 | Token a menos de 60 s de vencer | Se renueva **una vez** (una sola renovación aunque haya solicitudes simultáneas) |
 | Renovación rechazada o API responde 401 | La sesión termina **una vez** → pantalla de inicio con «Su sesión expiró»; sin reintentos ni bucles |
 | Cerrar sesión | Se descartan los tokens y se revoca el de renovación (mejor esfuerzo, 5 s) |
@@ -133,16 +132,14 @@ dotnet test --project tests/ERP.UnitTests          # sesión del escritorio: can
 dotnet test --project tests/ERP.IntegrationTests   # requiere Docker: flujo OIDC completo contra PostgreSQL real
 ```
 
-Las de integración hacen el papel del navegador (cookies y antifalsificación reales) y cubren: login con PKCE, credenciales
+Las de integración cubren el acceso nativo y el flujo web (cookies y antifalsificación reales): login con PKCE, credenciales
 rechazadas, usuario inexistente, cancelación, antifalsificación, `returnUrl` externo, autorización sin PKCE, redirección no
 registrada, `code_verifier` incorrecto, nueva solicitud de credenciales, renovación, 401 (sin token, inválido, alterado,
 expirado), 403 (empresa ajena, sin permiso), aislamiento A/B y `X-Dev-User` deshabilitado o fuera de Development.
 
 ## Limitaciones conocidas
 
-- El inicio de sesión real con el escritorio Avalonia y el navegador del sistema se verificó manualmente en Windows 11;
-  macOS y Linux no se probaron.
-- Si el puerto 7890 está ocupado, el escritorio no puede recibir la respuesta: cambie `ERP_OIDC_REDIRECT_PORT` (ver arriba).
+- La URI de retorno registrada incluye el puerto 7890 por defecto. El escritorio valida esa URI en memoria.
 - No hay pantalla para cambiar o recuperar la contraseña, ni administración de usuarios (PLAT-02).
 - Un token de acceso ya emitido sigue siendo válido hasta su expiración (15 min) aunque se revoque la sesión o se desactive
   la cuenta; la renovación sí se bloquea.

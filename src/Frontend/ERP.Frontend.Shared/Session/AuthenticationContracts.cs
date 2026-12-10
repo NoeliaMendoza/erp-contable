@@ -1,7 +1,7 @@
 namespace ERP.Frontend.Shared.Session;
 
 // Contratos de sesión del escritorio (PLAT-01). Los consumen el cliente HTTP común y las pantallas de acceso;
-// la implementación real (OIDC Authorization Code + PKCE con el navegador del sistema) vive detrás de estas
+// la implementación nativa (Authorization Code + PKCE) vive detrás de estas
 // interfaces para que nadie dependa de OpenIddict directamente. Ver docs/contratos-modulos.md › Sesión del escritorio.
 
 /// <summary>Resultado de un intento de inicio de sesión interactivo.</summary>
@@ -10,7 +10,7 @@ public enum SignInStatus
     /// <summary>El usuario se autenticó y hay un token de acceso vigente.</summary>
     Succeeded = 1,
 
-    /// <summary>El usuario canceló (botón Cancelar en el navegador o en la aplicación, o tiempo de espera agotado).</summary>
+    /// <summary>El usuario canceló el inicio de sesión desde la aplicación.</summary>
     Cancelled = 2,
 
     /// <summary>No se pudo completar (servidor caído, error de protocolo, cuenta inactiva...).</summary>
@@ -50,11 +50,11 @@ public interface IAuthenticationService
     bool IsAuthenticated { get; }
 
     /// <summary>
-    /// Abre el navegador del sistema en la página de inicio de sesión del ERP y espera el resultado.
+    /// Valida las credenciales con el servidor del ERP y abre una sesión en la aplicación.
     /// Cancelar el <paramref name="cancellationToken"/> devuelve <see cref="SignInStatus.Cancelled"/>.
     /// Nunca lanza por errores de red o de protocolo: los devuelve como <see cref="SignInStatus.Failed"/>.
     /// </summary>
-    Task<SignInResult> SignInAsync(CancellationToken cancellationToken);
+    Task<SignInResult> SignInAsync(string email, string password, CancellationToken cancellationToken);
 
     /// <summary>Cierre de sesión local: descarta los tokens (y revoca el de renovación si es posible).</summary>
     Task SignOutAsync(CancellationToken cancellationToken);

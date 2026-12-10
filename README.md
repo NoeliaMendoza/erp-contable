@@ -34,6 +34,18 @@ docs/   arquitectura, seguridad, contratos, git, decisiones, backlog, ecuador/, 
 
 Pensada para Windows 10/11 con PowerShell. Tiempo estimado: 20–30 minutos la primera vez.
 
+Con los requisitos instalados, desde la raíz del repositorio puedes iniciar el entorno **local** completo:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\run-local.ps1
+```
+
+El script inicia Docker Desktop si está cerrado y conserva los contenedores existentes de PostgreSQL y Redis.
+Aplica las migraciones, prepara los datos ficticios y abre Orvix cuando la API está lista. Si Windows pide confiar
+en el certificado HTTPS de desarrollo, acepta el aviso. Para ejecutar solo la API, agrega `-ApiOnly`.
+Al cerrar Orvix, el script detiene la API que haya iniciado y deja PostgreSQL y Redis en ejecución.
+Para usar Neon, sigue la opción B y los pasos de ejecución manual de la API y el front.
+
 ### Paso 1 — Instalar requisitos (una vez)
 
 | Herramienta | Para qué | Instalación |
@@ -162,6 +174,16 @@ dotnet run --project src/Backend/ERP.DbMigrator -- migrate seed-dev
 ```
 
 ## Datos de prueba
+
+Para revisar las pantallas con operaciones ficticias, inicia Orvix con Docker y ejecuta en otra terminal:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\seed-demo-local.ps1
+```
+
+La carga agrega clientes, proveedores, productos, compras, ventas, movimientos de inventario, asientos y una cuenta
+bancaria a **Comercial Andina Demo S.A.** en PostgreSQL local. Puedes repetirla sobre la misma base.
+Si Orvix ya estaba abierto, vuelve a iniciar sesión como `ana.admin@demo.local` para actualizar el menú de módulos.
 
 Usuarios ficticios. Inician sesión desde el escritorio con la contraseña local `Seed:DemoPassword`
 (la genera `setup-local.ps1`; vea [docs/modulos/autenticacion.md](docs/modulos/autenticacion.md)):

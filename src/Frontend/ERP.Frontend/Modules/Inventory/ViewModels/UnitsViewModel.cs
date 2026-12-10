@@ -13,12 +13,16 @@ public sealed partial class UnitsViewModel : ViewModelBase
     private const int PageSize = 20;
     private readonly InventoryApi _api;
 
-    public UnitsViewModel(InventoryApi api, SessionState session)
+    public UnitsViewModel(InventoryApi api, SessionState session, InventoryLiveRefresh? live = null)
     {
         _api = api;
+        Live = live ?? new();
         CanWrite = session.Can("inventory.units.write");
         _ = LoadCommand.ExecuteAsync(null);
     }
+
+    /// <summary>Recarga el listado cuando otro usuario cambia el inventario.</summary>
+    public InventoryLiveRefresh Live { get; }
 
     /// <summary>Solo UX: la API rechaza la escritura si no hay permiso.</summary>
     public bool CanWrite { get; }
@@ -88,9 +92,20 @@ public sealed partial class UnitsViewModel : ViewModelBase
             return Task.CompletedTask;
         }
 
-        return RunAsync(async () =>
+        return RunAsync(() => RefreshLiveAsync(CancellationToken.None));
+    }
+
+    internal async Task RefreshLiveAsync(CancellationToken ct)
+    {
         {
-            var result = await _api.ListUnitsAsync(Page, PageSize, Search, IncludeInactive ? null : true);
+            var page = Page;
+            var result = await _api.ListUnitsAsync(page, PageSize, Search, IncludeInactive ? null : true, ct);
+            ct.ThrowIfCancellationRequested();
+            if (page != Page)
+            {
+                return;
+            }
+
             Units.Clear();
             foreach (var unit in result.Items)
             {
@@ -100,7 +115,7 @@ public sealed partial class UnitsViewModel : ViewModelBase
             TotalCount = result.TotalCount;
             TotalPages = result.TotalPages;
             OnPropertyChanged(nameof(IsEmpty));
-        });
+        }
     }
 
     [RelayCommand]

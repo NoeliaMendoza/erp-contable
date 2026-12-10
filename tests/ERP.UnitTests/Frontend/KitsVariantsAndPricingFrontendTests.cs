@@ -475,7 +475,7 @@ public sealed class KitsVariantsAndPricingFrontendTests
         Assert.Null(vm.FormPriceList.Id);
 
         vm.EditCommand.Execute(assigned with { PriceListId = Guid.NewGuid() });
-        Assert.Equal("MAYOR — Mayoristas", vm.FormPriceList.Label);
+        Assert.Equal("Mayoristas (MAYOR)", vm.FormPriceList.Label);
         Assert.DoesNotContain(vm.PriceLists, option => option.Id == vm.FormPriceList.Id);
     }
 

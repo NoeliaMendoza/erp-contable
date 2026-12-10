@@ -6,17 +6,13 @@
              x:Class="ERP.Frontend.Modules.Accounting.Views.BalanceSheetView"
              x:DataType="vm:BalanceSheetViewModel">
   <StackPanel Spacing="16" IsEnabled="{Binding !IsBusy}">
-    <DockPanel>
-      <Button DockPanel.Dock="Right" Content="Actualizar" Command="{Binding LoadCommand}" />
-      <TextBlock Classes="h1" Text="Estado de situación financiera" />
-    </DockPanel>
     <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
                           RetryCommand="{Binding LoadCommand}" />
 
-    <Border Classes="card">
+    <Border Classes="financial-section">
       <StackPanel Spacing="8">
-        <Grid ColumnDefinitions="260,Auto,Auto,*" ColumnSpacing="8">
-          <controls:FormField Label="Fecha de corte (inclusiva)" ErrorMessage="{Binding FilterError}">
+        <Grid ColumnDefinitions="156,Auto,Auto,*" ColumnSpacing="{StaticResource ErpSpacingSmall}">
+          <controls:FormField Label="Fecha de corte" ErrorMessage="{Binding FilterError}">
             <controls:FormField.FieldContent>
               <CalendarDatePicker SelectedDate="{Binding AsOfDate}" HorizontalAlignment="Stretch"
                                   AutomationProperties.Name="Fecha de corte del balance general" />
@@ -24,15 +20,15 @@
           </controls:FormField>
           <Button Grid.Column="1" Classes="primary" Content="Consultar" VerticalAlignment="Bottom"
                   Command="{Binding LoadCommand}" IsDefault="True" />
-          <Button Grid.Column="2" Content="Hoy (Ecuador)" VerticalAlignment="Bottom"
+          <Button Grid.Column="2" Classes="operations-link subtle" Content="Hoy" VerticalAlignment="Bottom"
                   Command="{Binding ClearFiltersCommand}" />
         </Grid>
         <TextBlock Classes="muted small" TextWrapping="Wrap"
-                   Text="Calculado desde el balance de comprobación acumulado hasta la fecha de corte. Separa cuentas de Patrimonio, resultados acumulados anteriores aún no cerrados y resultado del período corriente sin duplicarlos." />
+                   Text="Saldos acumulados hasta la fecha de corte, inclusive." />
       </StackPanel>
     </Border>
 
-    <Border Classes="card" IsVisible="{Binding HasReport}">
+    <Border Classes="financial-section" IsVisible="{Binding HasReport}">
       <StackPanel Spacing="4">
         <TextBlock Classes="h2" Text="{Binding CutOffLabel}" />
         <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding EquationLabel}" />
@@ -42,7 +38,7 @@
     <controls:EmptyState IsVisible="{Binding IsEmpty}" Title="Sin saldos a la fecha de corte"
                          Message="No existen cuentas con saldo distinto de cero hasta la fecha elegida." />
 
-    <Border Classes="card" IsVisible="{Binding HasReport}">
+    <Border Classes="financial-section" IsVisible="{Binding HasReport}">
       <StackPanel Spacing="10">
         <TextBlock Classes="h2" Text="Activo" />
         <ItemsControl ItemsSource="{Binding AssetLines}">
@@ -52,7 +48,7 @@
                 <TextBlock Text="{Binding AccountLabel}" VerticalAlignment="Center" TextWrapping="Wrap" />
                 <TextBlock Grid.Column="1" Classes="muted small" Text="{Binding NatureNote}" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="2" Text="{Binding AmountLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
-                <Button Grid.Column="3" Content="Ver mayor" CommandParameter="{Binding}"
+                <Button Classes="operations-link subtle" Grid.Column="3" Content="Ver mayor" CommandParameter="{Binding}"
                         IsVisible="{Binding $parent[UserControl].((vm:BalanceSheetViewModel)DataContext).CanOpenLedger}"
                         Command="{Binding $parent[UserControl].((vm:BalanceSheetViewModel)DataContext).OpenLedgerCommand}" />
               </Grid>
@@ -66,7 +62,7 @@
       </StackPanel>
     </Border>
 
-    <Border Classes="card" IsVisible="{Binding HasReport}">
+    <Border Classes="financial-section" IsVisible="{Binding HasReport}">
       <StackPanel Spacing="10">
         <TextBlock Classes="h2" Text="Pasivo" />
         <ItemsControl ItemsSource="{Binding LiabilityLines}">
@@ -76,7 +72,7 @@
                 <TextBlock Text="{Binding AccountLabel}" VerticalAlignment="Center" TextWrapping="Wrap" />
                 <TextBlock Grid.Column="1" Classes="muted small" Text="{Binding NatureNote}" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="2" Text="{Binding AmountLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
-                <Button Grid.Column="3" Content="Ver mayor" CommandParameter="{Binding}"
+                <Button Classes="operations-link subtle" Grid.Column="3" Content="Ver mayor" CommandParameter="{Binding}"
                         IsVisible="{Binding $parent[UserControl].((vm:BalanceSheetViewModel)DataContext).CanOpenLedger}"
                         Command="{Binding $parent[UserControl].((vm:BalanceSheetViewModel)DataContext).OpenLedgerCommand}" />
               </Grid>
@@ -90,7 +86,7 @@
       </StackPanel>
     </Border>
 
-    <Border Classes="card" IsVisible="{Binding HasReport}">
+    <Border Classes="financial-section" IsVisible="{Binding HasReport}">
       <StackPanel Spacing="10">
         <TextBlock Classes="h2" Text="Patrimonio" />
         <ItemsControl ItemsSource="{Binding EquityLines}">
@@ -100,7 +96,7 @@
                 <TextBlock Text="{Binding AccountLabel}" VerticalAlignment="Center" TextWrapping="Wrap" />
                 <TextBlock Grid.Column="1" Classes="muted small" Text="{Binding NatureNote}" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="2" Text="{Binding AmountLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
-                <Button Grid.Column="3" Content="Ver mayor" CommandParameter="{Binding}"
+                <Button Classes="operations-link subtle" Grid.Column="3" Content="Ver mayor" CommandParameter="{Binding}"
                         IsVisible="{Binding $parent[UserControl].((vm:BalanceSheetViewModel)DataContext).CanOpenLedger}"
                         Command="{Binding $parent[UserControl].((vm:BalanceSheetViewModel)DataContext).OpenLedgerCommand}" />
               </Grid>
@@ -114,7 +110,7 @@
         <Grid ColumnDefinitions="*,130,Auto" ColumnSpacing="8">
           <TextBlock Classes="muted" Text="Resultado del ejercicio corriente" VerticalAlignment="Center" />
           <TextBlock Grid.Column="1" Text="{Binding Statement.CurrentPeriodNetResultLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
-          <Button Grid.Column="2" Content="Ver estado de resultados"
+          <Button Classes="operations-link subtle" Grid.Column="2" Content="Ver estado de resultados"
                   IsVisible="{Binding CanOpenIncomeStatement}"
                   Command="{Binding OpenCurrentIncomeStatementCommand}" />
         </Grid>

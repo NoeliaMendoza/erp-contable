@@ -3,431 +3,631 @@
              xmlns:vm="using:ERP.Frontend.Modules.Inventory.ViewModels"
              xmlns:inv="using:ERP.Frontend.Modules.Inventory"
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             xmlns:icons="using:FluentIcons.Avalonia"
              x:Class="ERP.Frontend.Modules.Inventory.Views.ProductsView"
              x:DataType="vm:ProductsViewModel">
-  <StackPanel Spacing="16">
-    <DockPanel>
-      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
-        <Button Content="Generar variantes" Command="{Binding OpenVariantGeneratorCommand}" IsVisible="{Binding CanWrite}" />
-        <Button Content="Actualizar" Command="{Binding LoadCommand}" />
-      </StackPanel>
-      <TextBlock Classes="h1" Text="Productos, servicios y kits" />
-    </DockPanel>
-    <TextBlock Classes="muted" TextWrapping="Wrap"
-               Text="Catálogo de artículos, variantes independientes y kits comerciales. Las existencias, valorización y toma física se gestionan por bodega en Existencias." />
+  <UserControl.Styles>
+    <!-- Subsecciones del formulario de ficha -->
+    <Style Selector="Border.form-section">
+      <Setter Property="BorderBrush" Value="{StaticResource ErpDividerBrush}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+      <Setter Property="Padding" Value="0,16,0,0" />
+    </Style>
+    <Style Selector="TextBlock.form-section-title">
+      <Setter Property="FontSize" Value="{StaticResource ErpFontSizeOverline}" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="LetterSpacing" Value="0.6" />
+      <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+      <Setter Property="Margin" Value="0,0,0,10" />
+    </Style>
+  </UserControl.Styles>
 
-    <controls:FeedbackBar IsBusy="{Binding IsBusy}"
+  <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+    <controls:FeedbackBar IsVisible="{Binding HasFeedback}" IsBusy="{Binding IsBusy}"
                           ErrorMessage="{Binding ErrorMessage}"
                           SuccessMessage="{Binding SuccessMessage}"
                           RetryCommand="{Binding LoadCommand}" />
 
-    <!-- Generador de variantes -->
-    <Border Classes="card" IsVisible="{Binding IsVariantGeneratorOpen}">
-      <StackPanel Spacing="8">
-        <DockPanel>
-          <Button DockPanel.Dock="Right" Content="Cerrar" Command="{Binding CloseVariantGeneratorCommand}" />
-          <TextBlock Classes="h2" Text="Generar variantes desde atributos" />
-        </DockPanel>
-        <TextBlock Classes="muted small" TextWrapping="Wrap"
-                   Text="Cada combinación crea un producto independiente con SKU único, datos comerciales propios, existencias y kardex separados." />
-        <Grid ColumnDefinitions="1.2*,2*,1.5*,1.5*" ColumnSpacing="8">
-          <controls:FormField Grid.Column="0" Label="SKU base">
-            <controls:FormField.FieldContent>
-              <TextBox Text="{Binding VariantBaseSku}" PlaceholderText="CAMISA" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <controls:FormField Grid.Column="1" Label="Nombre base">
-            <controls:FormField.FieldContent>
-              <TextBox Text="{Binding VariantBaseName}" PlaceholderText="Camisa Oxford" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <controls:FormField Grid.Column="2" Label="Unidad">
-            <controls:FormField.FieldContent>
-              <ComboBox ItemsSource="{Binding Units}" SelectedItem="{Binding VariantUnit}" HorizontalAlignment="Stretch">
-                <ComboBox.ItemTemplate>
-                  <DataTemplate x:DataType="inv:UnitItem">
-                    <TextBlock Text="{Binding Display}" />
-                  </DataTemplate>
-                </ComboBox.ItemTemplate>
-              </ComboBox>
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <controls:FormField Grid.Column="3" Label="IVA">
-            <controls:FormField.FieldContent>
-              <ComboBox ItemsSource="{Binding VatOptions}" SelectedItem="{Binding VariantVat}" HorizontalAlignment="Stretch">
-                <ComboBox.ItemTemplate>
-                  <DataTemplate x:DataType="inv:VatOption">
-                    <TextBlock Text="{Binding Label}" />
-                  </DataTemplate>
-                </ComboBox.ItemTemplate>
-              </ComboBox>
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-        </Grid>
-        <Grid ColumnDefinitions="1.2*,1.2*,1.5*,Auto,1.5*" ColumnSpacing="8">
-          <controls:FormField Grid.Column="0" Label="Precio base (USD)">
-            <controls:FormField.FieldContent>
-              <TextBox Text="{Binding VariantPriceText}" PlaceholderText="15,00" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <controls:FormField Grid.Column="1" Label="Costo base (opcional)">
-            <controls:FormField.FieldContent>
-              <TextBox Text="{Binding VariantCostText}" PlaceholderText="9,00" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <controls:FormField Grid.Column="2" Label="Categoría">
-            <controls:FormField.FieldContent>
-              <ComboBox ItemsSource="{Binding FormCategories}" SelectedItem="{Binding VariantCategory}" HorizontalAlignment="Stretch">
-                <ComboBox.ItemTemplate>
-                  <DataTemplate x:DataType="vm:CategoryOption">
-                    <TextBlock Text="{Binding Label}" />
-                  </DataTemplate>
-                </ComboBox.ItemTemplate>
-              </ComboBox>
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <CheckBox Grid.Column="3" Content="Controla stock" IsChecked="{Binding VariantTracksInventory}" VerticalAlignment="Bottom" Margin="0,0,0,4" />
-          <controls:FormField Grid.Column="4" Label="Trazabilidad" IsEnabled="{Binding VariantTracksInventory}">
-            <controls:FormField.FieldContent>
-              <ComboBox ItemsSource="{Binding TrackingModes}" SelectedItem="{Binding VariantTrackingMode}" HorizontalAlignment="Stretch">
-                <ComboBox.ItemTemplate>
-                  <DataTemplate x:DataType="vm:TrackingModeOption">
-                    <TextBlock Text="{Binding Label}" />
-                  </DataTemplate>
-                </ComboBox.ItemTemplate>
-              </ComboBox>
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-        </Grid>
-        <Grid ColumnDefinitions="1.5*,2.5*,Auto" ColumnSpacing="8">
-          <controls:FormField Grid.Column="0" Label="Atributo (ej. Talla, Color)">
-            <controls:FormField.FieldContent>
-              <TextBox Text="{Binding NewAxisName}" PlaceholderText="Talla" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <controls:FormField Grid.Column="1" Label="Valores separados por comas">
-            <controls:FormField.FieldContent>
-              <TextBox Text="{Binding NewAxisValuesText}" PlaceholderText="S, M, L" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <Button Grid.Column="2" Content="Agregar atributo" Command="{Binding AddVariantAxisCommand}" VerticalAlignment="Bottom" />
-        </Grid>
-        <ItemsControl ItemsSource="{Binding VariantAxes}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:VariantAxisDraft">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,2">
-                <TextBlock Text="{Binding Display}" VerticalAlignment="Center" />
-                <Button Grid.Column="1" Content="Quitar" CommandParameter="{Binding}"
-                        Command="{Binding $parent[UserControl].((vm:ProductsViewModel)DataContext).RemoveVariantAxisCommand}" />
-              </Grid>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <ItemsControl ItemsSource="{Binding VariantPreviews}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:VariantPreviewRow">
-              <Grid ColumnDefinitions="1.5*,1.4*,2*,1*,1*,1.2*" ColumnSpacing="6" Margin="0,2">
-                <TextBlock Grid.Column="0" Classes="muted small" Text="{Binding AttributesLabel}" VerticalAlignment="Center" />
-                <TextBox Grid.Column="1" Text="{Binding Sku}" PlaceholderText="SKU" />
-                <TextBox Grid.Column="2" Text="{Binding Name}" PlaceholderText="Nombre comercial" />
-                <TextBox Grid.Column="3" Text="{Binding PriceText}" PlaceholderText="Precio" />
-                <TextBox Grid.Column="4" Text="{Binding CostText}" PlaceholderText="Costo" />
-                <TextBox Grid.Column="5" Text="{Binding Barcode}" PlaceholderText="Cód. barras" />
-              </Grid>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <Button Content="Actualizar vista previa" Command="{Binding PreviewVariantsCommand}" />
-          <Button Content="Crear variantes" Command="{Binding GenerateVariantsCommand}" />
-        </StackPanel>
+    <!-- Solo aparece si se pierde la sincronización automática; no hay indicador permanente. -->
+    <Border Classes="inline-notice" HorizontalAlignment="Left"
+            IsVisible="{Binding Live.ConnectionWarning, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}">
+        <icons:FluentIcon Icon="ArrowSync" />
+        <TextBlock Text="{Binding Live.ConnectionWarning}" />
       </StackPanel>
     </Border>
 
-    <!-- Disponibilidad de Kit -->
-    <Border Classes="card" IsVisible="{Binding InspectedKitAvailability, Converter={x:Static ObjectConverters.IsNotNull}}">
-      <StackPanel Spacing="6">
+    <!-- ═════ Generador de variantes ═════ -->
+    <Border x:Name="VariantPanel" Classes="form-card" IsVisible="{Binding IsVariantGeneratorOpen}">
+      <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
         <DockPanel>
-          <Button DockPanel.Dock="Right" Content="Cerrar" Command="{Binding CloseKitAvailabilityCommand}" />
-          <TextBlock Classes="h2" Text="{Binding InspectedKitAvailability.Name, StringFormat='Disponibilidad de kit · {0}'}" />
-        </DockPanel>
-        <Grid ColumnDefinitions="2*,Auto,Auto" ColumnSpacing="12">
-          <ComboBox Grid.Column="0" ItemsSource="{Binding KitWarehouses}" SelectedItem="{Binding SelectedKitWarehouse}" HorizontalAlignment="Stretch">
-            <ComboBox.ItemTemplate>
-              <DataTemplate x:DataType="inv:WarehouseItem">
-                <TextBlock Text="{Binding Display}" />
-              </DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
-          <TextBlock Grid.Column="1" FontWeight="SemiBold" VerticalAlignment="Center"
-                     Text="{Binding InspectedKitAvailability.MaxAvailable, StringFormat='Máximo armable: {0:0} kits'}" />
-          <TextBlock Grid.Column="2" Classes="muted" VerticalAlignment="Center"
-                     Text="{Binding InspectedKitAvailability.EstimatedUnitCost, StringFormat='Costo promedio est.: USD {0:0.0000}'}" />
-        </Grid>
-        <ItemsControl ItemsSource="{Binding InspectedKitAvailability.Components}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="inv:KitComponentAvailabilityItem">
-              <TextBlock Text="{Binding Display}" />
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </StackPanel>
-    </Border>
-
-    <!-- Formulario: ficha del artículo -->
-    <Border Classes="card" IsVisible="{Binding CanWrite}">
-      <StackPanel Spacing="8">
-        <DockPanel>
-          <Button DockPanel.Dock="Right" Content="Cancelar" Command="{Binding NewProductCommand}" />
-          <TextBlock Classes="h2" Text="{Binding FormTitle}" />
+          <Button DockPanel.Dock="Right" Classes="secondary" Command="{Binding CloseVariantGeneratorCommand}" VerticalAlignment="Center">
+            <StackPanel Classes="button-content">
+              <icons:FluentIcon Icon="ChevronLeft" />
+              <TextBlock Text="Volver al catálogo" />
+            </StackPanel>
+          </Button>
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section-title" Text="Generar variantes" />
+            <TextBlock Classes="section-caption"
+                       Text="Cada combinación crea un producto independiente con SKU único, datos comerciales propios, existencias y kardex separados." />
+          </StackPanel>
         </DockPanel>
 
-        <!-- Identificación -->
-        <Grid ColumnDefinitions="1.2*,2*,1.5*" ColumnSpacing="8">
-          <controls:FormField Grid.Column="0" Label="SKU" ErrorMessage="{Binding SkuError}">
-            <controls:FormField.FieldContent>
-              <TextBox Text="{Binding Sku}" PlaceholderText="CUAD-001" AutomationProperties.Name="SKU" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <controls:FormField Grid.Column="1" Label="Nombre" ErrorMessage="{Binding NameError}">
-            <controls:FormField.FieldContent>
-              <TextBox Text="{Binding Name}" PlaceholderText="Cuaderno universitario 100 hojas" AutomationProperties.Name="Nombre del artículo" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <controls:FormField Grid.Column="2" Label="Código de barras (opcional)" ErrorMessage="{Binding BarcodeError}">
-            <controls:FormField.FieldContent>
-              <TextBox Text="{Binding Barcode}" PlaceholderText="7861234567890" AutomationProperties.Name="Código de barras" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-        </Grid>
-
-        <!-- Clasificación -->
-        <Grid ColumnDefinitions="1.2*,2*,2*" ColumnSpacing="8">
-          <controls:FormField Grid.Column="0" Label="Tipo">
-            <controls:FormField.FieldContent>
-              <ComboBox ItemsSource="{Binding FormKinds}" SelectedItem="{Binding FormKind}" HorizontalAlignment="Stretch"
-                        AutomationProperties.Name="Tipo de artículo">
-                <ComboBox.ItemTemplate>
-                  <DataTemplate x:DataType="vm:KindOption">
-                    <TextBlock Text="{Binding Label}" />
-                  </DataTemplate>
-                </ComboBox.ItemTemplate>
-              </ComboBox>
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <controls:FormField Grid.Column="1" Label="Unidad" ErrorMessage="{Binding UnitError}">
-            <controls:FormField.FieldContent>
-              <ComboBox ItemsSource="{Binding Units}" SelectedItem="{Binding FormUnit}" HorizontalAlignment="Stretch"
-                        PlaceholderText="Seleccione una unidad" AutomationProperties.Name="Unidad de medida">
-                <ComboBox.ItemTemplate>
-                  <DataTemplate x:DataType="inv:UnitItem">
-                    <TextBlock Text="{Binding Display}" />
-                  </DataTemplate>
-                </ComboBox.ItemTemplate>
-              </ComboBox>
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <controls:FormField Grid.Column="2" Label="Categoría" ErrorMessage="{Binding CategoryError}">
-            <controls:FormField.FieldContent>
-              <ComboBox ItemsSource="{Binding FormCategories}" SelectedItem="{Binding FormCategory}" HorizontalAlignment="Stretch"
-                        AutomationProperties.Name="Categoría">
-                <ComboBox.ItemTemplate>
-                  <DataTemplate x:DataType="vm:CategoryOption">
-                    <TextBlock Text="{Binding Label}" />
-                  </DataTemplate>
-                </ComboBox.ItemTemplate>
-              </ComboBox>
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-        </Grid>
-
-        <!-- Precio e impuestos -->
-        <Grid ColumnDefinitions="1.2*,1.2*,2*" ColumnSpacing="8">
-          <controls:FormField Grid.Column="0" Label="Precio de venta (USD)" ErrorMessage="{Binding PriceError}">
-            <controls:FormField.FieldContent>
-              <TextBox Text="{Binding PriceText}" PlaceholderText="5,25" AutomationProperties.Name="Precio en dólares" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <controls:FormField Grid.Column="1" Label="Costo (opcional)" Hint="{Binding MarginText}" ErrorMessage="{Binding CostError}">
-            <controls:FormField.FieldContent>
-              <TextBox Text="{Binding CostText}" PlaceholderText="3,20" AutomationProperties.Name="Costo referencial en dólares" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <controls:FormField Grid.Column="2" Label="IVA" ErrorMessage="{Binding VatError}">
-            <controls:FormField.FieldContent>
-              <ComboBox ItemsSource="{Binding VatOptions}" SelectedItem="{Binding FormVat}" HorizontalAlignment="Stretch"
-                        PlaceholderText="Seleccione el tratamiento de IVA" AutomationProperties.Name="Tratamiento de IVA">
-                <ComboBox.ItemTemplate>
-                  <DataTemplate x:DataType="inv:VatOption">
-                    <TextBlock Text="{Binding Label}" />
-                  </DataTemplate>
-                </ComboBox.ItemTemplate>
-              </ComboBox>
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-        </Grid>
-
-        <!-- Inventario: solo productos normales -->
-        <Grid ColumnDefinitions="Auto,1.5*,2*" ColumnSpacing="16" IsVisible="{Binding IsProduct}">
-          <CheckBox Grid.Column="0" Content="Controla inventario (stock)" IsChecked="{Binding TracksInventory}"
-                    VerticalAlignment="Bottom" Margin="0,0,0,4" AutomationProperties.Name="Controla inventario" />
-          <controls:FormField Grid.Column="1" Label="Stock mínimo (opcional)"
-                              ErrorMessage="{Binding MinStockError}"
-                              IsEnabled="{Binding TracksInventory}">
-            <controls:FormField.FieldContent>
-              <TextBox Text="{Binding MinStockText}" PlaceholderText="10" AutomationProperties.Name="Stock mínimo" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <controls:FormField Grid.Column="2" Label="Trazabilidad" IsEnabled="{Binding TracksInventory}">
-            <controls:FormField.FieldContent>
-              <ComboBox ItemsSource="{Binding TrackingModes}" SelectedItem="{Binding SelectedTrackingMode}"
-                        AutomationProperties.Name="Trazabilidad">
-                <ComboBox.ItemTemplate>
-                  <DataTemplate x:DataType="vm:TrackingModeOption">
-                    <TextBlock Text="{Binding Label}" />
-                  </DataTemplate>
-                </ComboBox.ItemTemplate>
-              </ComboBox>
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-        </Grid>
-
-        <!-- Componentes del kit -->
-        <StackPanel Spacing="6" IsVisible="{Binding IsKit}">
-          <DockPanel>
-            <Button DockPanel.Dock="Right" Content="Recargar productos elegibles" Command="{Binding LoadEligibleKitComponentsCommand}" />
-            <TextBlock FontWeight="SemiBold" Text="Componentes del kit (productos normales con control de stock)" VerticalAlignment="Center" />
-          </DockPanel>
-          <Grid ColumnDefinitions="2.5*,1*,Auto" ColumnSpacing="8">
-            <controls:FormField Grid.Column="0" Label="Producto componente" ErrorMessage="{Binding KitComponentsError}">
+        <StackPanel>
+          <TextBlock Classes="form-section-title" Text="DATOS BASE" />
+          <Grid ColumnDefinitions="1.2*,2*,1.5*,1.5*" RowDefinitions="Auto,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}"
+                RowSpacing="{StaticResource ErpSpacingMedium}">
+            <controls:FormField Label="SKU base">
               <controls:FormField.FieldContent>
-                <ComboBox ItemsSource="{Binding EligibleKitComponents}" SelectedItem="{Binding SelectedComponentProduct}" HorizontalAlignment="Stretch">
+                <TextBox Text="{Binding VariantBaseSku}" PlaceholderText="CAMISA" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <controls:FormField Grid.Column="1" Label="Nombre base">
+              <controls:FormField.FieldContent>
+                <TextBox Text="{Binding VariantBaseName}" PlaceholderText="Camisa Oxford" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <controls:FormField Grid.Column="2" Label="Unidad">
+              <controls:FormField.FieldContent>
+                <ComboBox ItemsSource="{Binding Units}" SelectedItem="{Binding VariantUnit}" HorizontalAlignment="Stretch"
+                          PlaceholderText="Seleccione">
                   <ComboBox.ItemTemplate>
-                    <DataTemplate x:DataType="inv:ProductItem">
-                      <TextBlock Text="{Binding Name}" />
+                    <DataTemplate x:DataType="inv:UnitItem">
+                      <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" />
                     </DataTemplate>
                   </ComboBox.ItemTemplate>
                 </ComboBox>
               </controls:FormField.FieldContent>
             </controls:FormField>
-            <controls:FormField Grid.Column="1" Label="Cantidad por kit">
+            <controls:FormField Grid.Column="3" Label="IVA">
               <controls:FormField.FieldContent>
-                <TextBox Text="{Binding ComponentQuantityText}" PlaceholderText="1" />
+                <ComboBox ItemsSource="{Binding VatOptions}" SelectedItem="{Binding VariantVat}" HorizontalAlignment="Stretch"
+                          PlaceholderText="Seleccione">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="inv:VatOption">
+                      <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
               </controls:FormField.FieldContent>
             </controls:FormField>
-            <Button Grid.Column="2" Content="Agregar componente" Command="{Binding AddKitComponentCommand}" VerticalAlignment="Bottom" />
+            <controls:FormField Grid.Row="1" Label="Precio base (USD)">
+              <controls:FormField.FieldContent>
+                <TextBox Text="{Binding VariantPriceText}" PlaceholderText="15,00" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <controls:FormField Grid.Row="1" Grid.Column="1" Label="Costo base (opcional)">
+              <controls:FormField.FieldContent>
+                <TextBox Text="{Binding VariantCostText}" PlaceholderText="9,00" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <controls:FormField Grid.Row="1" Grid.Column="2" Label="Categoría">
+              <controls:FormField.FieldContent>
+                <ComboBox ItemsSource="{Binding FormCategories}" SelectedItem="{Binding VariantCategory}" HorizontalAlignment="Stretch">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:CategoryOption">
+                      <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <controls:FormField Grid.Row="1" Grid.Column="3" Label="Trazabilidad">
+              <controls:FormField.FieldContent>
+                <ComboBox ItemsSource="{Binding TrackingModes}" SelectedItem="{Binding VariantTrackingMode}" HorizontalAlignment="Stretch"
+                          IsEnabled="{Binding VariantTracksInventory}" AutomationProperties.Name="Trazabilidad de las variantes">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:TrackingModeOption">
+                      <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </controls:FormField.FieldContent>
+            </controls:FormField>
           </Grid>
-          <ItemsControl ItemsSource="{Binding FormKitComponents}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:KitComponentDraft">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,2">
-                  <TextBlock Text="{Binding Display}" VerticalAlignment="Center" />
-                  <Button Grid.Column="1" Content="Quitar" CommandParameter="{Binding}"
-                          Command="{Binding $parent[UserControl].((vm:ProductsViewModel)DataContext).RemoveKitComponentCommand}" />
-                </Grid>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
+          <CheckBox Content="Controla stock" IsChecked="{Binding VariantTracksInventory}" Margin="0,12,0,0" />
         </StackPanel>
 
-        <!-- Descripción y guardar -->
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-          <controls:FormField Grid.Column="0" Label="Descripción (opcional, sale en la factura)"
-                              ErrorMessage="{Binding DescriptionError}">
-            <controls:FormField.FieldContent>
-              <TextBox Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="300"
-                       PlaceholderText="Detalle adicional del artículo" AutomationProperties.Name="Descripción" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <Button Grid.Column="1" Classes="primary" Content="Guardar" Command="{Binding SaveCommand}"
-                  VerticalAlignment="Bottom" IsDefault="True" />
-        </Grid>
+        <Border Classes="form-section">
+          <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+            <TextBlock Classes="form-section-title" Margin="0" Text="ATRIBUTOS" />
+            <Grid ColumnDefinitions="1.5*,2.5*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+              <controls:FormField Label="Atributo (ej. Talla, Color)">
+                <controls:FormField.FieldContent>
+                  <TextBox Text="{Binding NewAxisName}" PlaceholderText="Talla" />
+                </controls:FormField.FieldContent>
+              </controls:FormField>
+              <controls:FormField Grid.Column="1" Label="Valores separados por comas">
+                <controls:FormField.FieldContent>
+                  <TextBox Text="{Binding NewAxisValuesText}" PlaceholderText="S, M, L" />
+                </controls:FormField.FieldContent>
+              </controls:FormField>
+              <Button Grid.Column="2" Classes="secondary" Command="{Binding AddVariantAxisCommand}" VerticalAlignment="Bottom">
+                <StackPanel Classes="button-content">
+                  <icons:FluentIcon Icon="Add" />
+                  <TextBlock Text="Agregar atributo" />
+                </StackPanel>
+              </Button>
+            </Grid>
+            <ItemsControl ItemsSource="{Binding VariantAxes}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:VariantAxisDraft">
+                  <Border Classes="status-pill positive" Margin="0,0,8,8" Padding="12,2,4,2">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <TextBlock Text="{Binding Display}" />
+                      <Button Classes="row-action neutral" MinHeight="24" Padding="4" CommandParameter="{Binding}"
+                              ToolTip.Tip="Quitar atributo" AutomationProperties.Name="Quitar atributo"
+                              Command="{Binding $parent[UserControl].((vm:ProductsViewModel)DataContext).RemoveVariantAxisCommand}">
+                        <icons:FluentIcon Icon="Dismiss" Classes="icon-xs" />
+                      </Button>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="data-table" IsVisible="{Binding VariantPreviews.Count}">
+          <StackPanel>
+            <Border Classes="table-head" Padding="16,10">
+              <Grid ColumnDefinitions="1.5*,1.4*,2*,1*,1*,1.2*" ColumnSpacing="8">
+                <TextBlock Text="Combinación" />
+                <TextBlock Grid.Column="1" Text="SKU" />
+                <TextBlock Grid.Column="2" Text="Nombre comercial" />
+                <TextBlock Grid.Column="3" Text="Precio" />
+                <TextBlock Grid.Column="4" Text="Costo" />
+                <TextBlock Grid.Column="5" Text="Cód. barras" />
+              </Grid>
+            </Border>
+            <ItemsControl ItemsSource="{Binding VariantPreviews}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:VariantPreviewRow">
+                  <Border Classes="table-row" Padding="16,6" MinHeight="48">
+                    <Grid ColumnDefinitions="1.5*,1.4*,2*,1*,1*,1.2*" ColumnSpacing="8">
+                      <TextBlock Classes="cell-primary" Text="{Binding AttributesLabel}" />
+                      <TextBox Grid.Column="1" Text="{Binding Sku}" PlaceholderText="SKU" />
+                      <TextBox Grid.Column="2" Text="{Binding Name}" PlaceholderText="Nombre comercial" />
+                      <TextBox Grid.Column="3" Text="{Binding PriceText}" PlaceholderText="Precio" />
+                      <TextBox Grid.Column="4" Text="{Binding CostText}" PlaceholderText="Costo" />
+                      <TextBox Grid.Column="5" Text="{Binding Barcode}" PlaceholderText="Cód. barras" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="form-footer">
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="{StaticResource ErpSpacingSmall}">
+            <Button Classes="secondary" Command="{Binding PreviewVariantsCommand}">
+              <StackPanel Classes="button-content">
+                <icons:FluentIcon Icon="ArrowSync" />
+                <TextBlock Text="Actualizar vista previa" />
+              </StackPanel>
+            </Button>
+            <Button Classes="primary" Content="Crear variantes" Command="{Binding GenerateVariantsCommand}" />
+          </StackPanel>
+        </Border>
       </StackPanel>
     </Border>
 
-    <!-- Confirmación de activar/desactivar -->
-    <controls:ConfirmationDialog IsVisible="{Binding PendingToggle, Converter={x:Static ObjectConverters.IsNotNull}}"
-                                 Title="Cambiar estado"
-                                 Message="{Binding PendingToggle.Sku, StringFormat='¿Cambiar el estado del artículo {0}?'}"
-                                 IsBusy="{Binding IsBusy}"
-                                 ErrorMessage="{Binding ErrorMessage}"
-                                 ConfirmCommand="{Binding ConfirmToggleCommand}"
-                                 CancelCommand="{Binding CancelToggleCommand}" />
-
-    <!-- Filtros -->
-    <Grid ColumnDefinitions="2*,1.2*,1.5*,Auto,Auto" ColumnSpacing="8">
-      <controls:SearchBox Grid.Column="0" SearchText="{Binding Search, Mode=TwoWay}"
-                          PlaceholderText="Buscar por SKU, nombre o código de barras"
-                          ClearCommand="{Binding ClearSearchCommand}" />
-      <ComboBox Grid.Column="1" ItemsSource="{Binding KindFilters}" SelectedItem="{Binding KindFilter}" HorizontalAlignment="Stretch"
-                AutomationProperties.Name="Filtrar por tipo">
-        <ComboBox.ItemTemplate>
-          <DataTemplate x:DataType="vm:KindOption">
-            <TextBlock Text="{Binding Label}" />
-          </DataTemplate>
-        </ComboBox.ItemTemplate>
-      </ComboBox>
-      <ComboBox Grid.Column="2" ItemsSource="{Binding CategoryFilters}" SelectedItem="{Binding CategoryFilter}" HorizontalAlignment="Stretch"
-                IsVisible="{Binding CanReadCategories}" AutomationProperties.Name="Filtrar por categoría">
-        <ComboBox.ItemTemplate>
-          <DataTemplate x:DataType="vm:CategoryOption">
-            <TextBlock Text="{Binding Label}" />
-          </DataTemplate>
-        </ComboBox.ItemTemplate>
-      </ComboBox>
-      <CheckBox Grid.Column="3" Content="Incluir inactivos" IsChecked="{Binding IncludeInactive}" />
-      <Button Grid.Column="4" Content="Buscar" Command="{Binding SearchNowCommand}" />
-    </Grid>
-
-    <!-- Listado -->
-    <Border Classes="card">
-      <StackPanel Spacing="4">
-        <Grid ColumnDefinitions="1.2*,2.4*,*,*,*,*,2.6*">
-          <TextBlock Grid.Column="0" Classes="muted" Text="SKU" />
-          <TextBlock Grid.Column="1" Classes="muted" Text="Nombre · categoría · detalle" />
-          <TextBlock Grid.Column="2" Classes="muted" Text="Tipo" />
-          <TextBlock Grid.Column="3" Classes="muted" Text="Unidad" />
-          <TextBlock Grid.Column="4" Classes="muted" Text="Precio" HorizontalAlignment="Right" />
-          <TextBlock Grid.Column="5" Classes="muted" Text="Estado" Margin="12,0,0,0" />
+    <!-- ═════ Disponibilidad de kit ═════ -->
+    <Border x:Name="AvailabilityPanel" Classes="data-table"
+            IsVisible="{Binding InspectedKitAvailability, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <StackPanel>
+        <DockPanel Margin="20,16">
+          <Button DockPanel.Dock="Right" Classes="secondary" Command="{Binding CloseKitAvailabilityCommand}" VerticalAlignment="Center">
+            <StackPanel Classes="button-content">
+              <icons:FluentIcon Icon="ChevronLeft" />
+              <TextBlock Text="Volver al catálogo" />
+            </StackPanel>
+          </Button>
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section-title" Text="{Binding InspectedKitAvailability.Name, StringFormat='Disponibilidad de kit · {0}'}" />
+            <TextBlock Classes="section-caption" Text="Cuántos kits se pueden armar con las existencias de cada componente." />
+          </StackPanel>
+        </DockPanel>
+        <Grid ColumnDefinitions="320,*,*" ColumnSpacing="{StaticResource ErpSpacingMedium}" Margin="20,0,20,16">
+          <ComboBox ItemsSource="{Binding KitWarehouses}" SelectedItem="{Binding SelectedKitWarehouse}" HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="Bodega">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="inv:WarehouseItem">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}">
+                  <icons:FluentIcon Icon="BuildingRetail" Classes="icon-sm muted" />
+                  <TextBlock Text="{Binding Display}" VerticalAlignment="Center" />
+                </StackPanel>
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <Border Grid.Column="1" Classes="period-submetric">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="operations-metric-label" Text="Máximo armable" />
+              <TextBlock Classes="period-submetric-value"
+                         Text="{Binding InspectedKitAvailability.MaxAvailable, StringFormat='{}{0:0} kits'}" />
+            </StackPanel>
+          </Border>
+          <Border Grid.Column="2" Classes="period-submetric">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="operations-metric-label" Text="Costo promedio estimado" />
+              <TextBlock Classes="period-submetric-value"
+                         Text="{Binding InspectedKitAvailability.EstimatedUnitCost, StringFormat='USD {0:N4}'}" />
+            </StackPanel>
+          </Border>
         </Grid>
-        <controls:EmptyState IsVisible="{Binding IsEmpty}"
-                             Title="No hay artículos"
-                             Message="No hay artículos con estos filtros. Cree el primero con el formulario (necesita al menos una unidad activa)." />
-        <ItemsControl ItemsSource="{Binding Products}">
+        <Border Classes="table-head" BorderThickness="0,1,0,1">
+          <TextBlock Text="Componentes" />
+        </Border>
+        <ItemsControl ItemsSource="{Binding InspectedKitAvailability.Components}">
           <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="inv:ProductItem">
-              <Grid ColumnDefinitions="1.2*,2.4*,*,*,*,*,2.6*" Margin="0,4">
-                <TextBlock Grid.Column="0" FontWeight="SemiBold" Text="{Binding Sku}" VerticalAlignment="Center" />
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
-                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Classes="muted small" Text="{Binding SubtitleLabel}" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-                <TextBlock Grid.Column="2" Text="{Binding KindLabel}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="3" Text="{Binding UnitCode}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="4" Text="{Binding Price, StringFormat='{}{0:C2}'}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="5" Classes="muted" Text="{Binding Status}" VerticalAlignment="Center" Margin="12,0,0,0" />
-                <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="6">
-                  <Button Content="Disponibilidad" CommandParameter="{Binding}" IsVisible="{Binding IsKit}"
-                          Command="{Binding $parent[UserControl].((vm:ProductsViewModel)DataContext).CheckKitAvailabilityCommand}" />
-                  <Button Content="Editar" CommandParameter="{Binding}"
-                          IsVisible="{Binding $parent[UserControl].((vm:ProductsViewModel)DataContext).CanWrite}"
-                          Command="{Binding $parent[UserControl].((vm:ProductsViewModel)DataContext).EditCommand}" />
-                  <Button Content="Activar / desactivar" CommandParameter="{Binding}"
-                          IsVisible="{Binding $parent[UserControl].((vm:ProductsViewModel)DataContext).CanWrite}"
-                          Command="{Binding $parent[UserControl].((vm:ProductsViewModel)DataContext).AskToggleCommand}" />
-                </StackPanel>
-              </Grid>
+            <DataTemplate x:DataType="inv:KitComponentAvailabilityItem">
+              <Border Classes="table-row" MinHeight="44">
+                <TextBlock Classes="cell" Text="{Binding Display}" TextWrapping="Wrap" />
+              </Border>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
       </StackPanel>
     </Border>
 
-    <controls:PaginationBar CurrentPage="{Binding Page}"
-                            TotalPages="{Binding TotalPages}"
-                            CanGoPrevious="{Binding CanGoPrevious}"
-                            CanGoNext="{Binding CanGoNext}"
-                            PreviousCommand="{Binding PreviousPageCommand}"
-                            NextCommand="{Binding NextPageCommand}" />
+    <!-- ═════ Ficha del artículo ═════ -->
+    <Grid IsVisible="{Binding IsEditorOpen}">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MaxWidth="1040" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <Border x:Name="EditorPanel" Classes="form-card" IsEnabled="{Binding !IsBusy}">
+        <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section-title" Text="{Binding FormTitle}" />
+            <TextBlock Classes="section-caption" Text="Los campos marcados como opcionales pueden dejarse vacíos." />
+          </StackPanel>
+
+          <!-- Identificación -->
+          <StackPanel>
+            <TextBlock Classes="form-section-title" Text="IDENTIFICACIÓN" />
+            <Grid ColumnDefinitions="1.2*,2*,1.5*" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+              <controls:FormField Label="SKU" ErrorMessage="{Binding SkuError}">
+                <controls:FormField.FieldContent>
+                  <TextBox x:Name="SkuField" Text="{Binding Sku}" PlaceholderText="CUAD-001" AutomationProperties.Name="SKU" />
+                </controls:FormField.FieldContent>
+              </controls:FormField>
+              <controls:FormField Grid.Column="1" Label="Nombre" ErrorMessage="{Binding NameError}">
+                <controls:FormField.FieldContent>
+                  <TextBox Text="{Binding Name}" PlaceholderText="Cuaderno universitario 100 hojas" AutomationProperties.Name="Nombre del artículo" />
+                </controls:FormField.FieldContent>
+              </controls:FormField>
+              <controls:FormField Grid.Column="2" Label="Código de barras (opcional)" ErrorMessage="{Binding BarcodeError}">
+                <controls:FormField.FieldContent>
+                  <TextBox Text="{Binding Barcode}" PlaceholderText="7861234567890" AutomationProperties.Name="Código de barras" />
+                </controls:FormField.FieldContent>
+              </controls:FormField>
+            </Grid>
+          </StackPanel>
+
+          <!-- Clasificación -->
+          <Border Classes="form-section">
+            <StackPanel>
+              <TextBlock Classes="form-section-title" Text="CLASIFICACIÓN" />
+              <Grid ColumnDefinitions="1.2*,2*,2*" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                <controls:FormField Label="Tipo">
+                  <controls:FormField.FieldContent>
+                    <ComboBox ItemsSource="{Binding FormKinds}" SelectedItem="{Binding FormKind}" HorizontalAlignment="Stretch"
+                              AutomationProperties.Name="Tipo de artículo">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:KindOption">
+                          <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </controls:FormField.FieldContent>
+                </controls:FormField>
+                <controls:FormField Grid.Column="1" Label="Unidad" ErrorMessage="{Binding UnitError}">
+                  <controls:FormField.FieldContent>
+                    <ComboBox ItemsSource="{Binding Units}" SelectedItem="{Binding FormUnit}" HorizontalAlignment="Stretch"
+                              PlaceholderText="Seleccione una unidad" AutomationProperties.Name="Unidad de medida">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="inv:UnitItem">
+                          <TextBlock Text="{Binding Display}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </controls:FormField.FieldContent>
+                </controls:FormField>
+                <controls:FormField Grid.Column="2" Label="Categoría" ErrorMessage="{Binding CategoryError}">
+                  <controls:FormField.FieldContent>
+                    <ComboBox ItemsSource="{Binding FormCategories}" SelectedItem="{Binding FormCategory}" HorizontalAlignment="Stretch"
+                              AutomationProperties.Name="Categoría">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CategoryOption">
+                          <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </controls:FormField.FieldContent>
+                </controls:FormField>
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- Precio e impuestos -->
+          <Border Classes="form-section">
+            <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
+              <TextBlock Classes="form-section-title" Margin="0,0,0,2" Text="PRECIO E IMPUESTOS" />
+              <Grid ColumnDefinitions="1.2*,1.2*,2*" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                <controls:FormField Label="Precio de venta (USD)" ErrorMessage="{Binding PriceError}">
+                  <controls:FormField.FieldContent>
+                    <TextBox Text="{Binding PriceText}" PlaceholderText="5,25" AutomationProperties.Name="Precio en dólares" />
+                  </controls:FormField.FieldContent>
+                </controls:FormField>
+                <controls:FormField Grid.Column="1" Label="Costo (opcional)" ErrorMessage="{Binding CostError}">
+                  <controls:FormField.FieldContent>
+                    <TextBox Text="{Binding CostText}" PlaceholderText="3,20" AutomationProperties.Name="Costo referencial en dólares" />
+                  </controls:FormField.FieldContent>
+                </controls:FormField>
+                <controls:FormField Grid.Column="2" Label="IVA" ErrorMessage="{Binding VatError}">
+                  <controls:FormField.FieldContent>
+                    <ComboBox ItemsSource="{Binding VatOptions}" SelectedItem="{Binding FormVat}" HorizontalAlignment="Stretch"
+                              PlaceholderText="Seleccione el tratamiento de IVA" AutomationProperties.Name="Tratamiento de IVA">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="inv:VatOption">
+                          <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </controls:FormField.FieldContent>
+                </controls:FormField>
+              </Grid>
+              <Border Classes="hint-box" HorizontalAlignment="Left"
+                      IsVisible="{Binding MarginText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}">
+                  <icons:FluentIcon Icon="Info" />
+                  <TextBlock Text="{Binding MarginText}" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </Border>
+
+          <!-- Inventario: solo productos normales -->
+          <Border Classes="form-section" IsVisible="{Binding IsProduct}">
+            <StackPanel>
+              <TextBlock Classes="form-section-title" Text="INVENTARIO" />
+              <Grid ColumnDefinitions="Auto,1.5*,2*" ColumnSpacing="{StaticResource ErpSpacingLarge}">
+                <CheckBox Content="Controla inventario (stock)" IsChecked="{Binding TracksInventory}"
+                          VerticalAlignment="Bottom" Margin="0,0,0,6" AutomationProperties.Name="Controla inventario" />
+                <controls:FormField Grid.Column="1" Label="Stock mínimo (opcional)"
+                                    ErrorMessage="{Binding MinStockError}"
+                                    IsEnabled="{Binding TracksInventory}">
+                  <controls:FormField.FieldContent>
+                    <TextBox Text="{Binding MinStockText}" PlaceholderText="10" AutomationProperties.Name="Stock mínimo" />
+                  </controls:FormField.FieldContent>
+                </controls:FormField>
+                <controls:FormField Grid.Column="2" Label="Trazabilidad" IsEnabled="{Binding TracksInventory}">
+                  <controls:FormField.FieldContent>
+                    <ComboBox ItemsSource="{Binding TrackingModes}" SelectedItem="{Binding SelectedTrackingMode}" HorizontalAlignment="Stretch"
+                              AutomationProperties.Name="Trazabilidad">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TrackingModeOption">
+                          <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </controls:FormField.FieldContent>
+                </controls:FormField>
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- Componentes del kit -->
+          <Border Classes="form-section" IsVisible="{Binding IsKit}">
+            <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+              <StackPanel Spacing="2">
+                  <TextBlock Classes="form-section-title" Margin="0" Text="COMPONENTES DEL KIT" />
+                  <TextBlock Classes="section-caption" Text="Solo productos normales con control de stock." />
+                </StackPanel>
+              <Grid ColumnDefinitions="2.5*,1*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                <controls:FormField Label="Producto componente" ErrorMessage="{Binding KitComponentsError}">
+                  <controls:FormField.FieldContent>
+                    <ComboBox ItemsSource="{Binding EligibleKitComponents}" SelectedItem="{Binding SelectedComponentProduct}"
+                              HorizontalAlignment="Stretch" PlaceholderText="Seleccione un producto">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="inv:ProductItem">
+                          <TextBlock Text="{Binding Name}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </controls:FormField.FieldContent>
+                </controls:FormField>
+                <controls:FormField Grid.Column="1" Label="Cantidad por kit">
+                  <controls:FormField.FieldContent>
+                    <TextBox Text="{Binding ComponentQuantityText}" PlaceholderText="1" />
+                  </controls:FormField.FieldContent>
+                </controls:FormField>
+                <Button Grid.Column="2" Classes="secondary" Command="{Binding AddKitComponentCommand}" VerticalAlignment="Bottom">
+                  <StackPanel Classes="button-content">
+                    <icons:FluentIcon Icon="Add" />
+                    <TextBlock Text="Agregar" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+              <Border Classes="data-table" IsVisible="{Binding FormKitComponents.Count}">
+                <ItemsControl ItemsSource="{Binding FormKitComponents}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:KitComponentDraft">
+                      <Border Classes="table-row" MinHeight="44" Padding="16,6">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSmall}">
+                          <TextBlock Classes="cell" Text="{Binding Display}" TextWrapping="Wrap" />
+                          <Button Grid.Column="1" Classes="row-action neutral" CommandParameter="{Binding}"
+                                  ToolTip.Tip="Quitar componente" AutomationProperties.Name="Quitar componente"
+                                  Command="{Binding $parent[UserControl].((vm:ProductsViewModel)DataContext).RemoveKitComponentCommand}">
+                            <icons:FluentIcon Icon="Delete" />
+                          </Button>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Border>
+            </StackPanel>
+          </Border>
+
+          <!-- Descripción -->
+          <Border Classes="form-section">
+            <controls:FormField Label="Descripción para la factura (opcional)" ErrorMessage="{Binding DescriptionError}">
+              <controls:FormField.FieldContent>
+                <TextBox Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="300" MinHeight="72"
+                         VerticalContentAlignment="Top"
+                         PlaceholderText="Detalle adicional del artículo" AutomationProperties.Name="Descripción" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+          </Border>
+
+          <Border Classes="form-footer">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="{StaticResource ErpSpacingSmall}">
+              <Button Classes="secondary" Content="Cancelar" Command="{Binding CancelEditCommand}" />
+              <Button Classes="primary" Command="{Binding SaveCommand}" IsDefault="True">
+                <StackPanel Classes="button-content">
+                  <icons:FluentIcon Icon="Save" />
+                  <TextBlock Text="Guardar" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- ═════ Catálogo ═════ -->
+    <StackPanel x:Name="CatalogPanel" IsVisible="{Binding IsCatalogVisible}" Spacing="{StaticResource ErpSpacingLarge}">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}">
+          <Button Classes="secondary" Command="{Binding OpenVariantGeneratorCommand}" IsVisible="{Binding CanWrite}">
+            <StackPanel Classes="button-content">
+              <icons:FluentIcon Icon="Apps" />
+              <TextBlock Text="Generar variantes" />
+            </StackPanel>
+          </Button>
+          <Button Classes="primary" Command="{Binding NewProductCommand}" IsVisible="{Binding CanWrite}">
+            <StackPanel Classes="button-content">
+              <icons:FluentIcon Icon="Add" />
+              <TextBlock Text="Nuevo artículo" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+        <TextBlock Classes="page-lead" Margin="0,0,16,0"
+                   Text="Productos, servicios y kits que se compran y venden. Defina precios, impuestos y control de stock." />
+      </DockPanel>
+
+      <Grid ColumnDefinitions="3*,1.2*,1.55*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}" IsEnabled="{Binding !IsBusy}">
+        <controls:SearchBox x:Name="SearchField" SearchText="{Binding Search, Mode=TwoWay}"
+                            PlaceholderText="Buscar por SKU, nombre o código de barras"
+                            SearchCommand="{Binding SearchNowCommand}" ClearCommand="{Binding ClearSearchCommand}" />
+        <ComboBox Grid.Column="1" ItemsSource="{Binding KindFilters}" SelectedItem="{Binding KindFilter}"
+                  HorizontalAlignment="Stretch" AutomationProperties.Name="Filtrar por tipo" ToolTip.Tip="Tipo">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:KindOption">
+              <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <ComboBox Grid.Column="2" ItemsSource="{Binding CategoryFilters}" SelectedItem="{Binding CategoryFilter}"
+                  HorizontalAlignment="Stretch" IsVisible="{Binding CanReadCategories}" AutomationProperties.Name="Filtrar por categoría"
+                  ToolTip.Tip="Categoría">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:CategoryOption">
+              <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Label}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <CheckBox Grid.Column="3" Content="Incluir inactivos" IsChecked="{Binding IncludeInactive}" VerticalAlignment="Center" />
+      </Grid>
+
+      <Border Classes="data-table">
+        <StackPanel>
+          <Border Classes="table-head" IsVisible="{Binding Products.Count}">
+            <Grid ColumnDefinitions="130,*,110,120,126,210" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+              <TextBlock Text="SKU" />
+              <TextBlock Grid.Column="1" Text="Artículo" />
+              <TextBlock Grid.Column="2" Text="Tipo" />
+              <TextBlock Grid.Column="3" Text="Precio (USD)" TextAlignment="Right" />
+              <TextBlock Grid.Column="4" Text="Estado" Margin="16,0,0,0" />
+              <TextBlock Grid.Column="5" Text="Acciones" TextAlignment="Right" />
+            </Grid>
+          </Border>
+
+          <StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" Margin="24,36"
+                      Spacing="{StaticResource ErpSpacingSmall}">
+            <icons:FluentIcon Icon="Box" Classes="empty-glyph" />
+            <TextBlock Classes="section-title" Text="No se encontraron artículos" TextAlignment="Center" />
+            <TextBlock Classes="section-caption" Text="Cambia los filtros para ampliar la búsqueda." TextAlignment="Center" />
+            <Button Classes="secondary" Command="{Binding ClearFiltersCommand}" Content="Restablecer filtros"
+                    HorizontalAlignment="Center" Margin="0,8,0,0" />
+          </StackPanel>
+          <ItemsControl ItemsSource="{Binding Products}" IsEnabled="{Binding !IsBusy}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="inv:ProductItem">
+                <Border Classes="table-row">
+                  <Grid ColumnDefinitions="130,*,110,120,126,210" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                    <TextBlock Classes="cell-code" Text="{Binding Sku}" ToolTip.Tip="{Binding Sku}" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                      <TextBlock Classes="cell-primary" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" />
+                      <TextBlock Classes="cell-secondary" Text="{Binding SubtitleLabel}" ToolTip.Tip="{Binding SubtitleLabel}"
+                                 IsVisible="{Binding SubtitleLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="3">
+                      <TextBlock Classes="cell" Text="{Binding KindLabel}" />
+                      <TextBlock Classes="cell-secondary" Text="{Binding UnitCode}" ToolTip.Tip="{Binding UnitName}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="3" Classes="cell-number" FontWeight="SemiBold" Text="{Binding Price, StringFormat='{}{0:N2}'}"
+                               ToolTip.Tip="{Binding Price, StringFormat='USD {0:N2}'}" />
+                    <Border Grid.Column="4" Classes="status-pill" Classes.positive="{Binding IsActive}" Margin="16,0,0,0">
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <Ellipse />
+                        <TextBlock Text="{Binding Status}" />
+                      </StackPanel>
+                    </Border>
+                    <StackPanel Grid.Column="5" Orientation="Horizontal" HorizontalAlignment="Right"
+                                VerticalAlignment="Center" Spacing="2">
+                      <Button Classes="row-action neutral" CommandParameter="{Binding}" IsVisible="{Binding IsKit}"
+                              ToolTip.Tip="Disponibilidad del kit" AutomationProperties.Name="Disponibilidad del kit"
+                              Command="{Binding $parent[UserControl].((vm:ProductsViewModel)DataContext).CheckKitAvailabilityCommand}">
+                        <icons:FluentIcon Icon="BoxMultiple" />
+                      </Button>
+                      <Button Classes="row-action" CommandParameter="{Binding}"
+                              ToolTip.Tip="Editar artículo" AutomationProperties.Name="{Binding Sku, StringFormat='Editar {0}'}"
+                              IsVisible="{Binding $parent[UserControl].((vm:ProductsViewModel)DataContext).CanWrite}"
+                              Command="{Binding $parent[UserControl].((vm:ProductsViewModel)DataContext).EditCommand}">
+                        <StackPanel Classes="button-content" Spacing="6">
+                          <icons:FluentIcon Icon="Edit" />
+                          <TextBlock Text="Editar" />
+                        </StackPanel>
+                      </Button>
+                      <Button Classes="row-action neutral" Content="{Binding StatusActionLabel}" Click="ChangeStatus"
+                              AutomationProperties.Name="{Binding StatusActionLabel}"
+                              IsVisible="{Binding $parent[UserControl].((vm:ProductsViewModel)DataContext).CanWrite}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <DockPanel IsVisible="{Binding Products.Count}">
+        <controls:PaginationBar DockPanel.Dock="Right" IsEnabled="{Binding !IsBusy}"
+                                CurrentPage="{Binding Page}" TotalPages="{Binding TotalPages}"
+                                CanGoPrevious="{Binding CanGoPrevious}" CanGoNext="{Binding CanGoNext}"
+                                PreviousCommand="{Binding PreviousPageCommand}" NextCommand="{Binding NextPageCommand}" />
+        <TextBlock Classes="count-caption" Text="{Binding TotalCount, StringFormat='{}{0:N0} artículos'}" />
+      </DockPanel>
+    </StackPanel>
   </StackPanel>
 </UserControl>

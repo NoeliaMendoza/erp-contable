@@ -58,6 +58,9 @@ public sealed partial class PurchasesViewModel : ViewModelBase
     [ObservableProperty] public partial int TotalCount { get; set; }
     [ObservableProperty] public partial PurchaseItem? PendingConfirmation { get; set; }
 
+    /// <summary>Compra cuyo detalle de artículos se muestra bajo el historial.</summary>
+    [ObservableProperty] public partial PurchaseItem? ViewingPurchase { get; set; }
+
     public decimal DraftTotal => Lines.Sum(line => line.LineCost);
     public bool IsEmpty => CanRead && TotalCount == 0 && !IsBusy;
     public bool CanGoPrevious => Page > 1;
@@ -258,6 +261,7 @@ public sealed partial class PurchasesViewModel : ViewModelBase
             var confirmed = await _purchases.ConfirmPurchaseAsync(purchase.Id);
             var index = Purchases.IndexOf(purchase);
             if (index >= 0) Purchases[index] = confirmed;
+            if (ViewingPurchase?.Id == confirmed.Id) ViewingPurchase = confirmed;
             SuccessMessage = $"Recepción {confirmed.Number} confirmada por USD {confirmed.TotalCost:0.00}.";
         });
     }
@@ -280,6 +284,7 @@ public sealed partial class PurchasesViewModel : ViewModelBase
         return RunAsync(async () =>
         {
             var result = await _purchases.ListPurchasesAsync(Page, PageSize, Search, null);
+            ViewingPurchase = null;
             Purchases.Clear();
             foreach (var purchase in result.Items) Purchases.Add(purchase);
             TotalCount = result.TotalCount;
@@ -289,6 +294,11 @@ public sealed partial class PurchasesViewModel : ViewModelBase
     }
 
     [RelayCommand] private Task SearchNowAsync() => GoToPageAsync(1);
+    [RelayCommand] private Task ClearSearchAsync() { Search = null; return GoToPageAsync(1); }
+
+    [RelayCommand]
+    private void ViewPurchase(PurchaseItem? purchase) =>
+        ViewingPurchase = purchase is null || ViewingPurchase?.Id == purchase.Id ? null : purchase;
     [RelayCommand] private Task PreviousPageAsync() => CanGoPrevious ? GoToPageAsync(Page - 1) : Task.CompletedTask;
     [RelayCommand] private Task NextPageAsync() => CanGoNext ? GoToPageAsync(Page + 1) : Task.CompletedTask;
 
@@ -303,7 +313,7 @@ public sealed partial class PurchasesViewModel : ViewModelBase
 public sealed record PurchaseDraftLine(ProductItem Product, decimal Quantity, decimal UnitCost,
     IReadOnlyList<PurchaseLotRequest>? Lots = null, IReadOnlyList<string>? SerialNumbers = null)
 {
-    public string LotSummary => string.Join(" · ", (Lots ?? []).Select(lot => $"{lot.LotCode} × {lot.Quantity:0.####}"));
+    public string LotSummary => string.Join(", ", (Lots ?? []).Select(lot => $"{lot.LotCode} × {lot.Quantity:0.####}"));
 
     public decimal LineCost => decimal.Round(Quantity * UnitCost, 2, MidpointRounding.AwayFromZero);
 }

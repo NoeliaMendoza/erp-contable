@@ -48,6 +48,16 @@ public sealed partial class DocumentCorrectionViewModel(bool needsSupplierRefere
     [ObservableProperty] public partial bool IsOpen { get; set; }
     [ObservableProperty] public partial bool AwaitingResult { get; set; }
     [ObservableProperty] public partial string? ResultMessage { get; set; }
+
+    /// <summary>Solo ocupa espacio cuando hay formulario abierto o algún mensaje.</summary>
+    public bool HasContent => IsOpen || IsBusy || ErrorMessage is not null || ResultMessage is not null;
+
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is nameof(IsOpen) or nameof(IsBusy) or nameof(ErrorMessage) or nameof(ResultMessage))
+            OnPropertyChanged(nameof(HasContent));
+    }
     [ObservableProperty] public partial IReadOnlyList<CorrectionLineInput> Lines { get; set; } = [];
 
     public void Open(Guid id, string number, DateOnly documentDate, IReadOnlyList<CorrectionLineInput> lines)

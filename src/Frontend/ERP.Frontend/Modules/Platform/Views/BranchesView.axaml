@@ -41,7 +41,7 @@
 
     <Border Classes="card">
       <StackPanel Spacing="12">
-        <ItemsControl ItemsSource="{Binding Branches}" IsVisible="{Binding HasBranches}">
+        <ItemsControl ItemsSource="{Binding BranchesPage.Items}" IsVisible="{Binding HasBranches}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="api:Branch">
               <Grid ColumnDefinitions="120,*,120,120" Margin="0,4">
@@ -55,6 +55,9 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
+        <controls:PaginationBar HorizontalAlignment="Right" CurrentPage="{Binding BranchesPage.Page}" TotalPages="{Binding BranchesPage.TotalPages}"
+                                CanGoPrevious="{Binding BranchesPage.CanGoPrevious}" CanGoNext="{Binding BranchesPage.CanGoNext}"
+                                PreviousCommand="{Binding BranchesPage.PreviousCommand}" NextCommand="{Binding BranchesPage.NextCommand}" />
         <controls:EmptyState Title="No hay sucursales"
                              Message="Registre la primera sucursal o cambie el texto de búsqueda."
                              IsVisible="{Binding IsEmpty}" />

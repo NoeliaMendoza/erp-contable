@@ -256,7 +256,7 @@ public sealed class PurchasesFrontendTests
         vm.AddLineCommand.Execute(null);
         var lotLine = Assert.Single(vm.Lines);
         Assert.Equal(3m, lotLine.Quantity);
-        Assert.Equal("L-01 × 2 · L-02 × 1", lotLine.LotSummary);
+        Assert.Equal("L-01 × 2, L-02 × 1", lotLine.LotSummary);
 
         vm.SelectedProduct = vm.Products.Single(p => p.TracksSerials);
         vm.QuantityText = "2";

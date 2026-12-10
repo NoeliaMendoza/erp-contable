@@ -19,10 +19,11 @@ public sealed partial class SalesViewModel : ViewModelBase
     private int _priceQuoteVersion;
     private string _deliveryIdempotencyKey = Guid.CreateVersion7().ToString();
 
-    public SalesViewModel(SalesApi api, InventoryApi inventory, SessionState session)
+    public SalesViewModel(SalesApi api, InventoryApi inventory, SessionState session, SalesListFilter? filter = null)
     {
         _api = api;
         _inventory = inventory;
+        Filter = filter;
         CanConfirm = session.Can("sales.invoices.issue");
         CanRead = session.Can("sales.invoices.read");
         CanReadReceivables = session.Can("sales.receivables.read");
@@ -41,6 +42,12 @@ public sealed partial class SalesViewModel : ViewModelBase
     }
 
     public bool CanConfirm { get; }
+    public SalesListFilter? Filter { get; }
+    public bool IsListOnly => Filter is not null;
+    public string ListTitle => Filter?.Title ?? "Historial de ventas";
+    public bool ShowProformas => !IsListOnly && CanReadProformas;
+    public bool ShowOrders => !IsListOnly && CanReadOrders;
+    public bool ShowReceivables => !IsListOnly && CanReadReceivables;
     public bool CanRead { get; }
     public bool CanReadReceivables { get; }
     public bool CanReadProformas { get; }
@@ -144,7 +151,7 @@ public sealed partial class SalesViewModel : ViewModelBase
     [ObservableProperty] public partial string DueDateText { get; set; } = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     [ObservableProperty] public partial CustomerStatement? Statement { get; set; }
     [ObservableProperty] public partial string SearchText { get; set; } = string.Empty;
-    [ObservableProperty] public partial string? SelectedStatus { get; set; }
+    [ObservableProperty] public partial string? SelectedStatus { get; set; } = "Todos";
     [ObservableProperty] public partial string ProformaValidUntilText { get; set; } = DateTime.Today.AddDays(7).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     [ObservableProperty] public partial ProformaResponse? SelectedProforma { get; set; }
     [ObservableProperty] public partial SalesOrderListItem? SelectedOrderItem { get; set; }
@@ -173,11 +180,31 @@ public sealed partial class SalesViewModel : ViewModelBase
 
     [ObservableProperty] public partial int SalesPage { get; set; } = 1;
     [ObservableProperty] public partial int SalesTotalPages { get; set; } = 1;
+    [ObservableProperty] public partial int SalesTotalCount { get; set; }
 
     public string SalesPageLabel => $"Página {SalesPage} de {Math.Max(SalesTotalPages, 1)}";
     public bool CanGoPrevious => !IsBusy && SalesPage > 1;
     public bool CanGoNext => !IsBusy && SalesPage < Math.Max(SalesTotalPages, 1);
     public decimal DraftTotal => DraftLines.Sum(line => line.LineTotal);
+
+    /// <summary>Texto en español para los valores del filtro de estado.</summary>
+    public static readonly Avalonia.Data.Converters.IValueConverter SaleStatusLabel =
+        new Avalonia.Data.Converters.FuncValueConverter<string?, string>(status => status switch
+        {
+            "Confirmed" => "Confirmadas",
+            "Draft" => "Borradores",
+            "Todos" or null => "Todos los estados",
+            _ => status,
+        });
+
+    partial void OnSelectedStatusChanged(string? value)
+    {
+        if (CanRead && !IsListOnly)
+        {
+            SalesPage = 1;
+            _ = LoadSalesCommand.ExecuteAsync(null);
+        }
+    }
 
     partial void OnSalesPageChanged(int value)
     {
@@ -194,6 +221,12 @@ public sealed partial class SalesViewModel : ViewModelBase
 
     private async Task InitializeAsync()
     {
+        if (IsListOnly)
+        {
+            await LoadSalesAsync();
+            return;
+        }
+
         await RunAsync(async () =>
         {
             var page = await _inventory.ListProductsAsync(1, 100, null, null, true);
@@ -314,7 +347,7 @@ public sealed partial class SalesViewModel : ViewModelBase
             AppliedPriceListCode = quote.PriceListCode;
             UnitPriceText = quote.SuggestedUnitPrice.ToString(CultureInfo.CurrentCulture);
             SuggestedPriceHint = quote.PriceListCode is { } code
-                ? $"Precio sugerido · Lista {code} (desde {quote.AppliedMinQuantity:0.####}): USD {quote.SuggestedUnitPrice:0.00##}"
+                ? $"Precio sugerido de la lista {code} (desde {quote.AppliedMinQuantity:0.####}): USD {quote.SuggestedUnitPrice:0.00##}"
                 : $"Precio sugerido (ficha): USD {quote.SuggestedUnitPrice:0.00##}";
         }
     });
@@ -330,7 +363,7 @@ public sealed partial class SalesViewModel : ViewModelBase
         if (product.IsKit)
         {
             var availability = await _inventory.GetKitAvailabilityAsync(product.Id, warehouse.Id);
-            message = $"Disponibilidad del kit: {availability.MaxAvailable:0} armables · costo est. USD {availability.EstimatedUnitCost:0.0000}";
+            message = $"Disponibilidad del kit: {availability.MaxAvailable:0} armables, costo est. USD {availability.EstimatedUnitCost:0.0000}";
         }
         else if (product.TracksSerials)
         {
@@ -350,9 +383,9 @@ public sealed partial class SalesViewModel : ViewModelBase
             var proposal = await _inventory.ProposeFefoAsync(product.Id, warehouse.Id, quantity);
             message = proposal.Allocations.Count == 0
                 ? "No hay lotes vigentes con saldo en esta bodega."
-                : $"Propuesta: {string.Join(", ", proposal.Allocations.Select(lot => $"{lot.LotCode} × {lot.AllocatedQuantity:0.####} · vence {lot.ExpirationDate:dd/MM/yyyy}"))}";
+                : $"Propuesta: {string.Join(", ", proposal.Allocations.Select(lot => $"{lot.LotCode} × {lot.AllocatedQuantity:0.####}, vence {lot.ExpirationDate:dd/MM/yyyy}"))}";
             if (proposal.AllocatedQuantity > 0m && proposal.AllocatedQuantity < quantity)
-                message += $" · Solo hay {proposal.AllocatedQuantity:0.####} disponibles.";
+                message += $", Solo hay {proposal.AllocatedQuantity:0.####} disponibles.";
         }
 
         if (SelectedProduct == product && SelectedWarehouse == warehouse && QuantityText == enteredQuantity)
@@ -563,6 +596,14 @@ public sealed partial class SalesViewModel : ViewModelBase
     private Task LoadSalesAsync() => RunAsync(LoadSalesCoreAsync);
 
     [RelayCommand]
+    private Task ClearSalesSearchAsync()
+    {
+        SearchText = string.Empty;
+        SalesPage = 1;
+        return LoadSalesAsync();
+    }
+
+    [RelayCommand]
     private Task LoadStatementAsync() => RunAsync(async () =>
     {
         if (SelectedCustomer is null) { ErrorMessage = "Seleccione un cliente para consultar su cartera."; return; }
@@ -572,13 +613,16 @@ public sealed partial class SalesViewModel : ViewModelBase
     private async Task LoadSalesCoreAsync()
     {
         var result = await _api.ListSalesAsync(SalesPage, 20, SearchText,
-            customerId: SelectedCustomer?.Id, status: SelectedStatus == "Todos" ? null : SelectedStatus);
+            customerId: SelectedCustomer?.Id,
+            status: Filter is { OverdueOnly: false } ? "Confirmed" : SelectedStatus == "Todos" ? null : SelectedStatus,
+            filter: Filter);
         Sales.Clear();
         foreach (var sale in result.Items)
         {
             Sales.Add(sale);
         }
         SalesTotalPages = Math.Max(1, (int)Math.Ceiling(result.TotalCount / (double)result.PageSize));
+        SalesTotalCount = result.TotalCount;
     }
 
     [RelayCommand]
@@ -713,22 +757,101 @@ public sealed partial class SalesViewModel : ViewModelBase
         await LoadSalesOrderFlowCoreAsync();
     });
 
+    private const int FlowPageSize = 10;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanGoPreviousProformas), nameof(CanGoNextProformas))]
+    public partial int ProformasPage { get; set; } = 1;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanGoPreviousProformas), nameof(CanGoNextProformas))]
+    public partial int ProformasTotalPages { get; set; } = 1;
+
+    [ObservableProperty] public partial int ProformasTotalCount { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanGoPreviousOrders), nameof(CanGoNextOrders))]
+    public partial int OrdersPage { get; set; } = 1;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanGoPreviousOrders), nameof(CanGoNextOrders))]
+    public partial int OrdersTotalPages { get; set; } = 1;
+
+    [ObservableProperty] public partial int OrdersTotalCount { get; set; }
+
+    public bool CanGoPreviousProformas => ProformasPage > 1;
+    public bool CanGoNextProformas => ProformasPage < ProformasTotalPages;
+    public bool CanGoPreviousOrders => OrdersPage > 1;
+    public bool CanGoNextOrders => OrdersPage < OrdersTotalPages;
+
+    [RelayCommand]
+    private Task PreviousProformasPageAsync()
+    {
+        if (!CanGoPreviousProformas)
+            return Task.CompletedTask;
+        ProformasPage--;
+        return RunAsync(LoadSalesOrderFlowCoreAsync);
+    }
+
+    [RelayCommand]
+    private Task NextProformasPageAsync()
+    {
+        if (!CanGoNextProformas)
+            return Task.CompletedTask;
+        ProformasPage++;
+        return RunAsync(LoadSalesOrderFlowCoreAsync);
+    }
+
+    [RelayCommand]
+    private Task PreviousOrdersPageAsync()
+    {
+        if (!CanGoPreviousOrders)
+            return Task.CompletedTask;
+        OrdersPage--;
+        return RunAsync(LoadSalesOrderFlowCoreAsync);
+    }
+
+    [RelayCommand]
+    private Task NextOrdersPageAsync()
+    {
+        if (!CanGoNextOrders)
+            return Task.CompletedTask;
+        OrdersPage++;
+        return RunAsync(LoadSalesOrderFlowCoreAsync);
+    }
+
     private async Task LoadSalesOrderFlowCoreAsync()
     {
         if (CanReadProformas)
         {
-            var page = await _api.ListProformasAsync(1, 50);
+            var page = await _api.ListProformasAsync(ProformasPage, FlowPageSize);
             Proformas.Clear();
             foreach (var item in page.Items)
                 Proformas.Add(item);
+            ProformasTotalCount = page.TotalCount;
+            ProformasTotalPages = Math.Max(1, (int)Math.Ceiling(page.TotalCount / (double)FlowPageSize));
         }
         if (CanReadOrders)
         {
-            var page = await _api.ListOrdersAsync(1, 50);
+            var page = await _api.ListOrdersAsync(OrdersPage, FlowPageSize);
             Orders.Clear();
             foreach (var item in page.Items)
                 Orders.Add(item);
+            OrdersTotalCount = page.TotalCount;
+            OrdersTotalPages = Math.Max(1, (int)Math.Ceiling(page.TotalCount / (double)FlowPageSize));
         }
+    }
+
+    /// <summary>La página que aloja la vista decide cómo abrir el detalle (y cómo volver).</summary>
+    internal Action<SaleResponse>? OpenSaleDetail { get; set; }
+
+    public bool CanOpenSaleDetail => OpenSaleDetail is not null;
+
+    [RelayCommand]
+    private void ViewSale(SaleResponse? sale)
+    {
+        if (sale is not null)
+            OpenSaleDetail?.Invoke(sale);
     }
 
     [RelayCommand]
@@ -770,15 +893,15 @@ public sealed record SalesDraftLine(
     {
         get
         {
-            var text = $"{Quantity:N2} × USD {UnitPrice:N2} · descuento USD {Discount:N2} · IVA {TaxRate:N0}% (USD {Tax:N2}) · total USD {LineTotal:N2}";
+            var text = $"{Quantity:N2} × USD {UnitPrice:N2}, descuento USD {Discount:N2}, IVA {TaxRate:N0}% (USD {Tax:N2}), total USD {LineTotal:N2}";
             if (!string.IsNullOrWhiteSpace(PriceListCode))
             {
-                text += $" · Lista {PriceListCode}";
+                text += $", lista {PriceListCode}";
             }
 
             if (RequestedUnitPrice.HasValue)
             {
-                text += " · Precio modificado";
+                text += ", precio modificado";
             }
 
             return text;

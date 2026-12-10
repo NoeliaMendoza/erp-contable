@@ -18,6 +18,9 @@ public sealed record JournalLineItem(
 
     public string MemoLabel => Memo ?? string.Empty;
 
+    /// <summary>En el libro, las cuentas acreditadas van después de las debitadas y con sangría.</summary>
+    public bool IsCredit => Credit > 0m && Debit == 0m;
+
     private static string Amount(decimal value) =>
         value == 0 ? string.Empty : value.ToString("N2", CultureInfo.CurrentCulture);
 }
@@ -33,6 +36,19 @@ public sealed record JournalEntryItem(
 
     public string TotalLabel => TotalDebit.ToString("N2", CultureInfo.CurrentCulture);
 
+    public string TotalCreditLabel => TotalCredit.ToString("N2", CultureInfo.CurrentCulture);
+
+    /// <summary>Orden contable de la partida: primero los cargos (Debe) y luego los abonos (Haber).</summary>
+    public IReadOnlyList<JournalLineItem> BookLines =>
+        Lines.OrderBy(l => l.IsCredit).ThenBy(l => l.LineNumber).ToList();
+
+    public bool IsPosted => Status == "Posted";
+
+    public bool IsReversed => Status == "Reversed";
+
+    /// <summary>Origen legible: «Ventas, venta», «Contabilidad, asiento manual».</summary>
+    public string OriginLabel => JournalSourceText.Describe(SourceModule, SourceDocumentType);
+
     public string StatusLabel => Status switch
     {
         "Posted" => "Contabilizado",
@@ -40,6 +56,41 @@ public sealed record JournalEntryItem(
         "Draft" => "Borrador",
         _ => Status,
     };
+}
+
+internal static class JournalSourceText
+{
+    public static string Describe(string module, string documentType)
+    {
+        var moduleName = module switch
+        {
+            "sales" => "Ventas",
+            "purchases" => "Compras",
+            "accounting" => "Contabilidad",
+            "inventory" => "Inventario",
+            "treasury" => "Tesorería",
+            "production" => "Producción",
+            _ => module,
+        };
+        var document = documentType switch
+        {
+            "manual" => "asiento manual",
+            "sale" => "venta",
+            "invoice" => "factura",
+            "receipt" => "recepción de compra",
+            "payment" => "pago",
+            "collection" => "cobro",
+            "adjustment" => "ajuste de inventario",
+            "stock-return" => "devolución",
+            "partial-reversal" => "corrección parcial",
+            "reversal" => "reverso",
+            "fixed-asset-depreciation" => "depreciación de activos",
+            "fixed-asset-disposal" => "baja de activo",
+            "consumption" => "consumo",
+            _ => documentType,
+        };
+        return $"{moduleName}, {document}";
+    }
 }
 
 public sealed class JournalApi(ErpApiClient api)

@@ -421,7 +421,8 @@ public sealed partial class SaleService(
         }, ct);
 
     public Task<PagedResult<SaleResponse>> ListAsync(PageRequest page, CancellationToken ct,
-        Guid? customerId = null, string? status = null) =>
+        Guid? customerId = null, string? status = null, DateOnly? from = null, DateOnly? to = null,
+        bool overdueOnly = false) =>
         db.InTenantTransactionAsync(async token =>
         {
             var query = db.Sales.AsNoTracking()
@@ -429,6 +430,21 @@ public sealed partial class SaleService(
                 .AsSplitQuery();
             if (customerId is not null)
                 query = query.Where(s => s.CustomerId == customerId);
+            if (from > to)
+                throw new DomainException("sales_report_range_invalid", "La fecha inicial no puede ser posterior a la fecha final.");
+            if (from is { } start)
+                query = query.Where(s => s.SaleDate >= start);
+            if (to is { } end)
+                query = query.Where(s => s.SaleDate <= end);
+            if (overdueOnly)
+            {
+                var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(),
+                    TimeZoneInfo.FindSystemTimeZoneById("America/Guayaquil")).DateTime);
+                query = query.Where(s => s.Status == SaleStatus.Confirmed && s.IsCredit && s.DueDate < today
+                    && s.Total
+                        - db.SaleReturnLines.Where(line => line.SaleId == s.Id).Sum(line => line.Subtotal + line.Tax)
+                        - db.SaleCollections.Where(collection => collection.SaleId == s.Id).Sum(collection => collection.Amount) > 0m);
+            }
             if (!string.IsNullOrWhiteSpace(status))
             {
                 if (!Enum.TryParse<SaleStatus>(status, true, out var saleStatus))
@@ -443,7 +459,8 @@ public sealed partial class SaleService(
             }
 
             var total = await query.CountAsync(token);
-            var sales = await query.OrderByDescending(s => s.SaleDate).ThenByDescending(s => s.CreatedAtUtc)
+            var ordered = overdueOnly ? query.OrderBy(s => s.DueDate) : query.OrderByDescending(s => s.SaleDate);
+            var sales = await ordered.ThenByDescending(s => s.CreatedAtUtc).ThenBy(s => s.Id)
                 .Skip(page.Skip).Take(page.SafePageSize).ToListAsync(token);
             return new PagedResult<SaleResponse>(sales.Select(ToResponse).ToList(), total,
                 page.SafePage, page.SafePageSize);

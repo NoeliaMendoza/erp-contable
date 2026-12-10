@@ -2,6 +2,7 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using ERP.Frontend.Modules.Platform.ViewModels;
 using ERP.Frontend.Shared.Api;
 using ERP.Frontend.Shared.Session;
 using ERP.Frontend.Shared.Session.Oidc;
@@ -19,7 +20,6 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
-        // El host ejecuta el servidor local de bucle que recibe la respuesta del navegador (OIDC).
         _host = BuildHost();
         _host.Start();
 
@@ -46,13 +46,14 @@ public partial class App : Application
         var settings = new FrontendSettings(new Uri(apiBaseUrl.EndsWith('/') ? apiBaseUrl : apiBaseUrl + "/"));
         services.AddSingleton(settings);
 
-        // Puerto local donde el navegador devuelve el resultado del inicio de sesión (debe estar registrado en la API).
+        // La URI de retorno se valida en memoria y debe estar registrada en la API.
         var redirectPort = int.TryParse(Environment.GetEnvironmentVariable("ERP_OIDC_REDIRECT_PORT"), NumberStyles.None, CultureInfo.InvariantCulture, out var port)
             ? port
             : 7890;
         services.AddDesktopAuthentication(settings.ApiBaseUrl, redirectPort);
 
         services.AddSingleton<SessionState>();
+        services.AddSingleton<IDashboardRealtime, DashboardRealtimeClient>();
         services.AddTransient<SessionHeadersHandler>();
         services.AddHttpClient<ErpApiClient>((sp, http) =>
             {

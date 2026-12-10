@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using ERP.Api.Dashboard;
 using ERP.Api.Errors;
 using ERP.Api.Observability;
 using ERP.Api.Security;
@@ -6,6 +7,7 @@ using ERP.Api.Security.Oidc;
 using ERP.BuildingBlocks.Caching;
 using ERP.BuildingBlocks.Tenancy;
 using ERP.Infrastructure.Caching;
+using ERP.Infrastructure.Persistence;
 using ERP.Infrastructure.Tenancy;
 using ERP.Modules.Accounting;
 using ERP.Modules.Inventory;
@@ -15,6 +17,7 @@ using ERP.Modules.Purchases;
 using ERP.Modules.Reporting;
 using ERP.Modules.Sales;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.Http.Connections;
 using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
@@ -49,6 +52,9 @@ builder.Services.AddScoped<TenantSession>();
 builder.Services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantSession>());
 builder.Services.AddErpAuthentication(builder.Configuration, builder.Environment);
 builder.Services.AddErpAuthorization();
+builder.Services.AddSignalR();
+builder.Services.AddScoped<TenantCommitNotifications>();
+builder.Services.AddSingleton<ITenantCommitSink, DashboardCommitSink>();
 
 var redis = builder.Configuration.GetConnectionString("Redis");
 if (string.IsNullOrWhiteSpace(redis))
@@ -105,6 +111,11 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c
 
 // Emisor OIDC (Authorization Code + PKCE) y página de inicio de sesión del navegador (PLAT-01).
 app.MapErpOidcEndpoints();
+app.MapHub<DashboardHub>("/hubs/dashboard", options =>
+{
+    options.Transports = HttpTransportType.WebSockets;
+    options.CloseOnAuthenticationExpiration = true;
+});
 
 // Controladores MVC de todos los módulos (cada módulo registra su ensamblado en Add<Modulo>Module).
 app.MapControllers();

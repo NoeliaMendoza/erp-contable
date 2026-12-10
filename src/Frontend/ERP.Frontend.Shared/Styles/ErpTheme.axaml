@@ -1,5 +1,6 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:icons="using:FluentIcons.Avalonia">
   <!--
     Tema visual de Orvix (responsable: Andy). Ver docs/guia-estilo.md.
     REGLA: ninguna vista escribe colores, tamaños de letra o márgenes "a mano";
@@ -8,27 +9,41 @@
   <Styles.Resources>
     <!-- Marca -->
     <SolidColorBrush x:Key="ErpPrimaryBrush" Color="#1F7A78" />
-    <SolidColorBrush x:Key="ErpPrimaryDarkBrush" Color="#17605E" />
+    <SolidColorBrush x:Key="ErpPrimaryDarkBrush" Color="#155B59" />
+    <SolidColorBrush x:Key="ErpPrimarySoftBrush" Color="#E3F2EF" />
+    <SolidColorBrush x:Key="ErpPrimarySoftBorderBrush" Color="#BDDCD6" />
     <SolidColorBrush x:Key="ErpOnPrimaryBrush" Color="#FFFFFF" />
-    <!-- Lima: solo como fondo de resaltado (ítem activo, etiquetas). Nunca como color de texto. -->
+    <!-- Lima: solo como fondo de resaltado (etiquetas puntuales, logo). Nunca como color de texto. -->
     <SolidColorBrush x:Key="ErpAccentBrush" Color="#D4F36B" />
     <SolidColorBrush x:Key="ErpOnAccentBrush" Color="#2F3A0A" />
 
-    <!-- Superficies y texto -->
-    <SolidColorBrush x:Key="ErpSurfaceBrush" Color="#EEF1F1" />
+    <!-- Superficies y texto (contraste reforzado para lectura prolongada) -->
+    <SolidColorBrush x:Key="ErpSurfaceBrush" Color="#EFF3F3" />
     <SolidColorBrush x:Key="ErpCardBrush" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="ErpBorderBrush" Color="#E3E7E9" />
-    <SolidColorBrush x:Key="ErpTextBrush" Color="#1B1F23" />
-    <SolidColorBrush x:Key="ErpMutedTextBrush" Color="#6B7280" />
+    <SolidColorBrush x:Key="ErpSubtleSurfaceBrush" Color="#F7F9F9" />
+    <SolidColorBrush x:Key="ErpTableHeaderBrush" Color="#F4F7F7" />
+    <SolidColorBrush x:Key="ErpRowHoverBrush" Color="#F0F7F6" />
+    <SolidColorBrush x:Key="ErpRowPressedBrush" Color="#E3F0EE" />
+    <SolidColorBrush x:Key="ErpBorderBrush" Color="#DCE3E5" />
+    <SolidColorBrush x:Key="ErpDividerBrush" Color="#EAEFEF" />
+    <SolidColorBrush x:Key="ErpTextBrush" Color="#152028" />
+    <SolidColorBrush x:Key="ErpSecondaryTextBrush" Color="#45525E" />
+    <SolidColorBrush x:Key="ErpMutedTextBrush" Color="#4F5C68" />
 
-    <!-- Estados -->
-    <SolidColorBrush x:Key="ErpSuccessBrush" Color="#2E9E6B" />
-    <SolidColorBrush x:Key="ErpWarningBrush" Color="#E0A12B" />
-    <SolidColorBrush x:Key="ErpErrorBrush" Color="#D64545" />
-    <SolidColorBrush x:Key="ErpSuccessSurfaceBrush" Color="#EEF9F3" />
-    <SolidColorBrush x:Key="ErpSuccessBorderBrush" Color="#B8E0C8" />
-    <SolidColorBrush x:Key="ErpErrorSurfaceBrush" Color="#FDECEC" />
-    <SolidColorBrush x:Key="ErpErrorBorderBrush" Color="#F3B4B4" />
+    <!-- Estados semánticos -->
+    <SolidColorBrush x:Key="ErpSuccessBrush" Color="#1E8E5A" />
+    <SolidColorBrush x:Key="ErpWarningBrush" Color="#C97A16" />
+    <SolidColorBrush x:Key="ErpErrorBrush" Color="#C93B3B" />
+    <SolidColorBrush x:Key="ErpSuccessSurfaceBrush" Color="#ECF8F2" />
+    <SolidColorBrush x:Key="ErpSuccessBorderBrush" Color="#B7E1CA" />
+    <SolidColorBrush x:Key="ErpSuccessInkBrush" Color="#135334" />
+    <SolidColorBrush x:Key="ErpWarningSurfaceBrush" Color="#FFF8EC" />
+    <SolidColorBrush x:Key="ErpWarningBorderBrush" Color="#F0D5A8" />
+    <SolidColorBrush x:Key="ErpWarningBadgeBrush" Color="#FDECC8" />
+    <SolidColorBrush x:Key="ErpWarningInkBrush" Color="#734009" />
+    <SolidColorBrush x:Key="ErpErrorSurfaceBrush" Color="#FDF0F0" />
+    <SolidColorBrush x:Key="ErpErrorBorderBrush" Color="#F1B9B9" />
+    <SolidColorBrush x:Key="ErpNeutralBadgeBrush" Color="#EDF1F2" />
 
     <!-- Tarjetas de indicadores (pasteles) con su texto oscuro del mismo tono -->
     <SolidColorBrush x:Key="ErpKpiLavenderBrush" Color="#C9B8F5" />
@@ -38,48 +53,246 @@
     <SolidColorBrush x:Key="ErpKpiMintBrush" Color="#9EE3B8" />
     <SolidColorBrush x:Key="ErpOnKpiMintBrush" Color="#14532D" />
 
-    <!-- Menú lateral claro -->
-    <SolidColorBrush x:Key="ErpSidebarBrush" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="ErpSidebarTextBrush" Color="#1B1F23" />
-    <SolidColorBrush x:Key="ErpSidebarMutedTextBrush" Color="#6B7280" />
-    <SolidColorBrush x:Key="ErpSidebarGroupBrush" Color="#F5F8F8" />
-    <SolidColorBrush x:Key="ErpSidebarHoverBrush" Color="#F1F6F5" />
-    <SolidColorBrush x:Key="ErpSidebarCardBrush" Color="#F8FAFA" />
-    <SolidColorBrush x:Key="ErpSidebarActiveBrush" Color="#D4F36B" />
+    <!-- Menú lateral integrado y liviano -->
+    <SolidColorBrush x:Key="ErpSidebarBrush" Color="#F8FAFA" />
+    <SolidColorBrush x:Key="ErpSidebarTextBrush" Color="#243039" />
+    <SolidColorBrush x:Key="ErpSidebarSubitemTextBrush" Color="#42505C" />
+    <SolidColorBrush x:Key="ErpSidebarMutedTextBrush" Color="#5C6873" />
+    <SolidColorBrush x:Key="ErpSidebarIconBrush" Color="#5B6772" />
+    <SolidColorBrush x:Key="ErpSidebarHoverBrush" Color="#EDF2F1" />
+    <SolidColorBrush x:Key="ErpSidebarCardBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="ErpSidebarActiveBrush" Color="#E1F0ED" />
+    <SolidColorBrush x:Key="ErpSidebarActiveInkBrush" Color="#114A48" />
+    <SolidColorBrush x:Key="ErpFocusBrush" Color="#1B716F" />
+    <SolidColorBrush x:Key="ErpDashboardBannerBrush" Color="#123E3C" />
+    <SolidColorBrush x:Key="ErpDashboardMetricBrush" Color="#EDF6F2" />
+    <SolidColorBrush x:Key="ErpOperationsInkBrush" Color="#132627" />
+    <SolidColorBrush x:Key="ErpOperationsAttentionInkBrush" Color="#734009" />
+    <SolidColorBrush x:Key="ErpOperationsSubtleBrush" Color="#F4F7F7" />
 
-    <!-- Espaciado (escala de 4: 4, 8, 12, 16, 24) y forma -->
-    <GridLength x:Key="ErpSidebarWidth">272</GridLength>
-    <x:Double x:Key="ErpLogoHeight">36</x:Double>
-    <x:Double x:Key="ErpNavGlyphWidth">24</x:Double>
-    <Thickness x:Key="ErpPagePadding">24</Thickness>
+    <!-- Tipografías -->
+    <FontFamily x:Key="ErpMonoFontFamily">Cascadia Mono, Consolas, Courier New, monospace</FontFamily>
+
+    <!-- Espaciado (escala de 4: 4, 8, 12, 16, 20, 24) y dimensiones -->
+    <GridLength x:Key="ErpSidebarWidth">208</GridLength>
+    <x:Double x:Key="ErpLogoHeight">28</x:Double>
+    <x:Double x:Key="ErpNavGlyphWidth">18</x:Double>
+    <x:Double x:Key="ErpAvatarSize">28</x:Double>
+    <x:Double x:Key="ErpTenantButtonWidth">340</x:Double>
+    <x:Double x:Key="ErpAuditTableMaxHeight">248</x:Double>
+    <x:Double x:Key="ErpOperationsTableMaxHeight">340</x:Double>
+    <x:Double x:Key="ErpOperationsDotSize">8</x:Double>
+    <x:Double x:Key="ErpNavRowHeight">34</x:Double>
+    <x:Double x:Key="ErpNavSubRowHeight">30</x:Double>
+    <x:Double x:Key="ErpOperationsRowHeight">44</x:Double>
+    <x:Double x:Key="ErpAgendaRowHeight">54</x:Double>
+    <x:Double x:Key="ErpAgendaClearRowHeight">40</x:Double>
+    <x:Double x:Key="ErpPeriodComboMinWidth">164</x:Double>
+    <x:Double x:Key="ErpCalendarWidth">248</x:Double>
+    <x:Double x:Key="ErpCalendarDaySize">32</x:Double>
+    <x:Double x:Key="ErpCalendarYearHeight">208</x:Double>
+
+    <Thickness x:Key="ErpCalendarInset">4</Thickness>
+    <Thickness x:Key="ErpPagePadding">24,20</Thickness>
     <Thickness x:Key="ErpCardPadding">16</Thickness>
-    <Thickness x:Key="ErpSidebarPadding">16</Thickness>
-    <Thickness x:Key="ErpSidebarHeaderMargin">8,8,8,12</Thickness>
-    <Thickness x:Key="ErpSidebarMenuMargin">0,16,0,16</Thickness>
-    <Thickness x:Key="ErpWorkspaceHeaderPadding">20,16</Thickness>
-    <Thickness x:Key="ErpNavGroupMargin">0,2</Thickness>
-    <Thickness x:Key="ErpNavGroupHeaderPadding">10,8</Thickness>
-    <Thickness x:Key="ErpNavItemMargin">0,1,0,1</Thickness>
-    <Thickness x:Key="ErpNavItemPadding">10,8</Thickness>
+    <Thickness x:Key="ErpOperationsPanelPadding">20,18</Thickness>
+    <Thickness x:Key="ErpOperationsTableCardPadding">0</Thickness>
+    <Thickness x:Key="ErpOperationsTableHeaderPadding">20,16,20,12</Thickness>
+    <Thickness x:Key="ErpOperationsTableColumnBarPadding">20,9</Thickness>
+    <Thickness x:Key="ErpOperationsTableRowPadding">20,8</Thickness>
+    <Thickness x:Key="ErpOperationsControlPadding">12,7</Thickness>
+    <Thickness x:Key="ErpSummarySpacing">0,2,0,14</Thickness>
+    <Thickness x:Key="ErpSubMetricPadding">12,10</Thickness>
+    <Thickness x:Key="ErpPendingAttentionPadding">14,10</Thickness>
+    <Thickness x:Key="ErpPendingClearPadding">14,7</Thickness>
+    <Thickness x:Key="ErpBadgePadding">9,4</Thickness>
+    <Thickness x:Key="ErpActionPillPadding">10,5</Thickness>
+    <Thickness x:Key="ErpAgendaInset">16,0,0,0</Thickness>
+    <Thickness x:Key="ErpAgendaStackedInset">0,0,0,10</Thickness>
+    <Thickness x:Key="ErpSalesRowInset">2,1</Thickness>
+    <Thickness x:Key="ErpFooterInset">4,10,4,2</Thickness>
+    <Thickness x:Key="ErpSidebarPadding">12,12,12,10</Thickness>
+    <Thickness x:Key="ErpSidebarHeaderMargin">6,4,6,12</Thickness>
+    <Thickness x:Key="ErpSidebarMenuMargin">0,2,0,8</Thickness>
+    <Thickness x:Key="ErpSidebarSectionLabelMargin">8,10,8,4</Thickness>
+    <Thickness x:Key="ErpSidebarSublistMargin">17,2,0,4</Thickness>
+    <Thickness x:Key="ErpSidebarSublistPadding">8,0,0,0</Thickness>
+    <Thickness x:Key="ErpWorkspaceHeaderPadding">24,12</Thickness>
+    <Thickness x:Key="ErpNavItemMargin">0,1</Thickness>
+    <Thickness x:Key="ErpNavItemPadding">8,6</Thickness>
+    <Thickness x:Key="ErpModuleEntryPadding">10,5,8,5</Thickness>
+    <Thickness x:Key="ErpOperationsLinkPadding">8,5</Thickness>
     <Thickness x:Key="ErpSidebarCardPadding">12</Thickness>
+    <Thickness x:Key="ErpSidebarActionPadding">6</Thickness>
     <Thickness x:Key="ErpListRowPadding">12</Thickness>
     <Thickness x:Key="ErpListRowMargin">0,2</Thickness>
-    <x:Double x:Key="ErpSpacingSmall">8</x:Double>
     <x:Double x:Key="ErpSpacingTiny">4</x:Double>
+    <x:Double x:Key="ErpSpacingSmall">8</x:Double>
     <x:Double x:Key="ErpSpacingMedium">12</x:Double>
     <x:Double x:Key="ErpSpacingLarge">16</x:Double>
+    <x:Double x:Key="ErpSpacingSection">20</x:Double>
+
+    <CornerRadius x:Key="ErpRadiusSmall">6</CornerRadius>
     <CornerRadius x:Key="ErpRadius">8</CornerRadius>
     <CornerRadius x:Key="ErpRadiusLarge">12</CornerRadius>
+    <CornerRadius x:Key="ErpRadiusPill">999</CornerRadius>
 
-    <!-- Tipografía -->
-    <x:Double x:Key="ErpFontSizeTitle">24</x:Double>
-    <x:Double x:Key="ErpFontSizeSubtitle">17</x:Double>
-    <x:Double x:Key="ErpFontSizeBody">14</x:Double>
+    <!-- Escala tipográfica jerárquica -->
+    <x:Double x:Key="ErpFontSizeHero">28</x:Double>
+    <x:Double x:Key="ErpFontSizeTitle">22</x:Double>
+    <x:Double x:Key="ErpFontSizeWorkspace">20</x:Double>
+    <x:Double x:Key="ErpFontSizeSubtitle">16</x:Double>
+    <x:Double x:Key="ErpFontSizeSubMetric">16</x:Double>
+    <x:Double x:Key="ErpFontSizeBody">13.5</x:Double>
+    <x:Double x:Key="ErpFontSizeNav">13</x:Double>
+    <x:Double x:Key="ErpFontSizeCaption">12.5</x:Double>
     <x:Double x:Key="ErpFontSizeSmall">12</x:Double>
+    <x:Double x:Key="ErpFontSizeOverline">11</x:Double>
     <x:Double x:Key="ErpFontSizeLogo">30</x:Double>
+
+    <!-- Tablas y formularios de catálogo -->
+    <SolidColorBrush x:Key="ErpInputBorderBrush" Color="#D3DCDE" />
+    <SolidColorBrush x:Key="ErpInputBorderHoverBrush" Color="#B4C2C5" />
+    <SolidColorBrush x:Key="ErpPlaceholderBrush" Color="#8A96A0" />
+    <SolidColorBrush x:Key="ErpDisabledTextBrush" Color="#9AA6AF" />
+    <!-- Inicio de sesión: borde y marcador con contraste reforzado (WCAG AA sobre blanco) -->
+    <SolidColorBrush x:Key="ErpLoginFieldBorderBrush" Color="#819691" />
+    <SolidColorBrush x:Key="ErpLoginPlaceholderBrush" Color="#546762" />
+    <x:Double x:Key="ErpControlHeight">36</x:Double>
+    <x:Double x:Key="ErpTableRowHeight">52</x:Double>
+    <x:Double x:Key="ErpSideFormWidth">360</x:Double>
+    <Thickness x:Key="ErpTableCellInset">20,10</Thickness>
+    <Thickness x:Key="ErpTableHeadInset">20,10</Thickness>
+    <Thickness x:Key="ErpFormCardPadding">20</Thickness>
+
+    <!--
+      Sobrescritura de los recursos de FluentTheme: todos los botones, campos, combos y casillas
+      sin clase propia heredan la paleta de Orvix (sin el gris plano por defecto).
+    -->
+    <CornerRadius x:Key="ControlCornerRadius">8</CornerRadius>
+    <Thickness x:Key="ButtonBorderThemeThickness">1</Thickness>
+    <SolidColorBrush x:Key="ButtonBackground" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#F0F7F6" />
+    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#E3F0EE" />
+    <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#F7F9F9" />
+    <SolidColorBrush x:Key="ButtonForeground" Color="#152028" />
+    <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#114A48" />
+    <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#114A48" />
+    <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#9AA6AF" />
+    <SolidColorBrush x:Key="ButtonBorderBrush" Color="#D3DCDE" />
+    <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#BDDCD6" />
+    <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#9CCAC2" />
+    <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#E6ECEC" />
+
+    <SolidColorBrush x:Key="TextControlBackground" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="TextControlBorderBrush" Color="#D3DCDE" />
+    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#B4C2C5" />
+    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#1F7A78" />
+    <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#8A96A0" />
+    <!-- Campo deshabilitado: tono suave, no el gris oscuro de Fluent -->
+    <SolidColorBrush x:Key="TextControlBackgroundDisabled" Color="#F5F7F7" />
+    <SolidColorBrush x:Key="TextControlBorderBrushDisabled" Color="#E6ECEC" />
+    <SolidColorBrush x:Key="TextControlForegroundDisabled" Color="#9AA6AF" />
+    <SolidColorBrush x:Key="TextControlPlaceholderForegroundDisabled" Color="#B4BEC5" />
+    <SolidColorBrush x:Key="ComboBoxBackgroundDisabled" Color="#F5F7F7" />
+    <SolidColorBrush x:Key="ComboBoxBorderBrushDisabled" Color="#E6ECEC" />
+
+    <SolidColorBrush x:Key="ComboBoxBackground" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#D3DCDE" />
+    <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#B4C2C5" />
+    <SolidColorBrush x:Key="ComboBoxDropDownGlyphForeground" Color="#5B6772" />
+
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUnchecked" Color="#B4C2C5" />
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#1F7A78" />
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#1F7A78" />
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#155B59" />
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#155B59" />
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#114A48" />
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed" Color="#114A48" />
+
+    <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="Transparent" />
+    <SolidColorBrush x:Key="ExpanderHeaderBorderBrush" Color="Transparent" />
+    <SolidColorBrush x:Key="ExpanderContentBackground" Color="#F7F9F9" />
+    <SolidColorBrush x:Key="ExpanderContentBorderBrush" Color="#EAEFEF" />
+    <!-- Casilla compacta (Fluent usa 32 px de alto y una casilla de 20 px fijados en su plantilla) -->
+    <ControlTheme x:Key="{x:Type CheckBox}" TargetType="CheckBox">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Grid ColumnDefinitions="Auto,*" Background="{TemplateBinding Background}" MinHeight="22">
+            <Border Name="Box" Width="18" Height="18" CornerRadius="4" BorderThickness="1.5" VerticalAlignment="Center"
+                    Background="#FFFFFF" BorderBrush="#B4C2C5">
+              <Panel>
+                <Path Name="Glyph" Data="M 3 7.5 L 6.5 11 L 12.5 4.5" Stroke="#FFFFFF" StrokeThickness="2"
+                      StrokeLineCap="Round" StrokeJoin="Round" IsVisible="False" />
+                <Border Name="Dash" Width="8" Height="2" CornerRadius="1" Background="#FFFFFF" IsVisible="False"
+                        HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Panel>
+            </Border>
+            <ContentPresenter Name="PART_ContentPresenter" Grid.Column="1" Margin="8,0,0,0"
+                              Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                              RecognizesAccessKey="True" TextWrapping="Wrap"
+                              IsVisible="{TemplateBinding Content, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          </Grid>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover /template/ Border#Box">
+        <Setter Property="BorderBrush" Value="#1F7A78" />
+      </Style>
+      <Style Selector="^:checked /template/ Border#Box">
+        <Setter Property="Background" Value="#1F7A78" />
+        <Setter Property="BorderBrush" Value="#1F7A78" />
+      </Style>
+      <Style Selector="^:checked /template/ Path#Glyph">
+        <Setter Property="IsVisible" Value="True" />
+      </Style>
+      <Style Selector="^:indeterminate /template/ Border#Box">
+        <Setter Property="Background" Value="#1F7A78" />
+        <Setter Property="BorderBrush" Value="#1F7A78" />
+      </Style>
+      <Style Selector="^:indeterminate /template/ Border#Dash">
+        <Setter Property="IsVisible" Value="True" />
+      </Style>
+      <Style Selector="^:checked:pointerover /template/ Border#Box">
+        <Setter Property="Background" Value="#155B59" />
+        <Setter Property="BorderBrush" Value="#155B59" />
+      </Style>
+      <Style Selector="^:focus-visible /template/ Border#Box">
+        <Setter Property="BorderBrush" Value="#155B59" />
+        <Setter Property="BorderThickness" Value="2" />
+      </Style>
+      <Style Selector="^:disabled">
+        <Setter Property="Opacity" Value="0.5" />
+      </Style>
+    </ControlTheme>
   </Styles.Resources>
 
-  <!-- Menú lateral -->
+  <!-- Altura y tipografía homogéneas en campos de entrada -->
+  <Style Selector="TextBox, ComboBox">
+    <Setter Property="MinHeight" Value="{StaticResource ErpControlHeight}" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeBody}" />
+  </Style>
+  <Style Selector="TextBox">
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button">
+    <Setter Property="Padding" Value="14,7" />
+  </Style>
+  <Style Selector="CheckBox">
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeBody}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+  </Style>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       MENÚ LATERAL Y SHELL
+       ═══════════════════════════════════════════════════════════════════════ -->
   <Style Selector="TextBlock.sidebar-title">
     <Setter Property="Foreground" Value="{StaticResource ErpSidebarTextBrush}" />
     <Setter Property="FontSize" Value="18" />
@@ -92,41 +305,62 @@
     <Setter Property="Foreground" Value="{StaticResource ErpSidebarMutedTextBrush}" />
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
-  <Style Selector="TextBlock.sidebar-brand">
-    <Setter Property="Foreground" Value="{StaticResource ErpSidebarTextBrush}" />
-    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSubtitle}" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-  </Style>
   <Style Selector="TextBlock.sidebar-overline">
     <Setter Property="Foreground" Value="{StaticResource ErpSidebarMutedTextBrush}" />
-    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSmall}" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeOverline}" />
     <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="0.6" />
+  </Style>
+  <Style Selector="TextBlock.sidebar-section-label">
+    <Setter Property="Foreground" Value="{StaticResource ErpSidebarMutedTextBrush}" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeOverline}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="0.6" />
+    <Setter Property="Margin" Value="{StaticResource ErpSidebarSectionLabelMargin}" />
   </Style>
   <Style Selector="TextBlock.sidebar-tenant, TextBlock.sidebar-user">
     <Setter Property="Foreground" Value="{StaticResource ErpSidebarTextBrush}" />
-    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeCaption}" />
   </Style>
-  <Style Selector="TextBlock.nav-group-glyph, TextBlock.nav-item-glyph">
+  <Style Selector="Border.sidebar-avatar">
+    <Setter Property="Width" Value="{StaticResource ErpAvatarSize}" />
+    <Setter Property="Height" Value="{StaticResource ErpAvatarSize}" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusPill}" />
+    <Setter Property="Background" Value="{StaticResource ErpPrimarySoftBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpPrimarySoftBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="TextBlock.sidebar-avatar-text">
+    <Setter Property="Foreground" Value="{StaticResource ErpSidebarActiveInkBrush}" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeOverline}" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="icons|FluentIcon.navigation">
     <Setter Property="Width" Value="{StaticResource ErpNavGlyphWidth}" />
-    <Setter Property="TextAlignment" Value="Center" />
-    <Setter Property="Foreground" Value="{StaticResource ErpPrimaryBrush}" />
-  </Style>
-  <Style Selector="TextBlock.nav-group-glyph">
-    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSubtitle}" />
-  </Style>
-  <Style Selector="TextBlock.nav-item-glyph">
-    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeBody}" />
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{StaticResource ErpSidebarIconBrush}" />
   </Style>
   <Style Selector="TextBlock.nav-group-title">
     <Setter Property="Foreground" Value="{StaticResource ErpSidebarTextBrush}" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-  </Style>
-  <Style Selector="TextBlock.nav-group-chevron">
-    <Setter Property="Foreground" Value="{StaticResource ErpSidebarMutedTextBrush}" />
-    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSubtitle}" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeNav}" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="TextBlock.nav-item-text">
     <Setter Property="Foreground" Value="{StaticResource ErpSidebarTextBrush}" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeNav}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.nav-sublist">
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1,0,0,0" />
+    <Setter Property="Margin" Value="{StaticResource ErpSidebarSublistMargin}" />
+    <Setter Property="Padding" Value="{StaticResource ErpSidebarSublistPadding}" />
   </Style>
   <Style Selector="Border.tenant-card, Border.user-card">
     <Setter Property="Background" Value="{StaticResource ErpSidebarCardBrush}" />
@@ -140,45 +374,89 @@
     <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
     <Setter Property="BorderThickness" Value="0,0,0,1" />
   </Style>
-  <Style Selector="Border.nav-group-header">
-    <Setter Property="Background" Value="{StaticResource ErpSidebarGroupBrush}" />
-    <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
-    <Setter Property="Padding" Value="{StaticResource ErpNavGroupHeaderPadding}" />
+  <Style Selector="Grid.flat-workspace">
+    <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
   </Style>
-  <Style Selector="Expander.nav-group">
-    <Setter Property="Margin" Value="{StaticResource ErpNavGroupMargin}" />
-    <Setter Property="HorizontalAlignment" Value="Stretch" />
-    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  <Style Selector="Border.workspace-user">
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="{StaticResource ErpFooterInset}" />
+  </Style>
+  <Style Selector="TextBlock.workspace-title">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeWorkspace}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpOperationsInkBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="Button.sidebar-action">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
-    <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
-    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSmall}" />
-    <Setter Property="Padding" Value="0" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusSmall}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpSidebarIconBrush}" />
+    <Setter Property="Padding" Value="{StaticResource ErpSidebarActionPadding}" />
   </Style>
   <Style Selector="Button.sidebar-action:pointerover /template/ ContentPresenter">
     <Setter Property="Background" Value="{StaticResource ErpSidebarHoverBrush}" />
     <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
   </Style>
-  <Style Selector="Button.nav-item">
+  <Style Selector="Button.sidebar-action:pointerover icons|FluentIcon.navigation">
+    <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+  </Style>
+  <Style Selector="Button.nav-item, ToggleButton.nav-section">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
-    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusSmall}" />
     <Setter Property="Foreground" Value="{StaticResource ErpSidebarTextBrush}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="MinHeight" Value="{StaticResource ErpNavRowHeight}" />
     <Setter Property="Margin" Value="{StaticResource ErpNavItemMargin}" />
     <Setter Property="Padding" Value="{StaticResource ErpNavItemPadding}" />
   </Style>
-  <Style Selector="Button.nav-item:pointerover /template/ ContentPresenter">
+  <Style Selector="Button.nav-item:pointerover /template/ ContentPresenter, ToggleButton.nav-section:pointerover /template/ ContentPresenter">
     <Setter Property="Background" Value="{StaticResource ErpSidebarHoverBrush}" />
+  </Style>
+  <Style Selector="ToggleButton.nav-section:checked /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ToggleButton.nav-section:checked:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource ErpSidebarHoverBrush}" />
+  </Style>
+  <Style Selector="Button.nav-item.module-entry">
+    <Setter Property="MinHeight" Value="{StaticResource ErpNavSubRowHeight}" />
+    <Setter Property="Padding" Value="{StaticResource ErpModuleEntryPadding}" />
+  </Style>
+  <Style Selector="Button.nav-item.module-entry TextBlock.nav-item-text">
+    <Setter Property="Foreground" Value="{StaticResource ErpSidebarSubitemTextBrush}" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeCaption}" />
+  </Style>
+  <Style Selector="ToggleButton.nav-section.current TextBlock.nav-group-title">
+    <Setter Property="Foreground" Value="{StaticResource ErpSidebarActiveInkBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="ToggleButton.nav-section.current icons|FluentIcon.navigation">
+    <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
   </Style>
   <Style Selector="Button.nav-item.selected /template/ ContentPresenter">
     <Setter Property="Background" Value="{StaticResource ErpSidebarActiveBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpPrimarySoftBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
   </Style>
-  <Style Selector="Button.nav-item.selected TextBlock">
-    <Setter Property="Foreground" Value="{StaticResource ErpOnAccentBrush}" />
+  <Style Selector="Button.nav-item.selected TextBlock.nav-item-text">
+    <Setter Property="Foreground" Value="{StaticResource ErpSidebarActiveInkBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.nav-item.selected icons|FluentIcon.navigation">
+    <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+  </Style>
+  <Style Selector="icons|FluentIcon.nav-chevron">
+    <Setter Property="Foreground" Value="{StaticResource ErpSidebarMutedTextBrush}" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ToggleButton.nav-section:checked icons|FluentIcon.nav-chevron">
+    <Setter Property="RenderTransform" Value="rotate(180deg)" />
   </Style>
   <Style Selector="ListBox.nav ListBoxItem">
     <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
@@ -191,9 +469,580 @@
     <Setter Property="Foreground" Value="{StaticResource ErpOnAccentBrush}" />
   </Style>
 
-  <!-- Texto -->
+  <!-- Selector de empresa en barra superior y encabezado de Inicio -->
+  <Style Selector="Button.tenant-switcher">
+    <Setter Property="Background" Value="{StaticResource ErpSubtleSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="Foreground" Value="{StaticResource ErpOperationsInkBrush}" />
+  </Style>
+  <Style Selector="Button.tenant-switcher:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource ErpSidebarHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpPrimarySoftBorderBrush}" />
+  </Style>
+  <Style Selector="TextBlock.tenant-switcher-label">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeCaption}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource ErpOperationsInkBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       CONFIGURACIÓN DE EMPRESA (DashboardView heredado)
+       ═══════════════════════════════════════════════════════════════════════ -->
+  <Style Selector="Border.dashboard-banner">
+    <Setter Property="Background" Value="{StaticResource ErpDashboardBannerBrush}" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusLarge}" />
+    <Setter Property="Padding" Value="{StaticResource ErpPagePadding}" />
+  </Style>
+  <Style Selector="Border.dashboard-banner TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource ErpOnPrimaryBrush}" />
+  </Style>
+  <Style Selector="TextBlock.dashboard-title">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeLogo}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.dashboard-refresh">
+    <Setter Property="Background" Value="{StaticResource ErpPrimaryDarkBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpOnPrimaryBrush}" />
+  </Style>
+  <Style Selector="Button.dashboard-refresh:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource ErpPrimaryBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpOnPrimaryBrush}" />
+  </Style>
+  <Style Selector="Button.dashboard-refresh icons|FluentIcon">
+    <Setter Property="Foreground" Value="{StaticResource ErpOnPrimaryBrush}" />
+  </Style>
+  <Style Selector="Border.dashboard-metric">
+    <Setter Property="Background" Value="{StaticResource ErpDashboardMetricBrush}" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
+    <Setter Property="Padding" Value="{StaticResource ErpSidebarCardPadding}" />
+  </Style>
+  <Style Selector="TableView.dashboard-audit">
+    <Setter Property="MaxHeight" Value="{StaticResource ErpAuditTableMaxHeight}" />
+  </Style>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       INICIO — RESUMEN OPERATIVO Y FINANCIERO (OperationsDashboardView)
+       ═══════════════════════════════════════════════════════════════════════ -->
+  <Style Selector="Border.dashboard-header-card">
+    <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusLarge}" />
+    <Setter Property="Padding" Value="20,16" />
+  </Style>
+  <Style Selector="TextBlock.dashboard-overline">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeOverline}" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="LetterSpacing" Value="0.7" />
+    <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+  </Style>
+  <Style Selector="TextBlock.dashboard-company-name">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeTitle}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource ErpOperationsInkBrush}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <Style Selector="TextBlock.dashboard-secondary">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeCaption}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+  </Style>
+
+  <!-- Estado de conexión WebSocket / SignalR («En directo») -->
+  <Style Selector="Border.operations-connection">
+    <Setter Property="Background" Value="{StaticResource ErpNeutralBadgeBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusPill}" />
+    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.operations-connection TextBlock">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSmall}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Ellipse.operations-dot">
+    <Setter Property="Width" Value="{StaticResource ErpOperationsDotSize}" />
+    <Setter Property="Height" Value="{StaticResource ErpOperationsDotSize}" />
+    <Setter Property="Fill" Value="{StaticResource ErpMutedTextBrush}" />
+  </Style>
+  <Style Selector="Border.operations-connection.online">
+    <Setter Property="Background" Value="{StaticResource ErpSuccessSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpSuccessBorderBrush}" />
+  </Style>
+  <Style Selector="Border.operations-connection.online TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource ErpSuccessInkBrush}" />
+  </Style>
+  <Style Selector="Border.operations-connection.online Ellipse.operations-dot">
+    <Setter Property="Fill" Value="{StaticResource ErpSuccessBrush}" />
+  </Style>
+  <Style Selector="Border.operations-connection.offline">
+    <Setter Property="Background" Value="{StaticResource ErpWarningSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpWarningBorderBrush}" />
+  </Style>
+  <Style Selector="Border.operations-connection.offline TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource ErpWarningInkBrush}" />
+  </Style>
+  <Style Selector="Border.operations-connection.offline Ellipse.operations-dot">
+    <Setter Property="Fill" Value="{StaticResource ErpWarningBrush}" />
+  </Style>
+
+  <!-- Selector de período personalizado -->
+  <Style Selector="ComboBox.operations-filter">
+    <Setter Property="MinWidth" Value="{StaticResource ErpPeriodComboMinWidth}" />
+    <Setter Property="Background" Value="{StaticResource ErpSubtleSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
+    <Setter Property="Padding" Value="{StaticResource ErpOperationsControlPadding}" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeNav}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource ErpOperationsInkBrush}" />
+  </Style>
+  <Style Selector="ComboBox.operations-filter:pointerover /template/ Border#Background">
+    <Setter Property="Background" Value="{StaticResource ErpSidebarHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpPrimarySoftBorderBrush}" />
+  </Style>
+  <Style Selector="ComboBox.operations-filter:focus-visible /template/ Border#Background">
+    <Setter Property="BorderBrush" Value="{StaticResource ErpFocusBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+  <Style Selector="ComboBoxItem:selected /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource ErpSidebarActiveBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpSidebarActiveInkBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <!-- Paneles de sección (Resultados del período / Pendientes de hoy / Ventas recientes) -->
+  <Style Selector="Border.operations-panel">
+    <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusLarge}" />
+    <Setter Property="Padding" Value="{StaticResource ErpOperationsPanelPadding}" />
+  </Style>
+  <Style Selector="Border.operations-table-card">
+    <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusLarge}" />
+    <Setter Property="Padding" Value="{StaticResource ErpOperationsTableCardPadding}" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="TextBlock.operations-title">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSubtitle}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource ErpOperationsInkBrush}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <Style Selector="Border.section-context-pill">
+    <Setter Property="Background" Value="{StaticResource ErpNeutralBadgeBrush}" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusPill}" />
+    <Setter Property="Padding" Value="{StaticResource ErpBadgePadding}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.section-context-pill TextBlock">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeOverline}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+  </Style>
+  <Style Selector="Border.section-context-pill.attention">
+    <Setter Property="Background" Value="{StaticResource ErpWarningBadgeBrush}" />
+  </Style>
+  <Style Selector="Border.section-context-pill.attention TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource ErpWarningInkBrush}" />
+  </Style>
+  <Style Selector="Border.section-context-pill.clear">
+    <Setter Property="Background" Value="{StaticResource ErpSuccessSurfaceBrush}" />
+  </Style>
+  <Style Selector="Border.section-context-pill.clear TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource ErpSuccessInkBrush}" />
+  </Style>
+
+  <!-- Cifras financieras del período -->
+  <Style Selector="TextBlock.operations-metric-label">
+    <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeCaption}" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+  <Style Selector="TextBlock.operations-metric-value">
+    <Setter Property="Foreground" Value="{StaticResource ErpOperationsInkBrush}" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeHero}" />
+    <Setter Property="FontWeight" Value="Bold" />
+  </Style>
+  <Style Selector="Border.period-submetric">
+    <Setter Property="Background" Value="{StaticResource ErpSubtleSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpDividerBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
+    <Setter Property="Padding" Value="{StaticResource ErpSubMetricPadding}" />
+  </Style>
+  <Style Selector="TextBlock.period-submetric-value">
+    <Setter Property="Foreground" Value="{StaticResource ErpOperationsInkBrush}" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSubMetric}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="icons|FluentIcon.operations-metric-icon">
+    <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+    <Setter Property="FontSize" Value="14" />
+  </Style>
+
+  <!-- Filas de Pendientes al día de hoy (distingue urgencia > 0 vs estado en cero) -->
+  <Style Selector="Button.pending-item-button">
+    <Setter Property="Background" Value="{StaticResource ErpSubtleSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpDividerBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
+    <Setter Property="Padding" Value="{StaticResource ErpPendingClearPadding}" />
+    <Setter Property="MinHeight" Value="{StaticResource ErpAgendaClearRowHeight}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.pending-item-button.attention">
+    <Setter Property="Background" Value="{StaticResource ErpWarningSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpWarningBorderBrush}" />
+    <Setter Property="Padding" Value="{StaticResource ErpPendingAttentionPadding}" />
+    <Setter Property="MinHeight" Value="{StaticResource ErpAgendaRowHeight}" />
+  </Style>
+  <Style Selector="Button.pending-item-button:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource ErpRowHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpPrimarySoftBorderBrush}" />
+  </Style>
+  <Style Selector="Button.pending-item-button.attention:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource ErpWarningBadgeBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpWarningBrush}" />
+  </Style>
+  <Style Selector="Button.pending-item-button:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource ErpRowPressedBrush}" />
+  </Style>
+  <Style Selector="Border.pending-count-badge">
+    <Setter Property="MinWidth" Value="30" />
+    <Setter Property="Height" Value="26" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusSmall}" />
+    <Setter Property="Background" Value="{StaticResource ErpNeutralBadgeBrush}" />
+    <Setter Property="Padding" Value="7,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.pending-count-badge TextBlock">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeNav}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.pending-count-badge.attention">
+    <Setter Property="Background" Value="{StaticResource ErpWarningBadgeBrush}" />
+  </Style>
+  <Style Selector="Border.pending-count-badge.attention TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource ErpWarningInkBrush}" />
+    <Setter Property="FontWeight" Value="Bold" />
+  </Style>
+  <Style Selector="Border.pending-count-badge.clear">
+    <Setter Property="Background" Value="{StaticResource ErpSuccessSurfaceBrush}" />
+  </Style>
+  <Style Selector="Border.pending-count-badge.clear TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource ErpSuccessInkBrush}" />
+  </Style>
+  <Style Selector="TextBlock.pending-title">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeBody}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource ErpOperationsInkBrush}" />
+  </Style>
+  <Style Selector="Button.pending-item-button.clear TextBlock.pending-title">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeNav}" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+  </Style>
+  <Style Selector="TextBlock.pending-context">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSmall}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+  </Style>
+  <Style Selector="TextBlock.pending-cta">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSmall}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.pending-item-button.clear TextBlock.pending-cta">
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{StaticResource ErpMutedTextBrush}" />
+  </Style>
+  <Style Selector="Button.pending-item-button.clear:pointerover TextBlock.pending-cta">
+    <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+  </Style>
+
+  <!-- Tabla de Ventas recientes (ancho completo, identificadores íntegros y apertura evidente) -->
+  <Style Selector="Border.sales-table-header-box">
+    <Setter Property="Padding" Value="{StaticResource ErpOperationsTableHeaderPadding}" />
+  </Style>
+  <Style Selector="Border.sales-column-bar">
+    <Setter Property="Background" Value="{StaticResource ErpTableHeaderBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,1" />
+    <Setter Property="Padding" Value="{StaticResource ErpOperationsTableColumnBarPadding}" />
+  </Style>
+  <Style Selector="Grid.sales-columns">
+    <Setter Property="ColumnSpacing" Value="{StaticResource ErpSpacingMedium}" />
+  </Style>
+  <Style Selector="Grid.sales-header TextBlock">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeOverline}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="LetterSpacing" Value="0.5" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.sales-row-button">
+    <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpDividerBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="MinHeight" Value="{StaticResource ErpOperationsRowHeight}" />
+    <Setter Property="Padding" Value="{StaticResource ErpOperationsTableRowPadding}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.sales-row-button:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource ErpRowHoverBrush}" />
+  </Style>
+  <Style Selector="Button.sales-row-button:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource ErpRowPressedBrush}" />
+  </Style>
+  <Style Selector="TextBlock.document-id">
+    <Setter Property="FontFamily" Value="{StaticResource ErpMonoFontFamily}" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeCaption}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpOperationsInkBrush}" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+  <Style Selector="TextBlock.sale-customer">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeBody}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpTextBrush}" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+  <Style Selector="TextBlock.sale-date">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeCaption}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+  </Style>
+  <Style Selector="TextBlock.sale-subtotal">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeCaption}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+  </Style>
+  <Style Selector="TextBlock.sale-amount">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeBody}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpOperationsInkBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Border.sale-open-pill">
+    <Setter Property="Background" Value="{StaticResource ErpSubtleSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusSmall}" />
+    <Setter Property="Padding" Value="{StaticResource ErpActionPillPadding}" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.sale-open-pill TextBlock">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSmall}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+  </Style>
+  <Style Selector="Button.sales-row-button:pointerover Border.sale-open-pill">
+    <Setter Property="Background" Value="{StaticResource ErpPrimarySoftBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpPrimarySoftBorderBrush}" />
+  </Style>
+
+  <!-- Estados de carga, vacío y enlaces de acción del dashboard -->
+  <Style Selector="Border.dashboard-loading">
+    <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
+    <Setter Property="Padding" Value="16,10" />
+  </Style>
+  <Style Selector="ProgressBar.dashboard-progress">
+    <Setter Property="Foreground" Value="{StaticResource ErpPrimaryBrush}" />
+    <Setter Property="Background" Value="{StaticResource ErpPrimarySoftBrush}" />
+    <Setter Property="MinHeight" Value="4" />
+    <Setter Property="Height" Value="4" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusPill}" />
+  </Style>
+  <Style Selector="Border.dashboard-inline-empty">
+    <Setter Property="Padding" Value="24,28" />
+  </Style>
+
+  <!-- Clases compartidas usadas también en otros módulos financieros -->
+  <Style Selector="Border.operations-summary, Border.financial-section">
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="{StaticResource ErpSummarySpacing}" />
+  </Style>
+  <Style Selector="Border.operations-company">
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="{StaticResource ErpFooterInset}" />
+  </Style>
+  <Style Selector="Button.operations-link">
+    <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="{StaticResource ErpOperationsControlPadding}" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeCaption}" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.operations-link.subtle, Button.operations-link.agenda-action">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Padding" Value="{StaticResource ErpOperationsLinkPadding}" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeCaption}" />
+  </Style>
+  <Style Selector="Button.operations-link:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource ErpSidebarHoverBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+  </Style>
+
+  <!-- Foco de teclado consistente en todos los controles interactivos -->
+  <Style Selector="Button.operations-link:focus-visible /template/ ContentPresenter, Button.tenant-switcher:focus-visible /template/ ContentPresenter, Button.pending-item-button:focus-visible /template/ ContentPresenter, Button.sales-row-button:focus-visible /template/ ContentPresenter, Button.nav-item:focus-visible /template/ ContentPresenter, ToggleButton.nav-section:focus-visible /template/ ContentPresenter, Button.sidebar-action:focus-visible /template/ ContentPresenter">
+    <Setter Property="BorderBrush" Value="{StaticResource ErpFocusBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
+  <Style Selector="Border.operations-agenda">
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1,0,0,0" />
+    <Setter Property="Padding" Value="{StaticResource ErpAgendaInset}" />
+  </Style>
+  <Style Selector="Border.operations-agenda.stacked">
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="{StaticResource ErpAgendaStackedInset}" />
+  </Style>
+  <Style Selector="TextBlock.agenda-label">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeBody}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.agenda-status">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSmall}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpMutedTextBrush}" />
+  </Style>
+  <Style Selector="TextBlock.agenda-status.attention">
+    <Setter Property="Foreground" Value="{StaticResource ErpOperationsAttentionInkBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Border.agenda-row, Border.sales-row, Border.list-row">
+    <Setter Property="BorderBrush" Value="{StaticResource ErpDividerBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+  </Style>
+  <Style Selector="Border.sales-row">
+    <Setter Property="MinHeight" Value="{StaticResource ErpOperationsRowHeight}" />
+    <Setter Property="Padding" Value="{StaticResource ErpSalesRowInset}" />
+  </Style>
+  <Style Selector="TableView.operations-table">
+    <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
+    <Setter Property="MaxHeight" Value="{StaticResource ErpOperationsTableMaxHeight}" />
+  </Style>
+  <Style Selector="TableView.operations-table TableViewColumnHeader">
+    <Setter Property="Background" Value="{StaticResource ErpOperationsSubtleBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpOperationsInkBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSmall}" />
+  </Style>
+  <Style Selector="TableView.operations-table TableViewRow">
+    <Setter Property="MinHeight" Value="38" />
+  </Style>
+
+  <!-- Fechas: se conservan las acciones y el teclado del calendario de Avalonia. -->
+  <Style Selector="CalendarDatePicker">
+    <Setter Property="SelectedDateFormat" Value="Custom" />
+    <Setter Property="CustomDateFormatString" Value="dd/MM/yyyy" />
+    <Setter Property="IsTodayHighlighted" Value="True" />
+    <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
+  </Style>
+  <Style Selector="CalendarDatePicker:focus-within">
+    <Setter Property="BorderBrush" Value="{StaticResource ErpFocusBrush}" />
+  </Style>
+  <Style Selector="Calendar">
+    <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpTextBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeBody}" />
+  </Style>
+  <Style Selector="CalendarItem">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Width="{StaticResource ErpCalendarWidth}" Padding="{StaticResource ErpCalendarInset}"
+                Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource ErpRadius}">
+          <Grid RowDefinitions="32,Auto">
+            <Grid ColumnDefinitions="*,28,28">
+              <Button x:Name="PART_HeaderButton" Classes="operations-link subtle"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+              <Button x:Name="PART_PreviousButton" Grid.Column="1" Classes="operations-link subtle"
+                      AutomationProperties.Name="Anterior">
+                <icons:FluentIcon Icon="ChevronLeft" Classes="operations-metric-icon" />
+              </Button>
+              <Button x:Name="PART_NextButton" Grid.Column="2" Classes="operations-link subtle"
+                      AutomationProperties.Name="Siguiente">
+                <icons:FluentIcon Icon="ChevronRight" Classes="operations-metric-icon" />
+              </Button>
+            </Grid>
+            <Grid x:Name="PART_MonthView" Grid.Row="1" IsVisible="False"
+                  RowDefinitions="24,Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="*,*,*,*,*,*,*" />
+            <Grid x:Name="PART_YearView" Grid.Row="1" IsVisible="False" MinHeight="{StaticResource ErpCalendarYearHeight}"
+                  RowDefinitions="*,*,*" ColumnDefinitions="*,*,*,*" />
+          </Grid>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="CalendarDayButton, CalendarButton">
+    <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
+    <Setter Property="MinWidth" Value="{StaticResource ErpCalendarDaySize}" />
+    <Setter Property="MinHeight" Value="{StaticResource ErpCalendarDaySize}" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeBody}" />
+  </Style>
+  <Style Selector="CalendarDayButton /template/ Border#Root, CalendarButton /template/ Border#Root">
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
+  </Style>
+  <Style Selector="CalendarDayButton /template/ ContentPresenter#PART_ContentPresenter, CalendarButton /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeBody}" />
+  </Style>
+  <Style Selector="CalendarDayButton:inactive /template/ Border#Root, CalendarButton:inactive /template/ Border#Root">
+    <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
+  </Style>
+  <Style Selector="CalendarDayButton:today /template/ Border#Root">
+    <Setter Property="Background" Value="{StaticResource ErpSidebarActiveBrush}" />
+  </Style>
+  <Style Selector="CalendarDayButton:today /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="CalendarDayButton:selected /template/ Border#Root, CalendarButton:selected /template/ Border#Root">
+    <Setter Property="Background" Value="{StaticResource ErpPrimaryDarkBrush}" />
+  </Style>
+  <Style Selector="CalendarDayButton:selected /template/ ContentPresenter#PART_ContentPresenter, CalendarButton:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Foreground" Value="{StaticResource ErpOnPrimaryBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="CalendarDayButton /template/ Border#Border, CalendarButton /template/ Border#Border">
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
+  </Style>
+
+  <!-- Texto general -->
   <Style Selector="TextBlock.kpi">
-    <Setter Property="FontSize" Value="28" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeHero}" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="TextBlock.small">
@@ -202,7 +1051,6 @@
   <Style Selector="TextBlock.field-label">
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
-
   <Style Selector="TextBlock.h1">
     <Setter Property="FontSize" Value="{StaticResource ErpFontSizeTitle}" />
     <Setter Property="FontWeight" Value="SemiBold" />
@@ -210,6 +1058,11 @@
   </Style>
   <Style Selector="TextBlock.h2">
     <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSubtitle}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource ErpTextBrush}" />
+  </Style>
+  <Style Selector="TextBlock.h3">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeBody}" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{StaticResource ErpTextBrush}" />
   </Style>
@@ -274,20 +1127,20 @@
     <Setter Property="BorderBrush" Value="{StaticResource ErpErrorBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
-    <Setter Property="Padding" Value="12" />
+    <Setter Property="Padding" Value="14,12" />
   </Style>
   <Style Selector="Border.feedback-success">
     <Setter Property="Background" Value="{StaticResource ErpSuccessSurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{StaticResource ErpSuccessBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
-    <Setter Property="Padding" Value="12" />
+    <Setter Property="Padding" Value="14,12" />
   </Style>
   <Style Selector="Border.empty-state">
-    <Setter Property="Background" Value="{StaticResource ErpSurfaceBrush}" />
+    <Setter Property="Background" Value="{StaticResource ErpSubtleSurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusLarge}" />
     <Setter Property="Padding" Value="24" />
   </Style>
 
@@ -295,17 +1148,349 @@
   <Style Selector="Button.primary">
     <Setter Property="Background" Value="{StaticResource ErpPrimaryBrush}" />
     <Setter Property="Foreground" Value="{StaticResource ErpOnPrimaryBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Padding" Value="16,8" />
     <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
+    <Setter Property="MinHeight" Value="{StaticResource ErpControlHeight}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
   <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
     <Setter Property="Background" Value="{StaticResource ErpPrimaryDarkBrush}" />
     <Setter Property="Foreground" Value="{StaticResource ErpOnPrimaryBrush}" />
   </Style>
+  <Style Selector="Button.primary:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource ErpSidebarActiveInkBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpOnPrimaryBrush}" />
+  </Style>
+  <Style Selector="Button.primary:disabled /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource ErpPrimarySoftBorderBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpOnPrimaryBrush}" />
+  </Style>
+  <Style Selector="Button.primary icons|FluentIcon">
+    <Setter Property="Foreground" Value="{StaticResource ErpOnPrimaryBrush}" />
+  </Style>
   <Style Selector="Button.secondary">
+    <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpInputBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
+    <Setter Property="Padding" Value="14,7" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="MinHeight" Value="{StaticResource ErpControlHeight}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.secondary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource ErpRowHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpPrimarySoftBorderBrush}" />
+  </Style>
+
+  <!-- Botón con icono + texto (p. ej. «Nueva categoría») -->
+  <Style Selector="StackPanel.button-content">
+    <Setter Property="Orientation" Value="Horizontal" />
+    <Setter Property="Spacing" Value="{StaticResource ErpSpacingSmall}" />
+  </Style>
+  <Style Selector="StackPanel.button-content icons|FluentIcon">
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="StackPanel.button-content TextBlock">
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- Botón cuadrado solo con icono (actualizar, buscar) -->
+  <Style Selector="Button.icon-button">
+    <Setter Property="Width" Value="{StaticResource ErpControlHeight}" />
+    <Setter Property="Height" Value="{StaticResource ErpControlHeight}" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+  </Style>
+  <Style Selector="Button.icon-button icons|FluentIcon">
+    <Setter Property="FontSize" Value="17" />
+  </Style>
+
+  <!-- Acción discreta dentro de una fila de tabla -->
+  <Style Selector="Button.row-action">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusSmall}" />
+    <Setter Property="Padding" Value="8,5" />
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeCaption}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.row-action:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource ErpPrimarySoftBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpPrimarySoftBorderBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpSidebarActiveInkBrush}" />
+  </Style>
+  <Style Selector="Button.row-action:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource ErpRowPressedBrush}" />
+  </Style>
+  <Style Selector="Button.row-action icons|FluentIcon">
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+  </Style>
+  <Style Selector="Button.row-action.neutral">
+    <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+  </Style>
+  <Style Selector="Button.row-action.neutral icons|FluentIcon">
+    <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+  </Style>
+  <Style Selector="Button.row-action.neutral:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource ErpNeutralBadgeBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpTextBrush}" />
+  </Style>
+  <Style Selector="Button.row-action:focus-visible /template/ ContentPresenter, Button.icon-button:focus-visible /template/ ContentPresenter">
+    <Setter Property="BorderBrush" Value="{StaticResource ErpFocusBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
+  <!-- Encabezado de página: descripción breve + acciones (el título ya está en la barra superior) -->
+  <Style Selector="TextBlock.page-lead">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeBody}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.section-title">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSubtitle}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource ErpOperationsInkBrush}" />
+  </Style>
+  <Style Selector="TextBlock.section-caption">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeCaption}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpMutedTextBrush}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="TextBlock.count-caption">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeCaption}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpMutedTextBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- Tarjeta de formulario -->
+  <Style Selector="Border.form-card">
     <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
     <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Padding" Value="16,8" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusLarge}" />
+    <Setter Property="Padding" Value="{StaticResource ErpFormCardPadding}" />
+  </Style>
+  <Style Selector="Border.form-footer">
+    <Setter Property="BorderBrush" Value="{StaticResource ErpDividerBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="0,14,0,0" />
+  </Style>
+  <Style Selector="Border.hint-box">
+    <Setter Property="Background" Value="{StaticResource ErpSubtleSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpDividerBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
+    <Setter Property="Padding" Value="12,10" />
+  </Style>
+  <Style Selector="Border.hint-box TextBlock">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSmall}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="Border.hint-box icons|FluentIcon">
+    <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+    <Setter Property="FontSize" Value="15" />
+  </Style>
+  <Style Selector="Border.result-box">
+    <Setter Property="Background" Value="{StaticResource ErpPrimarySoftBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpPrimarySoftBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
+    <Setter Property="Padding" Value="14,12" />
+  </Style>
+  <Style Selector="Border.result-box TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource ErpSidebarActiveInkBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+
+  <!-- Tablas de catálogo (encabezado, filas, pie) -->
+  <Style Selector="Border.data-table">
+    <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusLarge}" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="Border.table-head">
+    <Setter Property="Background" Value="{StaticResource ErpTableHeaderBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="{StaticResource ErpTableHeadInset}" />
+  </Style>
+  <Style Selector="Border.table-head TextBlock">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSmall}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.table-row">
+    <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpDividerBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="{StaticResource ErpTableCellInset}" />
+    <Setter Property="MinHeight" Value="{StaticResource ErpTableRowHeight}" />
+  </Style>
+  <Style Selector="Border.table-row:pointerover">
+    <Setter Property="Background" Value="{StaticResource ErpRowHoverBrush}" />
+  </Style>
+  <Style Selector="Border.table-row.selected">
+    <Setter Property="Background" Value="{StaticResource ErpPrimarySoftBrush}" />
+  </Style>
+  <Style Selector="Border.table-foot">
+    <Setter Property="Background" Value="{StaticResource ErpTableHeaderBrush}" />
+    <Setter Property="Padding" Value="{StaticResource ErpTableHeadInset}" />
+  </Style>
+  <Style Selector="TextBlock.cell-primary">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeBody}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource ErpTextBrush}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.cell">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeBody}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpTextBrush}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.cell-secondary">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSmall}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpMutedTextBrush}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.cell-number">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeBody}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpTextBrush}" />
+    <Setter Property="TextAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <Style Selector="TextBlock.cell-code">
+    <Setter Property="FontFamily" Value="{StaticResource ErpMonoFontFamily}" />
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeCaption}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource ErpOperationsInkBrush}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- Píldora de estado (Activa / Inactiva / Bajo el mínimo) -->
+  <Style Selector="Border.status-pill">
+    <Setter Property="Background" Value="{StaticResource ErpNeutralBadgeBrush}" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusPill}" />
+    <Setter Property="Padding" Value="9,3" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.status-pill TextBlock">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSmall}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.status-pill Ellipse">
+    <Setter Property="Width" Value="6" />
+    <Setter Property="Height" Value="6" />
+    <Setter Property="Fill" Value="{StaticResource ErpMutedTextBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.status-pill.positive">
+    <Setter Property="Background" Value="{StaticResource ErpSuccessSurfaceBrush}" />
+  </Style>
+  <Style Selector="Border.status-pill.positive TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource ErpSuccessInkBrush}" />
+  </Style>
+  <Style Selector="Border.status-pill.positive Ellipse">
+    <Setter Property="Fill" Value="{StaticResource ErpSuccessBrush}" />
+  </Style>
+  <Style Selector="Border.status-pill.warning">
+    <Setter Property="Background" Value="{StaticResource ErpWarningBadgeBrush}" />
+  </Style>
+  <Style Selector="Border.status-pill.warning TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource ErpWarningInkBrush}" />
+  </Style>
+  <Style Selector="Border.status-pill.warning Ellipse">
+    <Setter Property="Fill" Value="{StaticResource ErpWarningBrush}" />
+  </Style>
+
+  <!-- Aviso discreto (p. ej. reconexión en segundo plano) -->
+  <Style Selector="Border.inline-notice">
+    <Setter Property="Background" Value="{StaticResource ErpWarningSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpWarningBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
+    <Setter Property="Padding" Value="12,8" />
+  </Style>
+  <Style Selector="Border.inline-notice TextBlock">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSmall}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpWarningInkBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.inline-notice icons|FluentIcon">
+    <Setter Property="Foreground" Value="{StaticResource ErpWarningBrush}" />
+    <Setter Property="FontSize" Value="15" />
+  </Style>
+
+  <!-- Tamaños y tonos de icono reutilizables (las vistas no fijan FontSize a mano) -->
+  <Style Selector="icons|FluentIcon.icon-xs">
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="icons|FluentIcon.icon-sm">
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="icons|FluentIcon.icon-md">
+    <Setter Property="FontSize" Value="18" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="icons|FluentIcon.muted">
+    <Setter Property="Foreground" Value="{StaticResource ErpMutedTextBrush}" />
+  </Style>
+  <Style Selector="icons|FluentIcon.accent">
+    <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+  </Style>
+  <Style Selector="icons|FluentIcon.empty-glyph">
+    <Setter Property="FontSize" Value="32" />
+    <Setter Property="Foreground" Value="{StaticResource ErpPlaceholderBrush}" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.icon-tile">
+    <Setter Property="Width" Value="30" />
+    <Setter Property="Height" Value="30" />
+    <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
+    <Setter Property="Background" Value="{StaticResource ErpPrimarySoftBrush}" />
+  </Style>
+  <Style Selector="Border.icon-tile icons|FluentIcon">
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- Buscador con icono -->
+  <Style Selector="TextBox.search-input">
+    <Setter Property="Padding" Value="4,7,10,7" />
+  </Style>
+  <Style Selector="icons|FluentIcon.search-glyph">
+    <Setter Property="Foreground" Value="{StaticResource ErpPlaceholderBrush}" />
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="Margin" Value="10,0,2,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
 </Styles>

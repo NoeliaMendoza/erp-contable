@@ -16,7 +16,7 @@ public sealed class OidcAuthenticationServiceTests
         var oidc = new FakeOidc { SignIn = _ => Tokens("a1", minutes: 15, refresh: "r1") };
         using var service = new OidcAuthenticationService(oidc, new FixedClock(Now));
 
-        var result = await service.SignInAsync(Ct);
+        var result = await service.SignInAsync("ana@demo.local", "fixture", Ct);
 
         Assert.True(result.Succeeded);
         Assert.True(service.IsAuthenticated);
@@ -30,7 +30,7 @@ public sealed class OidcAuthenticationServiceTests
         var oidc = new FakeOidc { SignIn = ct => throw new OperationCanceledException(ct) };
         using var service = new OidcAuthenticationService(oidc, new FixedClock(Now));
 
-        var result = await service.SignInAsync(Ct);
+        var result = await service.SignInAsync("ana@demo.local", "fixture", Ct);
 
         Assert.Equal(SignInStatus.Cancelled, result.Status);
         Assert.False(service.IsAuthenticated);
@@ -38,12 +38,12 @@ public sealed class OidcAuthenticationServiceTests
     }
 
     [Fact]
-    public async Task Cancelar_en_el_navegador_access_denied_devuelve_Cancelled()
+    public async Task Cancelacion_del_cliente_devuelve_Cancelled()
     {
         var oidc = new FakeOidc { SignIn = _ => throw new OidcSignInException("Inicio de sesión cancelado.", cancelled: true) };
         using var service = new OidcAuthenticationService(oidc, new FixedClock(Now));
 
-        var result = await service.SignInAsync(Ct);
+        var result = await service.SignInAsync("ana@demo.local", "fixture", Ct);
 
         Assert.Equal(SignInStatus.Cancelled, result.Status);
     }
@@ -54,7 +54,7 @@ public sealed class OidcAuthenticationServiceTests
         var oidc = new FakeOidc { SignIn = _ => throw new OidcSignInException("No se pudo contactar al servidor de inicio de sesión.") };
         using var service = new OidcAuthenticationService(oidc, new FixedClock(Now));
 
-        var result = await service.SignInAsync(Ct);
+        var result = await service.SignInAsync("ana@demo.local", "fixture", Ct);
 
         Assert.Equal(SignInStatus.Failed, result.Status);
         Assert.Contains("servidor", result.Message, StringComparison.Ordinal);
@@ -74,7 +74,7 @@ public sealed class OidcAuthenticationServiceTests
             },
         };
         using var service = new OidcAuthenticationService(oidc, new FixedClock(Now));
-        await service.SignInAsync(Ct);
+        await service.SignInAsync("ana@demo.local", "fixture", Ct);
 
         var first = service.GetAccessTokenAsync(Ct).AsTask();
         var second = service.GetAccessTokenAsync(Ct).AsTask();
@@ -95,7 +95,7 @@ public sealed class OidcAuthenticationServiceTests
         using var service = new OidcAuthenticationService(oidc, new FixedClock(Now));
         var ended = new List<SessionEndReason>();
         service.SessionEnded += (_, e) => ended.Add(e.Reason);
-        await service.SignInAsync(Ct);
+        await service.SignInAsync("ana@demo.local", "fixture", Ct);
 
         Assert.Null(await service.GetAccessTokenAsync(Ct));
         Assert.Null(await service.GetAccessTokenAsync(Ct));
@@ -112,7 +112,7 @@ public sealed class OidcAuthenticationServiceTests
         using var service = new OidcAuthenticationService(oidc, new FixedClock(Now));
         var ended = 0;
         service.SessionEnded += (_, _) => ended++;
-        await service.SignInAsync(Ct);
+        await service.SignInAsync("ana@demo.local", "fixture", Ct);
 
         Assert.Null(await service.GetAccessTokenAsync(Ct));
         Assert.Equal(1, ended);
@@ -125,7 +125,7 @@ public sealed class OidcAuthenticationServiceTests
         using var service = new OidcAuthenticationService(oidc, new FixedClock(Now));
         var ended = 0;
         service.SessionEnded += (_, _) => ended++;
-        await service.SignInAsync(Ct);
+        await service.SignInAsync("ana@demo.local", "fixture", Ct);
 
         service.ReportUnauthorized("a1");
         service.ReportUnauthorized("a1");
@@ -140,9 +140,9 @@ public sealed class OidcAuthenticationServiceTests
         var issued = 0;
         var oidc = new FakeOidc { SignIn = _ => Tokens($"a{++issued}", minutes: 15, refresh: null) };
         using var service = new OidcAuthenticationService(oidc, new FixedClock(Now));
-        await service.SignInAsync(Ct);
+        await service.SignInAsync("ana@demo.local", "fixture", Ct);
         await service.SignOutAsync(Ct);
-        await service.SignInAsync(Ct);
+        await service.SignInAsync("ana@demo.local", "fixture", Ct);
 
         service.ReportUnauthorized("a1");
 
@@ -157,7 +157,7 @@ public sealed class OidcAuthenticationServiceTests
         using var service = new OidcAuthenticationService(oidc, new FixedClock(Now));
         var ended = new List<SessionEndReason>();
         service.SessionEnded += (_, e) => ended.Add(e.Reason);
-        await service.SignInAsync(Ct);
+        await service.SignInAsync("ana@demo.local", "fixture", Ct);
 
         await service.SignOutAsync(Ct);
 
@@ -176,7 +176,7 @@ public sealed class OidcAuthenticationServiceTests
             Revoke = (_, _) => throw new HttpRequestException("sin red"),
         };
         using var service = new OidcAuthenticationService(oidc, new FixedClock(Now));
-        await service.SignInAsync(Ct);
+        await service.SignInAsync("ana@demo.local", "fixture", Ct);
 
         await service.SignOutAsync(Ct);
 
@@ -203,7 +203,7 @@ public sealed class OidcAuthenticationServiceTests
 
         public List<string> Revoked { get; } = [];
 
-        public Task<OidcTokens> SignInInteractivelyAsync(CancellationToken cancellationToken) => SignIn(cancellationToken);
+        public Task<OidcTokens> SignInAsync(string email, string password, CancellationToken cancellationToken) => SignIn(cancellationToken);
 
         public Task<OidcTokens> RefreshAsync(string refreshToken, CancellationToken cancellationToken)
         {

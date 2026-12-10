@@ -3,155 +3,203 @@
              xmlns:vm="using:ERP.Frontend.Modules.Platform.ViewModels"
              xmlns:api="using:ERP.Frontend.Shared.Api"
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             xmlns:icons="using:FluentIcons.Avalonia"
              x:Class="ERP.Frontend.Modules.Platform.Views.DashboardView"
              x:DataType="vm:DashboardViewModel">
-  <StackPanel Spacing="16">
-    <DockPanel>
-      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
-        <Button Classes="secondary" Content="Guía visual" Command="{Binding OpenUiGalleryCommand}" />
-        <Button Content="Actualizar" Command="{Binding LoadCommand}" />
-      </StackPanel>
-      <TextBlock Classes="h1" Text="{Binding TenantName}" />
-    </DockPanel>
+  <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+    <Border Classes="dashboard-banner">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Classes="dashboard-refresh" Command="{Binding LoadCommand}"
+                VerticalAlignment="Center" AutomationProperties.Name="Actualizar resumen">
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}">
+            <icons:FluentIcon Icon="ArrowClockwise" />
+            <TextBlock Text="Actualizar" />
+          </StackPanel>
+        </Button>
+        <StackPanel Spacing="{StaticResource ErpSpacingTiny}">
+          <TextBlock Classes="small" Text="EMPRESA ACTIVA" />
+          <TextBlock Classes="dashboard-title" Text="{Binding TenantName}" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
     <controls:FeedbackBar IsBusy="{Binding IsBusy}"
                           ErrorMessage="{Binding ErrorMessage}"
+                          SuccessMessage="{Binding SuccessMessage}"
                           RetryCommand="{Binding LoadCommand}" />
-    <TextBlock Text="{Binding SuccessMessage}" />
 
-    <Border Classes="card" IsVisible="{Binding CanManageTenant}">
-      <StackPanel Spacing="8">
-        <TextBlock Classes="h2" Text="Configuración general" />
-        <TextBox Text="{Binding TenantName}" PlaceholderText="Nombre de la empresa" />
-        <Button Classes="primary" Content="Guardar empresa" Command="{Binding SaveTenantNameCommand}" HorizontalAlignment="Left" />
-      </StackPanel>
-    </Border>
-
-    <Border Classes="kpi-mint" HorizontalAlignment="Left" MinWidth="220">
-      <StackPanel Spacing="4">
-        <TextBlock Text="Sucursales registradas" />
-        <TextBlock Classes="kpi" Text="{Binding BranchCount}" />
-      </StackPanel>
-    </Border>
-
-    <TextBlock Classes="h2" Text="Contribuyentes, establecimientos y puntos de emisión" />
-    <Border Classes="card" IsVisible="{Binding CanManageTaxpayer}">
-      <StackPanel Spacing="8">
-        <TextBlock Classes="h2" Text="Datos tributarios" />
-        <ComboBox ItemsSource="{Binding Taxpayers}" SelectedItem="{Binding SelectedTaxpayer}" PlaceholderText="Seleccione contribuyente" />
-        <TextBox Text="{Binding TaxpayerRuc}" PlaceholderText="RUC" />
-        <TextBox Text="{Binding TaxpayerLegalName}" PlaceholderText="Razón social" />
-        <TextBox Text="{Binding TaxpayerTradeName}" PlaceholderText="Nombre comercial (opcional)" />
-        <TextBox Text="{Binding TaxpayerTaxRegimeCode}" PlaceholderText="Código de régimen vigente" />
-        <CheckBox Content="Obligado a llevar contabilidad" IsChecked="{Binding TaxpayerKeepsAccounting}" />
-        <CheckBox Content="Agente de retención" IsChecked="{Binding TaxpayerIsWithholdingAgent}" />
-        <Button Classes="primary" Content="Guardar datos tributarios" Command="{Binding SaveTaxpayerCommand}" HorizontalAlignment="Left" />
-      </StackPanel>
-    </Border>
-    <Border Classes="card" IsVisible="{Binding CanManageTaxpayer}">
-      <StackPanel Spacing="8">
-        <TextBlock Classes="h2" Text="Nuevo establecimiento SRI" />
-        <ComboBox ItemsSource="{Binding Taxpayers}" SelectedItem="{Binding SelectedTaxpayer}" PlaceholderText="Contribuyente" />
-        <Grid ColumnDefinitions="120,*" ColumnSpacing="8">
-          <TextBox Text="{Binding NewEstablishmentCode}" PlaceholderText="Código (001)" />
-          <TextBox Grid.Column="1" Text="{Binding NewEstablishmentName}" PlaceholderText="Nombre" />
-        </Grid>
-        <Button Content="Crear establecimiento" Command="{Binding CreateEstablishmentCommand}" HorizontalAlignment="Left" />
-        <TextBlock Classes="muted" Text="Se asocia al contribuyente seleccionado y queda en la empresa activa." />
-      </StackPanel>
-    </Border>
-    <Border Classes="card" IsVisible="{Binding CanManageTaxpayer}">
-      <StackPanel Spacing="8">
-        <TextBlock Classes="h2" Text="Editar establecimiento" />
-        <ComboBox ItemsSource="{Binding Establishments}" SelectedItem="{Binding SelectedEstablishment}" PlaceholderText="Establecimiento" />
-        <TextBox Text="{Binding EstablishmentName}" PlaceholderText="Nombre" />
-        <TextBox Text="{Binding EstablishmentAddress}" PlaceholderText="Dirección" />
-        <Button Content="Guardar establecimiento" Command="{Binding SaveEstablishmentCommand}" HorizontalAlignment="Left" />
-      </StackPanel>
-    </Border>
-    <Border Classes="card" IsVisible="{Binding CanManageTaxpayer}">
-      <StackPanel Spacing="8">
-        <TextBlock Classes="h2" Text="Nuevo punto de emisión" />
-        <ComboBox ItemsSource="{Binding Establishments}" SelectedItem="{Binding SelectedEstablishment}" PlaceholderText="Establecimiento" />
-        <Grid ColumnDefinitions="120,*" ColumnSpacing="8">
-          <TextBox Text="{Binding NewPointCode}" PlaceholderText="Código (001)" />
-          <TextBox Grid.Column="1" Text="{Binding NewPointDescription}" PlaceholderText="Descripción" />
-        </Grid>
-        <Button Content="Crear punto de emisión" Command="{Binding CreateEmissionPointCommand}" HorizontalAlignment="Left" />
-        <TextBlock Classes="muted" Text="Se asocia al establecimiento seleccionado." />
-      </StackPanel>
-    </Border>
-    <Border Classes="card" IsVisible="{Binding CanManageTaxpayer}">
-      <StackPanel Spacing="8">
-        <TextBlock Classes="h2" Text="Editar punto de emisión" />
-        <ComboBox ItemsSource="{Binding EmissionPoints}" SelectedItem="{Binding SelectedEmissionPoint}" PlaceholderText="Punto de emisión" />
-        <TextBox Text="{Binding EmissionPointDescription}" PlaceholderText="Descripción" />
-        <CheckBox Content="Activo" IsChecked="{Binding EmissionPointIsActive}" />
-        <Button Content="Guardar punto de emisión" Command="{Binding SaveEmissionPointCommand}" HorizontalAlignment="Left" />
-      </StackPanel>
-    </Border>
-    <ItemsControl ItemsSource="{Binding Taxpayers}">
-      <ItemsControl.ItemTemplate>
-        <DataTemplate x:DataType="api:Taxpayer">
-          <Border Classes="card" Margin="0,0,0,8">
-            <StackPanel Spacing="4">
-              <TextBlock FontWeight="SemiBold" Text="{Binding LegalName}" />
-              <TextBlock Text="{Binding Ruc, StringFormat='RUC: {0}'}" />
-              <TextBlock Classes="muted" Text="{Binding Kind, StringFormat='Tipo: {0}'}" />
-              <ItemsControl ItemsSource="{Binding Establishments}" Margin="12,6,0,0">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="api:Establishment">
-                    <StackPanel>
-                      <TextBlock>
-                        <Run Text="Establecimiento " /><Run Text="{Binding Code}" FontWeight="SemiBold" /><Run Text=" — " /><Run Text="{Binding Name}" />
-                      </TextBlock>
-                      <Button x:CompileBindings="False" Content="Cambiar estado" IsVisible="{Binding $parent[UserControl].DataContext.CanManageTaxpayer}"
-                              Command="{Binding $parent[UserControl].DataContext.ToggleEstablishmentCommand}"
-                              CommandParameter="{Binding}" HorizontalAlignment="Left" />
-                      <ItemsControl ItemsSource="{Binding EmissionPoints}" Margin="16,0,0,0">
-                        <ItemsControl.ItemTemplate>
-                          <DataTemplate x:DataType="api:EmissionPoint">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                              <TextBlock Classes="muted">
-                                <Run Text="Punto de emisión " /><Run Text="{Binding Code}" /><Run Text=": " /><Run Text="{Binding Description}" />
-                              </TextBlock>
-                              <Button x:CompileBindings="False" Content="Cambiar estado" IsVisible="{Binding $parent[UserControl].DataContext.CanManageTaxpayer}"
-                                      Command="{Binding $parent[UserControl].DataContext.ToggleEmissionPointCommand}"
-                                      CommandParameter="{Binding}" />
-                            </StackPanel>
-                          </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                      </ItemsControl>
-                    </StackPanel>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
+    <Border Classes="card">
+      <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+        <TextBlock Classes="h2" Text="Estructura de la empresa" />
+        <UniformGrid Columns="3" ColumnSpacing="{StaticResource ErpSpacingSmall}">
+          <Border Classes="dashboard-metric">
+            <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
+              <icons:FluentIcon Icon="Building" Classes="navigation" HorizontalAlignment="Left" />
+              <TextBlock Classes="kpi" Text="{Binding BranchCount}" />
+              <TextBlock Classes="muted small" Text="Sucursales" TextWrapping="Wrap" />
             </StackPanel>
           </Border>
-        </DataTemplate>
-      </ItemsControl.ItemTemplate>
-    </ItemsControl>
+          <Border Classes="dashboard-metric">
+            <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
+              <icons:FluentIcon Icon="Document" Classes="navigation" HorizontalAlignment="Left" />
+              <TextBlock Classes="kpi" Text="{Binding Taxpayers.Count}" />
+              <TextBlock Classes="muted small" Text="Contribuyentes" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+          <Border Classes="dashboard-metric">
+            <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
+              <icons:FluentIcon Icon="Location" Classes="navigation" HorizontalAlignment="Left" />
+              <TextBlock Classes="kpi" Text="{Binding EmissionPoints.Count}" />
+              <TextBlock Classes="muted small" Text="Puntos de emisión" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+        </UniformGrid>
+      </StackPanel>
+    </Border>
+
     <Border Classes="card" IsVisible="{Binding CanReadAudit}">
-      <StackPanel Spacing="10">
+      <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
         <TextBlock Classes="h2" Text="Auditoría de la empresa" />
-        <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
-          <TextBox Text="{Binding AuditFromUtc}" PlaceholderText="Desde (UTC, opcional)" />
-          <TextBox Grid.Column="1" Text="{Binding AuditToUtc}" PlaceholderText="Hasta (UTC, opcional)" />
-          <TextBox Grid.Column="2" Text="{Binding AuditActorFilter}" PlaceholderText="ID de usuario" />
-          <TextBox Grid.Column="3" Text="{Binding AuditActionFilter}" PlaceholderText="Acción" />
-        </Grid>
-        <Button Content="Filtrar auditoría" Command="{Binding LoadAuditCommand}" HorizontalAlignment="Left" />
-        <ItemsControl ItemsSource="{Binding AuditEntries}">
+        <Expander Header="Filtros de auditoría" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+          <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
+            <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="{StaticResource ErpSpacingSmall}">
+              <TextBox Text="{Binding AuditFromUtc}" PlaceholderText="Desde (UTC, opcional)" />
+              <TextBox Grid.Column="1" Text="{Binding AuditToUtc}" PlaceholderText="Hasta (UTC, opcional)" />
+              <TextBox Grid.Column="2" Text="{Binding AuditActorFilter}" PlaceholderText="ID de usuario" />
+              <TextBox Grid.Column="3" Text="{Binding AuditActionFilter}" PlaceholderText="Acción" />
+            </Grid>
+            <Button Content="Aplicar filtros" Command="{Binding LoadAuditCommand}" HorizontalAlignment="Left" />
+          </StackPanel>
+        </Expander>
+        <TableView Classes="dashboard-audit" ItemsSource="{Binding AuditPage.Items}"
+                   IsVisible="{Binding !!AuditEntries.Count}" CanUserResizeColumns="True"
+                   AutomationProperties.Name="Eventos de auditoría">
+          <TableView.Columns>
+            <TableViewColumn x:DataType="api:AuditEntry" Header="Fecha (UTC)" Width="180"
+                             Binding="{CompiledBinding AtUtc, StringFormat='{}{0:dd/MM/yyyy HH:mm:ss}'}" />
+            <TableViewColumn x:DataType="api:AuditEntry" Header="Acción" Width="*" MinWidth="120"
+                             Binding="{CompiledBinding Action}" />
+            <TableViewColumn x:DataType="api:AuditEntry" Header="Usuario" Width="*" MinWidth="100"
+                             Binding="{CompiledBinding ActorEmail}" />
+          </TableView.Columns>
+        </TableView>
+        <controls:PaginationBar HorizontalAlignment="Right" CurrentPage="{Binding AuditPage.Page}" TotalPages="{Binding AuditPage.TotalPages}"
+                                CanGoPrevious="{Binding AuditPage.CanGoPrevious}" CanGoNext="{Binding AuditPage.CanGoNext}"
+                                PreviousCommand="{Binding AuditPage.PreviousCommand}" NextCommand="{Binding AuditPage.NextCommand}" />
+        <TextBlock Classes="muted small" IsVisible="{Binding !AuditEntries.Count}"
+                   Text="No hay eventos de auditoría para mostrar." />
+      </StackPanel>
+    </Border>
+
+    <Expander Header="Configuración de la empresa" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+      <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
+        <Border Classes="card" IsVisible="{Binding CanManageTenant}">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="h2" Text="Configuración general" />
+            <TextBox Text="{Binding TenantName}" PlaceholderText="Nombre de la empresa" />
+            <Button Classes="primary" Content="Guardar empresa" Command="{Binding SaveTenantNameCommand}" HorizontalAlignment="Left" />
+          </StackPanel>
+        </Border>
+
+        <TextBlock Classes="h2" Text="Contribuyentes, establecimientos y puntos de emisión" />
+        <Border Classes="card" IsVisible="{Binding CanManageTaxpayer}">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="h2" Text="Datos tributarios" />
+            <ComboBox ItemsSource="{Binding Taxpayers}" SelectedItem="{Binding SelectedTaxpayer}" PlaceholderText="Seleccione contribuyente" />
+            <TextBox Text="{Binding TaxpayerRuc}" PlaceholderText="RUC" />
+            <TextBox Text="{Binding TaxpayerLegalName}" PlaceholderText="Razón social" />
+            <TextBox Text="{Binding TaxpayerTradeName}" PlaceholderText="Nombre comercial (opcional)" />
+            <TextBox Text="{Binding TaxpayerTaxRegimeCode}" PlaceholderText="Código de régimen vigente" />
+            <CheckBox Content="Obligado a llevar contabilidad" IsChecked="{Binding TaxpayerKeepsAccounting}" />
+            <CheckBox Content="Agente de retención" IsChecked="{Binding TaxpayerIsWithholdingAgent}" />
+            <Button Classes="primary" Content="Guardar datos tributarios" Command="{Binding SaveTaxpayerCommand}" HorizontalAlignment="Left" />
+          </StackPanel>
+        </Border>
+        <Border Classes="card" IsVisible="{Binding CanManageTaxpayer}">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="h2" Text="Nuevo establecimiento SRI" />
+            <ComboBox ItemsSource="{Binding Taxpayers}" SelectedItem="{Binding SelectedTaxpayer}" PlaceholderText="Contribuyente" />
+            <Grid ColumnDefinitions="120,*" ColumnSpacing="8">
+              <TextBox Text="{Binding NewEstablishmentCode}" PlaceholderText="Código (001)" />
+              <TextBox Grid.Column="1" Text="{Binding NewEstablishmentName}" PlaceholderText="Nombre" />
+            </Grid>
+            <Button Content="Crear establecimiento" Command="{Binding CreateEstablishmentCommand}" HorizontalAlignment="Left" />
+            <TextBlock Classes="muted" Text="Se asocia al contribuyente seleccionado y queda en la empresa activa." />
+          </StackPanel>
+        </Border>
+        <Border Classes="card" IsVisible="{Binding CanManageTaxpayer}">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="h2" Text="Editar establecimiento" />
+            <ComboBox ItemsSource="{Binding Establishments}" SelectedItem="{Binding SelectedEstablishment}" PlaceholderText="Establecimiento" />
+            <TextBox Text="{Binding EstablishmentName}" PlaceholderText="Nombre" />
+            <TextBox Text="{Binding EstablishmentAddress}" PlaceholderText="Dirección" />
+            <Button Content="Guardar establecimiento" Command="{Binding SaveEstablishmentCommand}" HorizontalAlignment="Left" />
+          </StackPanel>
+        </Border>
+        <Border Classes="card" IsVisible="{Binding CanManageTaxpayer}">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="h2" Text="Nuevo punto de emisión" />
+            <ComboBox ItemsSource="{Binding Establishments}" SelectedItem="{Binding SelectedEstablishment}" PlaceholderText="Establecimiento" />
+            <Grid ColumnDefinitions="120,*" ColumnSpacing="8">
+              <TextBox Text="{Binding NewPointCode}" PlaceholderText="Código (001)" />
+              <TextBox Grid.Column="1" Text="{Binding NewPointDescription}" PlaceholderText="Descripción" />
+            </Grid>
+            <Button Content="Crear punto de emisión" Command="{Binding CreateEmissionPointCommand}" HorizontalAlignment="Left" />
+            <TextBlock Classes="muted" Text="Se asocia al establecimiento seleccionado." />
+          </StackPanel>
+        </Border>
+        <Border Classes="card" IsVisible="{Binding CanManageTaxpayer}">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="h2" Text="Editar punto de emisión" />
+            <ComboBox ItemsSource="{Binding EmissionPoints}" SelectedItem="{Binding SelectedEmissionPoint}" PlaceholderText="Punto de emisión" />
+            <TextBox Text="{Binding EmissionPointDescription}" PlaceholderText="Descripción" />
+            <CheckBox Content="Activo" IsChecked="{Binding EmissionPointIsActive}" />
+            <Button Content="Guardar punto de emisión" Command="{Binding SaveEmissionPointCommand}" HorizontalAlignment="Left" />
+          </StackPanel>
+        </Border>
+        <ItemsControl ItemsSource="{Binding Taxpayers}">
           <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="api:AuditEntry">
-              <Grid ColumnDefinitions="200,*,200" Margin="0,3">
-                <TextBlock Grid.Column="0" Classes="muted" Text="{Binding AtUtc, StringFormat='{}{0:yyyy-MM-dd HH:mm:ss} UTC'}" />
-                <TextBlock Grid.Column="1" Text="{Binding Action}" />
-                <TextBlock Grid.Column="2" Classes="muted" Text="{Binding ActorEmail}" />
-              </Grid>
+            <DataTemplate x:DataType="api:Taxpayer">
+              <Border Classes="card" Margin="0,0,0,8">
+                <StackPanel Spacing="4">
+                  <TextBlock FontWeight="SemiBold" Text="{Binding LegalName}" />
+                  <TextBlock Text="{Binding Ruc, StringFormat='RUC: {0}'}" />
+                  <TextBlock Classes="muted" Text="{Binding Kind, StringFormat='Tipo: {0}'}" />
+                  <ItemsControl ItemsSource="{Binding Establishments}" Margin="12,6,0,0">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="api:Establishment">
+                        <StackPanel>
+                          <TextBlock>
+                            <Run Text="Establecimiento " /><Run Text="{Binding Code, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" — " /><Run Text="{Binding Name, Mode=OneWay}" />
+                          </TextBlock>
+                          <Button x:CompileBindings="False" Content="Cambiar estado" IsVisible="{Binding $parent[UserControl].DataContext.CanManageTaxpayer}"
+                              Command="{Binding $parent[UserControl].DataContext.ToggleEstablishmentCommand}"
+                              CommandParameter="{Binding}" HorizontalAlignment="Left" />
+                          <ItemsControl ItemsSource="{Binding EmissionPoints}" Margin="16,0,0,0">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="api:EmissionPoint">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                  <TextBlock Classes="muted">
+                                    <Run Text="Punto de emisión " /><Run Text="{Binding Code, Mode=OneWay}" /><Run Text=": " /><Run Text="{Binding Description, Mode=OneWay}" />
+                                  </TextBlock>
+                                  <Button x:CompileBindings="False" Content="Cambiar estado" IsVisible="{Binding $parent[UserControl].DataContext.CanManageTaxpayer}"
+                                      Command="{Binding $parent[UserControl].DataContext.ToggleEmissionPointCommand}"
+                                      CommandParameter="{Binding}" />
+                                </StackPanel>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </StackPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
       </StackPanel>
-    </Border>
+    </Expander>
+    <Button Classes="secondary" Content="Guía visual" Command="{Binding OpenUiGalleryCommand}" HorizontalAlignment="Left" />
   </StackPanel>
 </UserControl>

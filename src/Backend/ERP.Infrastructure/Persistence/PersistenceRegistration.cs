@@ -32,6 +32,10 @@ public static class PersistenceRegistration
         {
             ConfigureNpgsql(options, connectionString, schema);
             options.AddInterceptors(new TenantSessionInterceptor(sp.GetRequiredService<ITenantContext>()));
+            if (sp.GetService<TenantCommitNotifications>() is { } commits)
+            {
+                options.AddInterceptors(commits, new TenantWriteInterceptor(commits, schema));
+            }
         });
 
         return services;

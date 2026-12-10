@@ -21,6 +21,11 @@ public sealed partial class AtsPreviewViewModel(AtsApi api) : ViewModelBase
 
     partial void OnPeriodReviewedChanged(bool value) => Preview = null;
 
+    /// <summary>Documentos del ATS en páginas de 10 (un mes puede traer cientos).</summary>
+    public ClientPager<AtsPreviewDocument> DocumentsPage { get; } = new(10);
+
+    partial void OnPreviewChanged(AtsPreview? value) => DocumentsPage.SetSource(value?.Documents);
+
     [RelayCommand]
     private Task LoadAsync()
     {

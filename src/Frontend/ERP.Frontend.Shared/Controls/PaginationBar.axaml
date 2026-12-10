@@ -1,19 +1,27 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:icons="using:FluentIcons.Avalonia"
              x:Class="ERP.Frontend.Shared.Controls.PaginationBar"
              x:Name="root">
-  <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-    <Button Content="Anterior"
+  <!-- Se oculta sola cuando hay una sola página (o ninguna). -->
+  <StackPanel x:Name="Bar" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+    <Button Classes="icon-button"
             Command="{Binding PreviousCommand, ElementName=root}"
-            IsEnabled="{Binding CanGoPrevious, ElementName=root}" />
-    <TextBlock VerticalAlignment="Center">
+            IsEnabled="{Binding CanGoPrevious, ElementName=root}"
+            ToolTip.Tip="Página anterior" AutomationProperties.Name="Página anterior">
+      <icons:FluentIcon Icon="ChevronLeft" />
+    </Button>
+    <TextBlock Classes="count-caption" Margin="6,0">
       <Run Text="Página " />
-      <Run Text="{Binding CurrentPage, ElementName=root}" />
+      <Run Text="{Binding CurrentPage, ElementName=root, Mode=OneWay}" FontWeight="SemiBold" />
       <Run Text=" de " />
-      <Run Text="{Binding TotalPages, ElementName=root}" />
+      <Run Text="{Binding TotalPages, ElementName=root, Mode=OneWay}" FontWeight="SemiBold" />
     </TextBlock>
-    <Button Content="Siguiente"
+    <Button Classes="icon-button"
             Command="{Binding NextCommand, ElementName=root}"
-            IsEnabled="{Binding CanGoNext, ElementName=root}" />
+            IsEnabled="{Binding CanGoNext, ElementName=root}"
+            ToolTip.Tip="Página siguiente" AutomationProperties.Name="Página siguiente">
+      <icons:FluentIcon Icon="ChevronRight" />
+    </Button>
   </StackPanel>
 </UserControl>

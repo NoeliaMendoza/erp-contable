@@ -13,12 +13,16 @@ public sealed partial class CategoriesViewModel : ViewModelBase
     private const int PageSize = 20;
     private readonly InventoryApi _api;
 
-    public CategoriesViewModel(InventoryApi api, SessionState session)
+    public CategoriesViewModel(InventoryApi api, SessionState session, InventoryLiveRefresh? live = null)
     {
         _api = api;
+        Live = live ?? new();
         CanWrite = session.Can("inventory.categories.write");
         _ = LoadCommand.ExecuteAsync(null);
     }
+
+    /// <summary>Recarga el listado cuando otro usuario cambia el inventario.</summary>
+    public InventoryLiveRefresh Live { get; }
 
     /// <summary>Solo UX: la API rechaza la escritura si no hay permiso.</summary>
     public bool CanWrite { get; }
@@ -82,9 +86,20 @@ public sealed partial class CategoriesViewModel : ViewModelBase
             return Task.CompletedTask;
         }
 
-        return RunAsync(async () =>
+        return RunAsync(() => RefreshLiveAsync(CancellationToken.None));
+    }
+
+    internal async Task RefreshLiveAsync(CancellationToken ct)
+    {
         {
-            var result = await _api.ListCategoriesAsync(Page, PageSize, Search, IncludeInactive ? null : true);
+            var page = Page;
+            var result = await _api.ListCategoriesAsync(page, PageSize, Search, IncludeInactive ? null : true, ct);
+            ct.ThrowIfCancellationRequested();
+            if (page != Page)
+            {
+                return;
+            }
+
             Categories.Clear();
             foreach (var category in result.Items)
             {
@@ -94,7 +109,7 @@ public sealed partial class CategoriesViewModel : ViewModelBase
             TotalCount = result.TotalCount;
             TotalPages = result.TotalPages;
             OnPropertyChanged(nameof(IsEmpty));
-        });
+        }
     }
 
     [RelayCommand]

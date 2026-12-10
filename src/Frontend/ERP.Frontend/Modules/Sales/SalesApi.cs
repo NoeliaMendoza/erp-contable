@@ -54,7 +54,7 @@ public sealed record ReceivedWithholdingInput(DateOnly WithholdingDate, string A
 public sealed record ReceivedWithholdingItem(Guid Id, Guid SaleId, DateOnly WithholdingDate, string Authorization,
     decimal IncomeTax, decimal Vat)
 {
-    public string Display => $"{WithholdingDate:dd/MM/yyyy} · Autorización {Authorization} · Renta USD {IncomeTax:N2} · IVA USD {Vat:N2}";
+    public string Display => $"{WithholdingDate:dd/MM/yyyy}, Autorización {Authorization}, Renta USD {IncomeTax:N2}, IVA USD {Vat:N2}";
 }
 
 public sealed record SaleLineComponentItem(
@@ -85,20 +85,20 @@ public sealed record SaleLineResponse(
     {
         get
         {
-            var text = $"{Name} · {Quantity:N2} × USD {UnitPrice:N2} · descuento USD {Discount:N2} · IVA {TaxRate:N0}% (USD {TaxAmount:N2}) · USD {LineTotal:N2}";
+            var text = $"{Name}, {Quantity:N2} × USD {UnitPrice:N2}, descuento USD {Discount:N2}, IVA {TaxRate:N0}% (USD {TaxAmount:N2}), USD {LineTotal:N2}";
             if (!string.IsNullOrWhiteSpace(PriceListCode))
             {
-                text += $" · Lista {PriceListCode}";
+                text += $", lista {PriceListCode}";
             }
 
             if (PriceOverridden)
             {
-                text += " · Precio autorizado";
+                text += ", precio autorizado";
             }
 
             if (KitComponents is { Count: > 0 })
             {
-                text += $" · Kit ({string.Join(", ", KitComponents.Select(c => $"{c.TotalQuantity:0.####}×{c.Sku}"))})";
+                text += $", kit ({string.Join(", ", KitComponents.Select(c => $"{c.TotalQuantity:0.####}×{c.Sku}"))})";
             }
 
             return text;
@@ -114,7 +114,22 @@ public sealed record SaleResponse(Guid Id, string Number, string CustomerName, G
 {
     public bool CanBeCorrected => Status == "Confirmed" && ElectronicStatus == "NotRequested";
     public bool IsConfirmed => Status == "Confirmed";
-    public string PaymentLabel => IsCredit ? $"Crédito · vence {DueDate:dd/MM/yyyy}" : "Contado";
+    public string StatusLabel => Status switch
+    {
+        "Confirmed" => "Confirmada",
+        "Draft" => "Borrador",
+        "Cancelled" => "Anulada",
+        _ => Status,
+    };
+    public string PaymentLabel => IsCredit ? $"Crédito, vence {DueDate:dd/MM/yyyy}" : "Contado";
+
+    /// <summary>Resumen corto de las líneas para listados: «Producto A y 2 más».</summary>
+    public string LinesSummary => Lines.Count switch
+    {
+        0 => "Sin líneas",
+        1 => Lines[0].Name,
+        _ => $"{Lines[0].Name} y {Lines.Count - 1} más",
+    };
 
     public string ElectronicStatusLabel => ElectronicStatus switch
     {
@@ -129,7 +144,7 @@ public sealed record SaleResponse(Guid Id, string Number, string CustomerName, G
 public sealed record ReceivableItem(Guid SaleId, string Number, DateOnly SaleDate, DateOnly DueDate,
     decimal Amount, int DaysOverdue, string Status)
 {
-    public string Display => $"{Number} · vence {DueDate:dd/MM/yyyy} · {Status}: USD {Amount:N2}";
+    public string Display => $"{Number}, vence {DueDate:dd/MM/yyyy}, {Status}: USD {Amount:N2}";
 }
 
 public sealed record ReceivablesAging(decimal Current, decimal Days1To30, decimal Days31To60,
@@ -177,16 +192,22 @@ public sealed record CustomerItem(
 {
     public string Status => IsActive ? "Activo" : "Inactivo";
 
+    public string ToggleLabel => IsActive ? "Desactivar" : "Activar";
+
+    public string IdentificationLabel => IdentificationOption.All.FirstOrDefault(type => type.Value == IdentificationType)?.Label ?? IdentificationType;
+
+    public string ContactLabel => string.Join(", ", new[] { Email, Phone }.Where(value => !string.IsNullOrWhiteSpace(value)));
+
     public string PriceListLabel => string.IsNullOrWhiteSpace(PriceListCode)
         ? "Sin lista"
-        : $"{PriceListCode} — {PriceListName}";
+        : $"{PriceListName} ({PriceListCode})";
 
     public string Display
     {
         get
         {
-            var baseText = $"{Name} — {IdentificationOption.All.FirstOrDefault(type => type.Value == IdentificationType)?.Label ?? IdentificationType} {IdentificationNumber}";
-            return string.IsNullOrWhiteSpace(PriceListCode) ? baseText : $"{baseText} · Lista {PriceListCode}";
+            var identification = $"{IdentificationOption.All.FirstOrDefault(type => type.Value == IdentificationType)?.Label ?? IdentificationType} {IdentificationNumber}";
+            return string.IsNullOrWhiteSpace(PriceListCode) ? $"{Name} ({identification})" : $"{Name} ({identification}, lista {PriceListCode})";
         }
     }
 }
@@ -236,7 +257,9 @@ public sealed record ConfirmSalesOrderDeliveryRequest(string IdempotencyKey, Gui
 public sealed record ProformaListItem(Guid Id, string CustomerName, DateOnly CreatedOn,
     DateOnly ValidUntil, string Status, decimal Total, Guid? ConvertedOrderId)
 {
-    public string TotalLabel => $"{Status} · USD {Total:N2}";
+    public string TotalLabel => $"{Status}, USD {Total:N2}";
+    public bool IsOpen => Status == "Vigente";
+    public string StatusLabel => Status == "Convertida" ? "Convertida en pedido" : Status;
 }
 public sealed record ProformaLineResponse(Guid Id, Guid ProductId, string Sku, string Name,
     decimal Quantity, decimal UnitPrice, decimal Discount, decimal TaxRate, decimal Subtotal,
@@ -248,14 +271,31 @@ public sealed record SalesOrderListItem(Guid Id, Guid ProformaId, string Custome
     DateOnly OrderedOn, string Status, decimal Total, decimal PendingQuantity,
     bool IsCredit, DateOnly? DueDate)
 {
-    public string Summary => $"{Status} · pendiente {PendingQuantity:N2} · USD {Total:N2}";
+    public string Summary => $"{Status}, pendiente {PendingQuantity:N2}, USD {Total:N2}";
+    public string StatusLabel => SalesOrderStatusText.Label(Status);
+    public bool IsCompleted => Status is "Entregado" or "Cerrado";
+    public bool NeedsAttention => Status is "PendienteAprobacion" or "Rechazado";
+}
+
+public static class SalesOrderStatusText
+{
+    public static string Label(string status) => status switch
+    {
+        "PendienteAprobacion" => "Pendiente de aprobación",
+        "Aprobado" => "Aprobado",
+        "Rechazado" => "Rechazado",
+        "Parcial" => "Entrega parcial",
+        "Entregado" => "Entregado",
+        "Cerrado" => "Cerrado",
+        _ => status,
+    };
 }
 public sealed record SalesOrderLineResponse(Guid Id, Guid ProductId, string Sku, string Name,
     bool TracksInventory, decimal Quantity, decimal DeliveredQuantity, decimal CancelledQuantity,
     decimal PendingQuantity, decimal UnitPrice, decimal Discount, decimal TaxRate, decimal Total)
 {
     public string QuantitySummary =>
-        $"{Name} · solicitado {Quantity:N2}, entregado {DeliveredQuantity:N2}, cancelado {CancelledQuantity:N2}, pendiente {PendingQuantity:N2}";
+        $"{Name}, solicitado {Quantity:N2}, entregado {DeliveredQuantity:N2}, cancelado {CancelledQuantity:N2}, pendiente {PendingQuantity:N2}";
 }
 public sealed record SalesOrderDeliveryLineResponse(Guid OrderLineId, Guid ProductId, string Sku,
     string Name, decimal Quantity, decimal UnitPrice, decimal Discount, decimal TaxRate,
@@ -263,12 +303,26 @@ public sealed record SalesOrderDeliveryLineResponse(Guid OrderLineId, Guid Produ
 public sealed record SalesOrderDeliveryResponse(Guid Id, string IdempotencyKey, Guid WarehouseId,
     DateOnly DeliveryDate, DateTimeOffset ConfirmedAtUtc, Guid? ConfirmedBy, Guid SaleId,
     Guid? StockMovementId, Guid? JournalEntryId, decimal Total,
-    IReadOnlyList<SalesOrderDeliveryLineResponse> Lines);
+    IReadOnlyList<SalesOrderDeliveryLineResponse> Lines)
+{
+    public string Display => $"{DeliveryDate:dd/MM/yyyy}, {Lines.Count} línea(s), USD {Total:N2}";
+}
 public sealed record SalesOrderResponse(Guid Id, Guid ProformaId, Guid CustomerId,
     string CustomerName, DateOnly OrderedOn, string Status, bool IsCredit, DateOnly? DueDate,
     decimal Total, Guid? ReviewedBy, DateTimeOffset? ReviewedAtUtc, string? ReviewDecision,
     string? ReviewReason, Guid? ClosedBy, DateTimeOffset? ClosedAtUtc, string? CloseReason,
-    IReadOnlyList<SalesOrderLineResponse> Lines, IReadOnlyList<SalesOrderDeliveryResponse> Deliveries);
+    IReadOnlyList<SalesOrderLineResponse> Lines, IReadOnlyList<SalesOrderDeliveryResponse> Deliveries)
+{
+    public string StatusLabel => SalesOrderStatusText.Label(Status);
+}
+
+public sealed record SalesListFilter(DateOnly? From = null, DateOnly? To = null, bool OverdueOnly = false)
+{
+    public string Title => OverdueOnly ? "Facturas vencidas" : "Ventas confirmadas";
+    public string Description => OverdueOnly
+        ? "Facturas a crédito vencidas con saldo pendiente."
+        : $"{From:dd/MM/yyyy} – {To:dd/MM/yyyy}";
+}
 
 public sealed class SalesApi(ErpApiClient api)
 {
@@ -307,15 +361,24 @@ public sealed class SalesApi(ErpApiClient api)
         CancellationToken ct = default) => ListSalesAsync(page, pageSize, search, null, null, ct);
 
     public Task<PagedResult<SaleResponse>> ListSalesAsync(int page, int pageSize, string? search,
-        Guid? customerId, string? status, CancellationToken ct = default)
+        Guid? customerId, string? status, CancellationToken ct = default) =>
+        ListSalesAsync(page, pageSize, search, customerId, status, null, ct);
+
+    public Task<PagedResult<SaleResponse>> ListSalesAsync(int page, int pageSize, string? search,
+        Guid? customerId, string? status, SalesListFilter? filter, CancellationToken ct = default)
     {
-        var query = $"api/v1/sales?page={page}&pageSize={pageSize}";
+        var path = filter?.OverdueOnly == true ? "api/v1/sales/overdue" : "api/v1/sales";
+        var query = $"{path}?page={page}&pageSize={pageSize}";
         if (!string.IsNullOrWhiteSpace(search))
         {
             query += "&search=" + Uri.EscapeDataString(search.Trim());
         }
         if (customerId is not null) query += $"&customerId={customerId:D}";
         if (!string.IsNullOrWhiteSpace(status)) query += "&status=" + Uri.EscapeDataString(status);
+        if (filter?.From is { } from)
+            query += "&from=" + from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        if (filter?.To is { } to)
+            query += "&to=" + to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         return api.GetAsync<PagedResult<SaleResponse>>(query, ct);
     }
 

@@ -17,16 +17,20 @@ public sealed partial class PriceListsViewModel : ViewModelBase
 {
     private const int PageSize = 20;
     private readonly InventoryApi _api;
+    private int _loadVersion;
+    private string? _appliedSearch;
 
-    public PriceListsViewModel(InventoryApi api, SessionState session)
+    public PriceListsViewModel(InventoryApi api, SessionState session, InventoryLiveRefresh? live = null)
     {
         _api = api;
+        Live = live ?? new();
         CanWrite = session.Can("inventory.pricelists.write");
         CanReadProducts = session.Can("inventory.products.read");
         _ = InitializeAsync();
     }
 
     public bool CanWrite { get; }
+    public InventoryLiveRefresh Live { get; }
 
     public bool CanReadProducts { get; }
 
@@ -50,6 +54,7 @@ public sealed partial class PriceListsViewModel : ViewModelBase
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanGoPrevious))]
     [NotifyPropertyChangedFor(nameof(CanGoNext))]
+    [NotifyPropertyChangedFor(nameof(HasPagination))]
     public partial int TotalPages { get; set; } = 1;
 
     [ObservableProperty]
@@ -60,7 +65,18 @@ public sealed partial class PriceListsViewModel : ViewModelBase
 
     public bool CanGoNext => Page < Math.Max(TotalPages, 1);
 
-    public bool IsEmpty => TotalCount == 0 && !IsBusy;
+    public bool IsEmpty => TotalCount == 0 && !IsBusy && ErrorMessage is null;
+    public bool HasPagination => TotalPages > 1;
+    public bool HasFeedback => IsBusy || ErrorMessage is not null || SuccessMessage is not null;
+    public bool IsCatalogVisible => !IsEditorOpen && !IsSimulationOpen;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCatalogVisible))]
+    public partial bool IsEditorOpen { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCatalogVisible))]
+    public partial bool IsSimulationOpen { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FormTitle))]
@@ -91,6 +107,7 @@ public sealed partial class PriceListsViewModel : ViewModelBase
     public partial string TierUnitPriceText { get; set; } = "0";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFeedback))]
     public partial string? SuccessMessage { get; set; }
 
     [ObservableProperty]
@@ -113,6 +130,18 @@ public sealed partial class PriceListsViewModel : ViewModelBase
     public partial string? SimResultLabel { get; set; }
 
     public string FormTitle => Editing is null ? "Nueva lista de precios" : $"Editar {Editing.Code}";
+
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is nameof(IsBusy) or nameof(ErrorMessage))
+        {
+            OnPropertyChanged(nameof(IsEmpty));
+            OnPropertyChanged(nameof(HasFeedback));
+        }
+    }
+
+    partial void OnIncludeInactiveChanged(bool value) => _ = SearchNowAsync();
 
     private async Task InitializeAsync()
     {
@@ -140,19 +169,33 @@ public sealed partial class PriceListsViewModel : ViewModelBase
             return Task.CompletedTask;
         }
 
-        return RunAsync(async () =>
-        {
-            var result = await _api.ListPriceListsAsync(Page, PageSize, Search, IncludeInactive ? null : true);
-            PriceLists.Clear();
-            foreach (var list in result.Items)
-            {
-                PriceLists.Add(list);
-            }
+        _appliedSearch = Search;
+        return RunAsync(() => RefreshLiveAsync(CancellationToken.None));
+    }
 
-            TotalCount = result.TotalCount;
-            TotalPages = result.TotalPages;
-            OnPropertyChanged(nameof(IsEmpty));
-        });
+    internal async Task RefreshLiveAsync(CancellationToken ct)
+    {
+        var version = ++_loadVersion;
+        var page = Page;
+        var search = _appliedSearch;
+        bool? active = IncludeInactive ? null : true;
+        var result = await _api.ListPriceListsAsync(page, PageSize, search, active, ct);
+        var validPage = Math.Clamp(page, 1, Math.Max(result.TotalPages, 1));
+        if (page != validPage)
+            result = await _api.ListPriceListsAsync(validPage, PageSize, search, active, ct);
+
+        ct.ThrowIfCancellationRequested();
+        if (version != _loadVersion || page != Page)
+            return;
+
+        var simulationId = SimPriceList?.Id;
+        PriceLists.Clear();
+        foreach (var list in result.Items)
+            PriceLists.Add(list);
+        SimPriceList = PriceLists.FirstOrDefault(list => list.Id == simulationId);
+        Page = validPage;
+        TotalCount = result.TotalCount;
+        TotalPages = Math.Max(result.TotalPages, 1);
     }
 
     [RelayCommand]
@@ -163,7 +206,11 @@ public sealed partial class PriceListsViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void ClearSearch() => Search = null;
+    private Task ClearSearchAsync()
+    {
+        Search = null;
+        return SearchNowAsync();
+    }
 
     [RelayCommand]
     private Task NextPageAsync()
@@ -248,10 +295,39 @@ public sealed partial class PriceListsViewModel : ViewModelBase
 
         ErrorMessage = null;
         SuccessMessage = null;
+        IsEditorOpen = true;
     }
 
     [RelayCommand]
     private void NewPriceList()
+    {
+        ResetEditor();
+        IsEditorOpen = true;
+    }
+
+    [RelayCommand]
+    private void CancelEdit()
+    {
+        ResetEditor();
+        IsEditorOpen = false;
+    }
+
+    [RelayCommand]
+    private void OpenSimulation()
+    {
+        ErrorMessage = null;
+        SuccessMessage = null;
+        IsSimulationOpen = true;
+    }
+
+    [RelayCommand]
+    private void CloseSimulation()
+    {
+        ErrorMessage = null;
+        IsSimulationOpen = false;
+    }
+
+    private void ResetEditor()
     {
         Editing = null;
         Code = string.Empty;
@@ -308,7 +384,8 @@ public sealed partial class PriceListsViewModel : ViewModelBase
             var saved = Editing is null
                 ? await _api.CreatePriceListAsync(request)
                 : await _api.UpdatePriceListAsync(Editing.Id, request);
-            NewPriceList();
+            ResetEditor();
+            IsEditorOpen = false;
             SuccessMessage = $"Lista de precios {saved.Code} guardada.";
         });
 
