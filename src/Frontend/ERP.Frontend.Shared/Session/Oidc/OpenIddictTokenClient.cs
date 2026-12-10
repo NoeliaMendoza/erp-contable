@@ -21,6 +21,9 @@ internal sealed class OpenIddictTokenClient(OpenIddictClientService service, Des
     private const string ClientMisconfigured =
         "No se pudo iniciar sesión por un problema de configuración de la aplicación. Contacte al administrador.";
 
+    /// <summary>Crea el manejador HTTP de cada intento; las pruebas lo reemplazan por un servidor simulado.</summary>
+    internal Func<HttpMessageHandler> CreateHandler { get; set; } = () => new HttpClientHandler { AllowAutoRedirect = false };
+
     public async Task<OidcTokens> SignInAsync(string email, string password, CancellationToken cancellationToken)
     {
         if (endpoint.Issuer.Scheme != Uri.UriSchemeHttps)
@@ -29,7 +32,7 @@ internal sealed class OpenIddictTokenClient(OpenIddictClientService service, Des
         }
 
         // Cada intento tiene su propia cookie, solamente durante la autorización.
-        using var handler = new HttpClientHandler { AllowAutoRedirect = false };
+        using var handler = CreateHandler();
         using var http = new HttpClient(handler) { BaseAddress = endpoint.Issuer, Timeout = TimeSpan.FromSeconds(20) };
         try
         {

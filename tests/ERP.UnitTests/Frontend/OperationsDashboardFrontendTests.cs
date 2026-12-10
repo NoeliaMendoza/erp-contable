@@ -12,7 +12,7 @@ namespace ERP.UnitTests.Frontend;
 
 public sealed class OperationsDashboardFrontendTests
 {
-    private static readonly Guid TenantId = Guid.Parse("0195a000-0000-7000-8000-00000000a001");
+    internal static readonly Guid TenantId = Guid.Parse("0195a000-0000-7000-8000-00000000a001");
     private static readonly Guid SaleId = Guid.Parse("0195a000-0000-7000-8000-00000000d101");
     private static readonly Guid WarehouseId = Guid.Parse("0195a000-0000-7000-8000-00000000d102");
 
@@ -117,7 +117,7 @@ public sealed class OperationsDashboardFrontendTests
         Assert.Equal("Sin conexión", dashboard.ConnectionLabel);
     }
 
-    private static ShellViewModel CreateShell(Func<HttpRequestMessage, HttpResponseMessage> responder)
+    internal static ShellViewModel CreateShell(Func<HttpRequestMessage, HttpResponseMessage> responder, IDashboardRealtime? realtime = null)
     {
         var session = new SessionState();
         session.SignIn("ana.admin@demo.local");
@@ -131,12 +131,12 @@ public sealed class OperationsDashboardFrontendTests
         };
         var api = new ErpApiClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") });
         var auth = new StubAuth();
-        var pages = new PageFactory(api, session, auth, realtime: null);
+        var pages = new PageFactory(api, session, auth, realtime);
         var tenant = new CurrentTenant(TenantId, session.TenantName!, "Active", AllFeatures, FullPermissions);
         return new ShellViewModel(session, pages, tenant, auth, api);
     }
 
-    private static HttpResponseMessage RespondHealthy(HttpRequestMessage request)
+    internal static HttpResponseMessage RespondHealthy(HttpRequestMessage request)
     {
         var path = request.RequestUri!.AbsolutePath;
         if (path == "/api/v1/sales/report")
@@ -281,16 +281,16 @@ public sealed class OperationsDashboardFrontendTests
         return Json(HttpStatusCode.OK, "[]");
     }
 
-    private static HttpResponseMessage Json(HttpStatusCode status, string body) =>
+    internal static HttpResponseMessage Json(HttpStatusCode status, string body) =>
         new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
-    private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    internal sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(responder(request));
     }
 
-    private sealed class StubAuth : IAuthenticationService
+    internal sealed class StubAuth : IAuthenticationService
     {
         public bool IsAuthenticated => true;
 

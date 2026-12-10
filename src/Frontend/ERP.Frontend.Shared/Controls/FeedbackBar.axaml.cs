@@ -28,7 +28,11 @@ public partial class FeedbackBar : UserControl
             coerce: (sender, visible) => visible && ((FeedbackBar)sender).HasContent));
     }
 
-    public FeedbackBar() => InitializeComponent();
+    public FeedbackBar()
+    {
+        InitializeComponent();
+        CoerceValue(IsVisibleProperty);
+    }
 
     private bool HasContent => IsBusy || ErrorMessage is not null || SuccessMessage is not null;
 
