@@ -71,7 +71,7 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
     {
         TrialBalanceViewModel? vm = null;
         vm = new(new TrialBalanceApi(api), openLedger: (accountId, from, to) =>
-            OpenAccountingLedger(accountId, from, to, vm!));
+            OpenAccountingLedger(accountId, from, to, vm!), companyName: session.TenantName);
         return vm;
     }
 
@@ -88,7 +88,8 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
         BalanceSheetViewModel? vm = null;
         vm = new(new FinancialStatementsApi(api),
             openLedger: (accountId, from, to) => OpenAccountingLedger(accountId, from, to, vm!),
-            openIncomeStatement: (from, to) => OpenAccountingIncomeStatement(from, to, vm!));
+            openIncomeStatement: (from, to) => OpenAccountingIncomeStatement(from, to, vm!),
+            companyName: session.TenantName);
         return vm;
     }
 

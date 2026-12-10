@@ -122,7 +122,7 @@ public sealed partial class GeneralLedgerAndStatementsFrontendTests
         Assert.False(vm.CanGoNext);
         Assert.Equal(121m, Assert.Single(vm.Movements).RunningBalance);
         Assert.Equal(121m, vm.Report!.ClosingBalance);
-        Assert.Contains("21 movimiento(s)", vm.PageLabel);
+        Assert.Contains("21 movimientos", vm.PageLabel);
 
         requests = urls.Count;
         await vm.NextPageCommand.ExecuteAsync(null);

@@ -1,7 +1,7 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ERP.Frontend.Modules.Reporting;
 using ERP.Frontend.Shared.Mvvm;
 
 namespace ERP.Frontend.Modules.Accounting.ViewModels;
@@ -22,9 +22,11 @@ public sealed partial class BalanceSheetViewModel : ViewModelBase
         FinancialStatementsApi api,
         Action<Guid, DateOnly, DateOnly>? openLedger = null,
         Action<DateOnly, DateOnly>? openIncomeStatement = null,
-        TimeProvider? time = null)
+        TimeProvider? time = null,
+        string? companyName = null)
     {
         _api = api;
+        CompanyName = companyName ?? string.Empty;
         _openLedger = openLedger;
         _openIncomeStatement = openIncomeStatement;
         _time = time ?? TimeProvider.System;
@@ -33,6 +35,22 @@ public sealed partial class BalanceSheetViewModel : ViewModelBase
     }
 
     public bool CanOpenLedger => _openLedger is not null;
+
+    public string CompanyName { get; }
+
+    public bool HasCompanyName => CompanyName.Length > 0;
+
+    public bool HasPriorResults => Statement is { PriorPeriodsNetResult: not 0m };
+
+    public string CurrentResultTitle => BalanceSheetText.CurrentResult(Statement?.CurrentPeriodNetResult ?? 0m);
+
+    public string PriorResultsTitle => BalanceSheetText.PriorResults;
+
+    public bool IsBalanced => Statement?.IsBalanced ?? false;
+
+    /// <summary>Hoja de Excel del balance general consultado.</summary>
+    public ReportingExportFile? CreateExcelExport() =>
+        Statement is null ? null : AccountingBookExports.BalanceSheet(CompanyName, Statement);
 
     public bool CanOpenIncomeStatement => _openIncomeStatement is not null;
 
@@ -49,7 +67,13 @@ public sealed partial class BalanceSheetViewModel : ViewModelBase
     public partial string? FilterError { get; set; }
 
     [ObservableProperty]
+    public partial string? SuccessMessage { get; set; }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasReport))]
+    [NotifyPropertyChangedFor(nameof(HasPriorResults))]
+    [NotifyPropertyChangedFor(nameof(CurrentResultTitle))]
+    [NotifyPropertyChangedFor(nameof(IsBalanced))]
     public partial BalanceSheetItem? Statement { get; set; }
 
     [ObservableProperty]
@@ -108,7 +132,7 @@ public sealed partial class BalanceSheetViewModel : ViewModelBase
                 EquityLines.Add(line);
             }
 
-            CutOffLabel = $"Al {result.AsOfDate.ToString("dd/MM/yyyy", CultureInfo.CurrentCulture)}";
+            CutOffLabel = AccountingBookExports.CutOffText(result.AsOfDate);
             EquationLabel = result.IsBalanced
                 ? $"Ecuación contable cuadrada: Activo {result.TotalAssetsLabel} = Pasivo + Patrimonio {result.TotalLiabilitiesAndEquityLabel}"
                 : $"Diferencia detectada: Activo {result.TotalAssetsLabel} vs Pasivo + Patrimonio {result.TotalLiabilitiesAndEquityLabel} ({result.DifferenceLabel})";

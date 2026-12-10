@@ -21,11 +21,11 @@
                  Text="Movimientos de una cuenta en orden cronológico, con su saldo acumulado." />
     </DockPanel>
     <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
-                          RetryCommand="{Binding ActiveRetryCommand}" />
+                          SuccessMessage="{Binding SuccessMessage}" RetryCommand="{Binding ActiveRetryCommand}" />
 
     <!-- Consulta -->
     <Border Classes="form-card" IsEnabled="{Binding !IsBusy}">
-      <Grid ColumnDefinitions="*,190,190,Auto,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+      <Grid ColumnDefinitions="*,170,170,Auto,Auto,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
         <controls:FormField Label="Cuenta contable" ToolTip.Tip="{Binding SelectorSourceNote}">
           <controls:FormField.FieldContent>
             <ComboBox ItemsSource="{Binding SelectableAccounts}" SelectedItem="{Binding SelectedAccount}"
@@ -58,100 +58,136 @@
           </StackPanel>
         </Button>
         <Button Grid.Column="4" Classes="secondary" Content="Restablecer" VerticalAlignment="Bottom" Command="{Binding ClearFiltersCommand}" />
+        <Button Grid.Column="5" Classes="secondary" VerticalAlignment="Bottom" Click="ExportExcel" IsEnabled="{Binding HasReport}"
+                ToolTip.Tip="Descarga todos los movimientos de la cuenta en el rango elegido.">
+          <StackPanel Classes="button-content">
+            <icons:FluentIcon Icon="ArrowDownload" />
+            <TextBlock Text="Descargar Excel" />
+          </StackPanel>
+        </Button>
       </Grid>
     </Border>
 
-    <!-- Cuenta consultada -->
-    <Border Classes="form-card" IsVisible="{Binding HasReport}">
-      <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
-        <DockPanel>
-          <Border DockPanel.Dock="Right" Classes="status-pill" VerticalAlignment="Center">
-            <TextBlock Text="{Binding Report.NatureLabel, StringFormat='Naturaleza {0}', FallbackValue=''}" />
-          </Border>
-          <TextBlock Classes="section-title" Text="{Binding Report.AccountHeader, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
-        </DockPanel>
-        <UniformGrid Columns="4" ColumnSpacing="{StaticResource ErpSpacingMedium}">
-          <Border Classes="period-submetric">
-            <StackPanel Spacing="2">
-              <TextBlock Classes="operations-metric-label" Text="Saldo anterior" />
-              <TextBlock Classes="period-submetric-value" Text="{Binding Report.OpeningBalanceLabel, FallbackValue=''}" />
-            </StackPanel>
-          </Border>
-          <Border Classes="period-submetric">
-            <StackPanel Spacing="2">
-              <TextBlock Classes="operations-metric-label" Text="Debe del período" />
-              <TextBlock Classes="period-submetric-value" Text="{Binding Report.PeriodDebitLabel, FallbackValue=''}" />
-            </StackPanel>
-          </Border>
-          <Border Classes="period-submetric">
-            <StackPanel Spacing="2">
-              <TextBlock Classes="operations-metric-label" Text="Haber del período" />
-              <TextBlock Classes="period-submetric-value" Text="{Binding Report.PeriodCreditLabel, FallbackValue=''}" />
-            </StackPanel>
-          </Border>
-          <Border Classes="period-submetric">
-            <StackPanel Spacing="2">
-              <TextBlock Classes="operations-metric-label" Text="Saldo final" />
-              <TextBlock Classes="period-submetric-value" Text="{Binding Report.ClosingBalanceLabel, FallbackValue=''}" />
-            </StackPanel>
-          </Border>
-        </UniformGrid>
-      </StackPanel>
-    </Border>
-
-    <StackPanel IsVisible="{Binding HasNoMovements}" HorizontalAlignment="Center" Margin="24,20" Spacing="{StaticResource ErpSpacingSmall}">
-      <icons:FluentIcon Icon="BookOpen" Classes="empty-glyph" />
-      <TextBlock Classes="section-title" Text="Sin movimientos en estas fechas" TextAlignment="Center" />
-      <TextBlock Classes="section-caption" TextAlignment="Center"
-                 Text="La cuenta conserva su saldo anterior. Pruebe con un rango más amplio." />
-    </StackPanel>
-
-    <!-- Movimientos -->
-    <Border Classes="data-table" IsVisible="{Binding !!Movements.Count}">
+    <!-- Libro mayor de la cuenta -->
+    <Border Classes="data-table" IsVisible="{Binding HasReport}">
       <StackPanel>
-        
-          <StackPanel>
-            <Border Classes="table-head">
-              <Grid ColumnDefinitions="100,2*,1.2*,110,110,120,70" ColumnSpacing="{StaticResource ErpSpacingMedium}">
-                <TextBlock Text="Fecha" />
-                <TextBlock Grid.Column="1" Text="Descripción" />
-                <TextBlock Grid.Column="2" Text="Origen" />
-                <TextBlock Grid.Column="3" Text="Debe" TextAlignment="Right" />
-                <TextBlock Grid.Column="4" Text="Haber" TextAlignment="Right" />
-                <TextBlock Grid.Column="5" Text="Saldo" TextAlignment="Right" />
-              </Grid>
-            </Border>
-            <ItemsControl ItemsSource="{Binding Movements}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="acc:GeneralLedgerMovementItem">
-                  <Border Classes="table-row">
-                    <Grid ColumnDefinitions="100,2*,1.2*,110,110,120,70" ColumnSpacing="{StaticResource ErpSpacingMedium}">
-                      <TextBlock Classes="cell" Text="{Binding DateLabel}" VerticalAlignment="Center" />
-                      <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                        <TextBlock Classes="cell-primary" Text="{Binding Description}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Description}" />
-                        <TextBlock Classes="cell-secondary" Text="{Binding MemoLabel}" TextTrimming="CharacterEllipsis"
-                                   IsVisible="{Binding MemoLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                      </StackPanel>
-                      <TextBlock Grid.Column="2" Classes="cell-secondary" Text="{Binding OriginLabel}" VerticalAlignment="Center"
-                                 TextTrimming="CharacterEllipsis" />
-                      <TextBlock Grid.Column="3" Classes="cell-number" Text="{Binding DebitLabel}" />
-                      <TextBlock Grid.Column="4" Classes="cell-number" Text="{Binding CreditLabel}" />
-                      <TextBlock Grid.Column="5" Classes="cell-number" FontWeight="SemiBold" Text="{Binding RunningBalanceLabel}" />
-                      <Button Grid.Column="6" Classes="row-action neutral" CommandParameter="{Binding}" HorizontalAlignment="Right"
-                              ToolTip.Tip="Ver el asiento completo" AutomationProperties.Name="Ver asiento"
-                              Command="{Binding $parent[UserControl].((vm:GeneralLedgerViewModel)DataContext).InspectEntryCommand}">
-                        <StackPanel Classes="button-content" Spacing="6">
-                          <icons:FluentIcon Icon="Eye" />
-                          <TextBlock Text="Ver" />
-                        </StackPanel>
-                      </Button>
-                    </Grid>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
+        <Border Classes="report-heading">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="report-company" Text="{Binding CompanyName}" IsVisible="{Binding HasCompanyName}" />
+            <TextBlock Classes="report-title" Text="LIBRO MAYOR" />
+            <TextBlock Classes="report-period" Text="{Binding RangeLabel}" />
+            <TextBlock Classes="report-period" Text="Expresado en dólares de los Estados Unidos" />
           </StackPanel>
-        
+        </Border>
+        <Border Padding="20,12">
+          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="2">
+            <TextBlock>
+              <Run Classes="cell-secondary" Text="CUENTA: " /><Run FontWeight="Bold" Text="{Binding Report.AccountTitle, FallbackValue='', Mode=OneWay}" />
+            </TextBlock>
+            <TextBlock Grid.Row="1">
+              <Run Classes="cell-secondary" Text="CÓDIGO: " /><Run FontWeight="SemiBold" Text="{Binding Report.Code, FallbackValue='', Mode=OneWay}" />
+            </TextBlock>
+            <Border Grid.Column="1" Grid.RowSpan="2" Classes="status-pill" VerticalAlignment="Center">
+              <TextBlock Text="{Binding Report.NatureLabel, StringFormat='Naturaleza {0}', FallbackValue=''}" />
+            </Border>
+          </Grid>
+        </Border>
+
+        <Border Classes="table-head" Padding="8,0">
+          <Grid ColumnDefinitions="104,*,140,140,150,52">
+            <Border Classes="book-cell"><TextBlock Text="Fecha" /></Border>
+            <Border Grid.Column="1" Classes="book-cell ruled"><TextBlock Text="Detalle" /></Border>
+            <Border Grid.Column="2" Classes="book-cell ruled"><TextBlock Text="Debe" TextAlignment="Right" /></Border>
+            <Border Grid.Column="3" Classes="book-cell ruled"><TextBlock Text="Haber" TextAlignment="Right" /></Border>
+            <Border Grid.Column="4" Classes="book-cell ruled"><TextBlock Text="Saldo" TextAlignment="Right" /></Border>
+            <Border Grid.Column="5" Classes="book-cell ruled" />
+          </Grid>
+        </Border>
+
+        <!-- Saldo anterior: abre el libro en la primera página -->
+        <Border Classes="book-row" IsVisible="{Binding ShowOpeningRow}">
+          <Grid ColumnDefinitions="104,*,140,140,150,52">
+            <Border Classes="book-cell">
+              <TextBlock Classes="cell" Text="{Binding Report.OpeningDateLabel, FallbackValue=''}" />
+            </Border>
+            <Border Grid.Column="1" Classes="book-cell ruled">
+              <TextBlock Classes="book-concept-text" Text="Saldo anterior" />
+            </Border>
+            <Border Grid.Column="2" Classes="book-cell ruled" />
+            <Border Grid.Column="3" Classes="book-cell ruled" />
+            <Border Grid.Column="4" Classes="book-cell ruled">
+              <TextBlock Classes="cell-number" FontWeight="SemiBold" Text="{Binding Report.OpeningBalanceLabel, FallbackValue=''}" />
+            </Border>
+            <Border Grid.Column="5" Classes="book-cell ruled" />
+          </Grid>
+        </Border>
+
+        <ItemsControl ItemsSource="{Binding Movements}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="acc:GeneralLedgerMovementItem">
+              <Border Classes="book-row">
+                <Grid ColumnDefinitions="104,*,140,140,150,52">
+                  <Border Classes="book-cell">
+                    <TextBlock Classes="cell" Text="{Binding DateLabel}" />
+                  </Border>
+                  <Border Grid.Column="1" Classes="book-cell ruled">
+                    <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding DetailText}">
+                      <Run Text="{Binding DetailText, Mode=OneWay}" /><Run Text="   " /><Run Foreground="{StaticResource ErpMutedTextBrush}" Text="{Binding OriginLabel, Mode=OneWay}" />
+                    </TextBlock>
+                  </Border>
+                  <Border Grid.Column="2" Classes="book-cell ruled">
+                    <TextBlock Classes="cell-number" Text="{Binding DebitLabel}" />
+                  </Border>
+                  <Border Grid.Column="3" Classes="book-cell ruled">
+                    <TextBlock Classes="cell-number" Text="{Binding CreditLabel}" />
+                  </Border>
+                  <Border Grid.Column="4" Classes="book-cell ruled">
+                    <TextBlock Classes="cell-number" FontWeight="SemiBold" Text="{Binding RunningBalanceLabel}" />
+                  </Border>
+                  <Border Grid.Column="5" Classes="book-cell ruled" Padding="4,2">
+                    <Button Classes="row-action neutral" CommandParameter="{Binding}" HorizontalAlignment="Center"
+                            ToolTip.Tip="Ver el asiento completo" AutomationProperties.Name="Ver asiento"
+                            Command="{Binding $parent[UserControl].((vm:GeneralLedgerViewModel)DataContext).InspectEntryCommand}">
+                      <icons:FluentIcon Icon="Eye" />
+                    </Button>
+                  </Border>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- Suma del período -->
+        <Border Padding="8,0">
+          <Grid ColumnDefinitions="104,*,140,140,150,52">
+            <Border Grid.Column="1" Classes="book-cell ruled">
+              <TextBlock Classes="cell-primary" Text="SUMA" />
+            </Border>
+            <Border Grid.Column="2" Classes="book-cell ruled">
+              <Border Classes="book-total">
+                <TextBlock Classes="cell-number" FontWeight="Bold" Text="{Binding Report.PeriodDebitLabel, FallbackValue=''}" />
+              </Border>
+            </Border>
+            <Border Grid.Column="3" Classes="book-cell ruled">
+              <Border Classes="book-total">
+                <TextBlock Classes="cell-number" FontWeight="Bold" Text="{Binding Report.PeriodCreditLabel, FallbackValue=''}" />
+              </Border>
+            </Border>
+            <Border Grid.Column="4" Classes="book-cell ruled">
+              <Border Classes="book-total">
+                <TextBlock Classes="cell-number" FontWeight="Bold" Text="{Binding Report.ClosingBalanceLabel, FallbackValue=''}" />
+              </Border>
+            </Border>
+            <Border Grid.Column="5" Classes="book-cell ruled" />
+          </Grid>
+        </Border>
+
+        <StackPanel IsVisible="{Binding HasNoMovements}" HorizontalAlignment="Center" Margin="24,16" Spacing="{StaticResource ErpSpacingSmall}">
+          <TextBlock Classes="section-title" Text="Sin movimientos en estas fechas" TextAlignment="Center" />
+          <TextBlock Classes="section-caption" TextAlignment="Center"
+                     Text="La cuenta conserva su saldo anterior. Pruebe con un rango más amplio." />
+        </StackPanel>
+
         <DockPanel Margin="20,10">
           <controls:PaginationBar DockPanel.Dock="Right" CurrentPage="{Binding Page}" TotalPages="{Binding TotalPages}"
                                   CanGoPrevious="{Binding CanGoPrevious}" CanGoNext="{Binding CanGoNext}"

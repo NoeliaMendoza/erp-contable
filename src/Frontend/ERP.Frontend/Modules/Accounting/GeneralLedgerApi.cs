@@ -22,7 +22,7 @@ public sealed record GeneralLedgerMovementItem(
 {
     public string DateLabel => AccountingDate.ToString("dd/MM/yyyy", CultureInfo.CurrentCulture);
 
-    public string SourceLabel => $"{SourceModule} · {SourceDocumentType}";
+    public string SourceLabel => $"{SourceModule}, {SourceDocumentType}";
 
     public string OriginLabel => JournalSourceText.Describe(SourceModule, SourceDocumentType);
 
@@ -33,6 +33,9 @@ public sealed record GeneralLedgerMovementItem(
     public string RunningBalanceLabel => RunningBalance.ToString("N2", CultureInfo.CurrentCulture);
 
     public string MemoLabel => Memo ?? string.Empty;
+
+    /// <summary>Detalle del libro: la glosa del asiento y, si la línea tiene una nota propia, esa nota.</summary>
+    public string DetailText => string.IsNullOrWhiteSpace(Memo) || Memo == Description ? Description : $"{Description}, {Memo}";
 }
 
 public sealed record GeneralLedgerItem(
@@ -58,6 +61,10 @@ public sealed record GeneralLedgerItem(
     public string AccountHeader => IsActive ? $"{Code} - {Name}" : $"{Code} - {Name} [Inactiva]";
 
     public string NatureLabel => NormalBalance == "Debit" ? "Deudora" : "Acreedora";
+
+    public string AccountTitle => IsActive ? Name : $"{Name} (inactiva)";
+
+    public string OpeningDateLabel => From.ToString("dd/MM/yyyy", CultureInfo.CurrentCulture);
 
     public string OpeningBalanceLabel => OpeningBalance.ToString("N2", CultureInfo.CurrentCulture);
 

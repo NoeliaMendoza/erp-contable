@@ -1,7 +1,7 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ERP.Frontend.Modules.Reporting;
 using ERP.Frontend.Shared.Mvvm;
 
 namespace ERP.Frontend.Modules.Accounting.ViewModels;
@@ -17,13 +17,17 @@ public sealed partial class TrialBalanceViewModel : ViewModelBase
     private readonly TimeProvider _time;
     private readonly Action<Guid, DateOnly, DateOnly>? _openLedger;
     private (DateOnly From, DateOnly To)? _appliedRange;
+    private TrialBalanceItem? _report;
 
     public TrialBalanceViewModel(
         TrialBalanceApi api,
         TimeProvider? time = null,
-        Action<Guid, DateOnly, DateOnly>? openLedger = null)
+        Action<Guid, DateOnly, DateOnly>? openLedger = null,
+        string? companyName = null)
     {
         _api = api;
+        CompanyName = companyName ?? string.Empty;
+        Pager = new ClientPager<TrialBalanceLineItem>(Lines, 25);
         _time = time ?? TimeProvider.System;
         _openLedger = openLedger;
         ResetDefaultDates();
@@ -33,6 +37,15 @@ public sealed partial class TrialBalanceViewModel : ViewModelBase
     public bool CanOpenLedger => _openLedger is not null;
 
     public ObservableCollection<TrialBalanceLineItem> Lines { get; } = [];
+
+    /// <summary>Página visible del balance; las sumas del pie siempre son las de todas las cuentas.</summary>
+    public ClientPager<TrialBalanceLineItem> Pager { get; }
+
+    public string CompanyName { get; }
+
+    public bool HasCompanyName => CompanyName.Length > 0;
+
+    public bool IsBalanced => Reconciliation?.IsBalanced ?? false;
 
     [ObservableProperty]
     public partial DateTime? From { get; set; }
@@ -50,11 +63,15 @@ public sealed partial class TrialBalanceViewModel : ViewModelBase
     public partial string? FilterError { get; set; }
 
     [ObservableProperty]
+    public partial string? SuccessMessage { get; set; }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasReport))]
     public partial TrialBalanceTotalsItem? Totals { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasReport))]
+    [NotifyPropertyChangedFor(nameof(IsBalanced))]
     public partial TrialBalanceReconciliationItem? Reconciliation { get; set; }
 
     [ObservableProperty]
@@ -62,6 +79,13 @@ public sealed partial class TrialBalanceViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial string RangeSummaryLabel { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string AccountCountLabel { get; set; } = string.Empty;
+
+    /// <summary>Hoja de Excel del balance consultado, con todas sus cuentas.</summary>
+    public ReportingExportFile? CreateExcelExport() =>
+        _report is null ? null : AccountingBookExports.TrialBalance(CompanyName, _report);
 
     public bool HasReport => Totals is not null && Reconciliation is not null;
 
@@ -104,7 +128,9 @@ public sealed partial class TrialBalanceViewModel : ViewModelBase
             Totals = report.Totals;
             Reconciliation = report.Reconciliation;
             _appliedRange = (report.From, report.To);
-            RangeSummaryLabel = $"Intervalo inclusivo: {report.From.ToString("dd/MM/yyyy", CultureInfo.CurrentCulture)} al {report.To.ToString("dd/MM/yyyy", CultureInfo.CurrentCulture)} · {report.Items.Count} cuenta(s)";
+            _report = report;
+            RangeSummaryLabel = AccountingBookExports.RangeText(report.From, report.To);
+            AccountCountLabel = report.Items.Count == 1 ? "1 cuenta" : $"{report.Items.Count} cuentas";
             ReconciliationLabel = FormatReconciliation(report);
         });
 

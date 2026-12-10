@@ -3,125 +3,291 @@
              xmlns:vm="using:ERP.Frontend.Modules.Accounting.ViewModels"
              xmlns:acc="using:ERP.Frontend.Modules.Accounting"
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             xmlns:icons="using:FluentIcons.Avalonia"
              x:Class="ERP.Frontend.Modules.Accounting.Views.BalanceSheetView"
              x:DataType="vm:BalanceSheetViewModel">
-  <StackPanel Spacing="16" IsEnabled="{Binding !IsBusy}">
+  <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+    <TextBlock Classes="page-lead" TextWrapping="Wrap"
+               Text="Situación financiera de la empresa a la fecha de corte: lo que tiene (activo), lo que debe (pasivo) y lo que pertenece a los socios (patrimonio)." />
     <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
-                          RetryCommand="{Binding LoadCommand}" />
+                          SuccessMessage="{Binding SuccessMessage}" RetryCommand="{Binding LoadCommand}" />
 
-    <Border Classes="financial-section">
-      <StackPanel Spacing="8">
-        <Grid ColumnDefinitions="156,Auto,Auto,*" ColumnSpacing="{StaticResource ErpSpacingSmall}">
-          <controls:FormField Label="Fecha de corte" ErrorMessage="{Binding FilterError}">
-            <controls:FormField.FieldContent>
-              <CalendarDatePicker SelectedDate="{Binding AsOfDate}" HorizontalAlignment="Stretch"
-                                  AutomationProperties.Name="Fecha de corte del balance general" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <Button Grid.Column="1" Classes="primary" Content="Consultar" VerticalAlignment="Bottom"
-                  Command="{Binding LoadCommand}" IsDefault="True" />
-          <Button Grid.Column="2" Classes="operations-link subtle" Content="Hoy" VerticalAlignment="Bottom"
-                  Command="{Binding ClearFiltersCommand}" />
-        </Grid>
-        <TextBlock Classes="muted small" TextWrapping="Wrap"
-                   Text="Saldos acumulados hasta la fecha de corte, inclusive." />
-      </StackPanel>
+    <!-- Consulta -->
+    <Border Classes="form-card" IsEnabled="{Binding !IsBusy}">
+      <Grid ColumnDefinitions="190,Auto,Auto,*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+        <controls:FormField Label="Fecha de corte" ErrorMessage="{Binding FilterError}">
+          <controls:FormField.FieldContent>
+            <CalendarDatePicker SelectedDate="{Binding AsOfDate}" HorizontalAlignment="Stretch"
+                                AutomationProperties.Name="Fecha de corte del balance general" />
+          </controls:FormField.FieldContent>
+        </controls:FormField>
+        <Button Grid.Column="1" Classes="primary" VerticalAlignment="Bottom" Command="{Binding LoadCommand}" IsDefault="True">
+          <StackPanel Classes="button-content">
+            <icons:FluentIcon Icon="Search" />
+            <TextBlock Text="Consultar" />
+          </StackPanel>
+        </Button>
+        <Button Grid.Column="2" Classes="secondary" Content="Hoy" VerticalAlignment="Bottom" Command="{Binding ClearFiltersCommand}" />
+        <Button Grid.Column="4" Classes="secondary" VerticalAlignment="Bottom" Click="ExportExcel" IsEnabled="{Binding HasReport}"
+                ToolTip.Tip="Descarga el balance general a la fecha de corte.">
+          <StackPanel Classes="button-content">
+            <icons:FluentIcon Icon="ArrowDownload" />
+            <TextBlock Text="Descargar Excel" />
+          </StackPanel>
+        </Button>
+      </Grid>
     </Border>
 
-    <Border Classes="financial-section" IsVisible="{Binding HasReport}">
-      <StackPanel Spacing="4">
-        <TextBlock Classes="h2" Text="{Binding CutOffLabel}" />
-        <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding EquationLabel}" />
-      </StackPanel>
-    </Border>
+    <StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" Margin="24,20" Spacing="{StaticResource ErpSpacingSmall}">
+      <icons:FluentIcon Icon="BookOpen" Classes="empty-glyph" />
+      <TextBlock Classes="section-title" Text="Sin saldos a la fecha de corte" TextAlignment="Center" />
+      <TextBlock Classes="section-caption" TextAlignment="Center"
+                 Text="No existen cuentas con saldo distinto de cero hasta la fecha elegida." />
+    </StackPanel>
 
-    <controls:EmptyState IsVisible="{Binding IsEmpty}" Title="Sin saldos a la fecha de corte"
-                         Message="No existen cuentas con saldo distinto de cero hasta la fecha elegida." />
+    <!-- Balance general -->
+    <Border Classes="data-table" IsVisible="{Binding HasReport}">
+      <StackPanel>
+        <Border Classes="report-heading">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="report-company" Text="{Binding CompanyName}" IsVisible="{Binding HasCompanyName}" />
+            <TextBlock Classes="report-title" Text="BALANCE GENERAL" />
+            <TextBlock Classes="report-period" Text="{Binding CutOffLabel}" />
+            <TextBlock Classes="report-period" Text="Expresado en dólares de los Estados Unidos" />
+          </StackPanel>
+        </Border>
 
-    <Border Classes="financial-section" IsVisible="{Binding HasReport}">
-      <StackPanel Spacing="10">
-        <TextBlock Classes="h2" Text="Activo" />
+        <Border Classes="table-head" Padding="8,0">
+          <Grid ColumnDefinitions="110,*,150,150,52">
+            <Border Classes="book-cell"><TextBlock Text="Código" /></Border>
+            <Border Grid.Column="1" Classes="book-cell ruled"><TextBlock Text="Cuenta" /></Border>
+            <Border Grid.Column="2" Classes="book-cell ruled"><TextBlock Text="Parcial" TextAlignment="Right" /></Border>
+            <Border Grid.Column="3" Classes="book-cell ruled"><TextBlock Text="Total" TextAlignment="Right" /></Border>
+            <Border Grid.Column="4" Classes="book-cell ruled" />
+          </Grid>
+        </Border>
+
+        <Border Classes="book-row">
+          <Grid ColumnDefinitions="110,*,150,150,52">
+            <Border Grid.Column="1" Classes="book-cell ruled">
+              <TextBlock Classes="report-section" Text="ACTIVO" />
+            </Border>
+            <Border Grid.Column="2" Classes="book-cell ruled" />
+            <Border Grid.Column="3" Classes="book-cell ruled" />
+            <Border Grid.Column="4" Classes="book-cell ruled" />
+          </Grid>
+        </Border>
         <ItemsControl ItemsSource="{Binding AssetLines}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="acc:FinancialStatementLineItem">
-              <Grid ColumnDefinitions="*,160,130,Auto" ColumnSpacing="8" Margin="0,2">
-                <TextBlock Text="{Binding AccountLabel}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                <TextBlock Grid.Column="1" Classes="muted small" Text="{Binding NatureNote}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="2" Text="{Binding AmountLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
-                <Button Classes="operations-link subtle" Grid.Column="3" Content="Ver mayor" CommandParameter="{Binding}"
-                        IsVisible="{Binding $parent[UserControl].((vm:BalanceSheetViewModel)DataContext).CanOpenLedger}"
-                        Command="{Binding $parent[UserControl].((vm:BalanceSheetViewModel)DataContext).OpenLedgerCommand}" />
-              </Grid>
+              <Border Classes="book-row">
+                <Grid ColumnDefinitions="110,*,150,150,52">
+                  <Border Classes="book-cell">
+                    <TextBlock Classes="cell-code" Text="{Binding Code}" />
+                  </Border>
+                  <Border Grid.Column="1" Classes="book-cell ruled">
+                    <TextBlock Classes="cell" ToolTip.Tip="{Binding NatureNote}">
+                      <Run Text="{Binding NameLabel, Mode=OneWay}" /><Run Text="   " /><Run Foreground="{StaticResource ErpMutedTextBrush}" Text="{Binding NatureNote, Mode=OneWay}" />
+                    </TextBlock>
+                  </Border>
+                  <Border Grid.Column="2" Classes="book-cell ruled">
+                    <TextBlock Classes="cell-number" Text="{Binding AmountLabel}" />
+                  </Border>
+                  <Border Grid.Column="3" Classes="book-cell ruled" />
+                  <Border Grid.Column="4" Classes="book-cell ruled" Padding="4,2">
+                    <Button Classes="row-action neutral" CommandParameter="{Binding}" HorizontalAlignment="Center"
+                            ToolTip.Tip="Abrir el libro mayor de esta cuenta" AutomationProperties.Name="Ver libro mayor"
+                            IsVisible="{Binding $parent[UserControl].((vm:BalanceSheetViewModel)DataContext).CanOpenLedger}"
+                            Command="{Binding $parent[UserControl].((vm:BalanceSheetViewModel)DataContext).OpenLedgerCommand}">
+                      <icons:FluentIcon Icon="BookOpen" />
+                    </Button>
+                  </Border>
+                </Grid>
+              </Border>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <DockPanel>
-          <TextBlock DockPanel.Dock="Right" Classes="h2" Text="{Binding Statement.TotalAssetsLabel}" />
-          <TextBlock Classes="h2" Text="Total activo" />
-        </DockPanel>
-      </StackPanel>
-    </Border>
+        <Border Classes="book-row">
+          <Grid ColumnDefinitions="110,*,150,150,52">
+            <Border Grid.Column="1" Classes="book-cell ruled">
+              <TextBlock Classes="report-section" Text="TOTAL ACTIVO" />
+            </Border>
+            <Border Grid.Column="2" Classes="book-cell ruled" />
+            <Border Grid.Column="3" Classes="book-cell ruled">
+              <Border Classes="book-total">
+                <TextBlock Classes="cell-number" FontWeight="Bold" Text="{Binding Statement.TotalAssetsLabel, FallbackValue=''}" />
+              </Border>
+            </Border>
+            <Border Grid.Column="4" Classes="book-cell ruled" />
+          </Grid>
+        </Border>
 
-    <Border Classes="financial-section" IsVisible="{Binding HasReport}">
-      <StackPanel Spacing="10">
-        <TextBlock Classes="h2" Text="Pasivo" />
+        <Border Classes="book-row">
+          <Grid ColumnDefinitions="110,*,150,150,52">
+            <Border Grid.Column="1" Classes="book-cell ruled">
+              <TextBlock Classes="report-section" Text="PASIVO" />
+            </Border>
+            <Border Grid.Column="2" Classes="book-cell ruled" />
+            <Border Grid.Column="3" Classes="book-cell ruled" />
+            <Border Grid.Column="4" Classes="book-cell ruled" />
+          </Grid>
+        </Border>
         <ItemsControl ItemsSource="{Binding LiabilityLines}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="acc:FinancialStatementLineItem">
-              <Grid ColumnDefinitions="*,160,130,Auto" ColumnSpacing="8" Margin="0,2">
-                <TextBlock Text="{Binding AccountLabel}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                <TextBlock Grid.Column="1" Classes="muted small" Text="{Binding NatureNote}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="2" Text="{Binding AmountLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
-                <Button Classes="operations-link subtle" Grid.Column="3" Content="Ver mayor" CommandParameter="{Binding}"
-                        IsVisible="{Binding $parent[UserControl].((vm:BalanceSheetViewModel)DataContext).CanOpenLedger}"
-                        Command="{Binding $parent[UserControl].((vm:BalanceSheetViewModel)DataContext).OpenLedgerCommand}" />
-              </Grid>
+              <Border Classes="book-row">
+                <Grid ColumnDefinitions="110,*,150,150,52">
+                  <Border Classes="book-cell">
+                    <TextBlock Classes="cell-code" Text="{Binding Code}" />
+                  </Border>
+                  <Border Grid.Column="1" Classes="book-cell ruled">
+                    <TextBlock Classes="cell" ToolTip.Tip="{Binding NatureNote}">
+                      <Run Text="{Binding NameLabel, Mode=OneWay}" /><Run Text="   " /><Run Foreground="{StaticResource ErpMutedTextBrush}" Text="{Binding NatureNote, Mode=OneWay}" />
+                    </TextBlock>
+                  </Border>
+                  <Border Grid.Column="2" Classes="book-cell ruled">
+                    <TextBlock Classes="cell-number" Text="{Binding AmountLabel}" />
+                  </Border>
+                  <Border Grid.Column="3" Classes="book-cell ruled" />
+                  <Border Grid.Column="4" Classes="book-cell ruled" Padding="4,2">
+                    <Button Classes="row-action neutral" CommandParameter="{Binding}" HorizontalAlignment="Center"
+                            ToolTip.Tip="Abrir el libro mayor de esta cuenta" AutomationProperties.Name="Ver libro mayor"
+                            IsVisible="{Binding $parent[UserControl].((vm:BalanceSheetViewModel)DataContext).CanOpenLedger}"
+                            Command="{Binding $parent[UserControl].((vm:BalanceSheetViewModel)DataContext).OpenLedgerCommand}">
+                      <icons:FluentIcon Icon="BookOpen" />
+                    </Button>
+                  </Border>
+                </Grid>
+              </Border>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <DockPanel>
-          <TextBlock DockPanel.Dock="Right" Classes="h2" Text="{Binding Statement.TotalLiabilitiesLabel}" />
-          <TextBlock Classes="h2" Text="Total pasivo" />
-        </DockPanel>
-      </StackPanel>
-    </Border>
+        <Border Classes="book-row">
+          <Grid ColumnDefinitions="110,*,150,150,52">
+            <Border Grid.Column="1" Classes="book-cell ruled">
+              <TextBlock Classes="report-section" Text="TOTAL PASIVO" />
+            </Border>
+            <Border Grid.Column="2" Classes="book-cell ruled" />
+            <Border Grid.Column="3" Classes="book-cell ruled">
+              <Border Classes="book-sum">
+                <TextBlock Classes="cell-number" FontWeight="Bold" Text="{Binding Statement.TotalLiabilitiesLabel, FallbackValue=''}" />
+              </Border>
+            </Border>
+            <Border Grid.Column="4" Classes="book-cell ruled" />
+          </Grid>
+        </Border>
 
-    <Border Classes="financial-section" IsVisible="{Binding HasReport}">
-      <StackPanel Spacing="10">
-        <TextBlock Classes="h2" Text="Patrimonio" />
+        <Border Classes="book-row">
+          <Grid ColumnDefinitions="110,*,150,150,52">
+            <Border Grid.Column="1" Classes="book-cell ruled">
+              <TextBlock Classes="report-section" Text="PATRIMONIO" />
+            </Border>
+            <Border Grid.Column="2" Classes="book-cell ruled" />
+            <Border Grid.Column="3" Classes="book-cell ruled" />
+            <Border Grid.Column="4" Classes="book-cell ruled" />
+          </Grid>
+        </Border>
         <ItemsControl ItemsSource="{Binding EquityLines}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="acc:FinancialStatementLineItem">
-              <Grid ColumnDefinitions="*,160,130,Auto" ColumnSpacing="8" Margin="0,2">
-                <TextBlock Text="{Binding AccountLabel}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                <TextBlock Grid.Column="1" Classes="muted small" Text="{Binding NatureNote}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="2" Text="{Binding AmountLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
-                <Button Classes="operations-link subtle" Grid.Column="3" Content="Ver mayor" CommandParameter="{Binding}"
-                        IsVisible="{Binding $parent[UserControl].((vm:BalanceSheetViewModel)DataContext).CanOpenLedger}"
-                        Command="{Binding $parent[UserControl].((vm:BalanceSheetViewModel)DataContext).OpenLedgerCommand}" />
-              </Grid>
+              <Border Classes="book-row">
+                <Grid ColumnDefinitions="110,*,150,150,52">
+                  <Border Classes="book-cell">
+                    <TextBlock Classes="cell-code" Text="{Binding Code}" />
+                  </Border>
+                  <Border Grid.Column="1" Classes="book-cell ruled">
+                    <TextBlock Classes="cell" ToolTip.Tip="{Binding NatureNote}">
+                      <Run Text="{Binding NameLabel, Mode=OneWay}" /><Run Text="   " /><Run Foreground="{StaticResource ErpMutedTextBrush}" Text="{Binding NatureNote, Mode=OneWay}" />
+                    </TextBlock>
+                  </Border>
+                  <Border Grid.Column="2" Classes="book-cell ruled">
+                    <TextBlock Classes="cell-number" Text="{Binding AmountLabel}" />
+                  </Border>
+                  <Border Grid.Column="3" Classes="book-cell ruled" />
+                  <Border Grid.Column="4" Classes="book-cell ruled" Padding="4,2">
+                    <Button Classes="row-action neutral" CommandParameter="{Binding}" HorizontalAlignment="Center"
+                            ToolTip.Tip="Abrir el libro mayor de esta cuenta" AutomationProperties.Name="Ver libro mayor"
+                            IsVisible="{Binding $parent[UserControl].((vm:BalanceSheetViewModel)DataContext).CanOpenLedger}"
+                            Command="{Binding $parent[UserControl].((vm:BalanceSheetViewModel)DataContext).OpenLedgerCommand}">
+                      <icons:FluentIcon Icon="BookOpen" />
+                    </Button>
+                  </Border>
+                </Grid>
+              </Border>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <Grid ColumnDefinitions="*,130,Auto" ColumnSpacing="8">
-          <TextBlock Classes="muted" Text="Resultados acumulados de ejercicios anteriores (sin cierre)" VerticalAlignment="Center" />
-          <TextBlock Grid.Column="1" Text="{Binding Statement.PriorPeriodsNetResultLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
-        </Grid>
-        <Grid ColumnDefinitions="*,130,Auto" ColumnSpacing="8">
-          <TextBlock Classes="muted" Text="Resultado del ejercicio corriente" VerticalAlignment="Center" />
-          <TextBlock Grid.Column="1" Text="{Binding Statement.CurrentPeriodNetResultLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
-          <Button Classes="operations-link subtle" Grid.Column="2" Content="Ver estado de resultados"
-                  IsVisible="{Binding CanOpenIncomeStatement}"
-                  Command="{Binding OpenCurrentIncomeStatementCommand}" />
-        </Grid>
-        <DockPanel>
-          <TextBlock DockPanel.Dock="Right" Classes="h2" Text="{Binding Statement.TotalEquityLabel}" />
-          <TextBlock Classes="h2" Text="Total patrimonio" />
+        <Border Classes="book-row" IsVisible="{Binding HasPriorResults}">
+          <Grid ColumnDefinitions="110,*,150,150,52">
+            <Border Grid.Column="1" Classes="book-cell ruled">
+              <TextBlock Classes="cell" Text="{Binding PriorResultsTitle}" />
+            </Border>
+            <Border Grid.Column="2" Classes="book-cell ruled">
+              <TextBlock Classes="cell-number" Text="{Binding Statement.PriorPeriodsNetResultLabel, FallbackValue=''}" />
+            </Border>
+            <Border Grid.Column="3" Classes="book-cell ruled" />
+            <Border Grid.Column="4" Classes="book-cell ruled" />
+          </Grid>
+        </Border>
+        <Border Classes="book-row">
+          <Grid ColumnDefinitions="110,*,150,150,52">
+            <Border Grid.Column="1" Classes="book-cell ruled">
+              <TextBlock Classes="cell" Text="{Binding CurrentResultTitle}" />
+            </Border>
+            <Border Grid.Column="2" Classes="book-cell ruled">
+              <TextBlock Classes="cell-number" Text="{Binding Statement.CurrentPeriodNetResultLabel, FallbackValue=''}" />
+            </Border>
+            <Border Grid.Column="3" Classes="book-cell ruled" />
+            <Border Grid.Column="4" Classes="book-cell ruled" />
+          </Grid>
+        </Border>
+        <Border Classes="book-row">
+          <Grid ColumnDefinitions="110,*,150,150,52">
+            <Border Grid.Column="1" Classes="book-cell ruled">
+              <TextBlock Classes="report-section" Text="TOTAL PATRIMONIO" />
+            </Border>
+            <Border Grid.Column="2" Classes="book-cell ruled" />
+            <Border Grid.Column="3" Classes="book-cell ruled">
+              <Border Classes="book-sum">
+                <TextBlock Classes="cell-number" FontWeight="Bold" Text="{Binding Statement.TotalEquityLabel, FallbackValue=''}" />
+              </Border>
+            </Border>
+            <Border Grid.Column="4" Classes="book-cell ruled" />
+          </Grid>
+        </Border>
+        <Border Classes="book-row">
+          <Grid ColumnDefinitions="110,*,150,150,52">
+            <Border Grid.Column="1" Classes="book-cell ruled">
+              <TextBlock Classes="report-section" Text="TOTAL PASIVO Y PATRIMONIO" />
+            </Border>
+            <Border Grid.Column="2" Classes="book-cell ruled" />
+            <Border Grid.Column="3" Classes="book-cell ruled">
+              <Border Classes="book-total">
+                <TextBlock Classes="cell-number" FontWeight="Bold" Text="{Binding Statement.TotalLiabilitiesAndEquityLabel, FallbackValue=''}" />
+              </Border>
+            </Border>
+            <Border Grid.Column="4" Classes="book-cell ruled" />
+          </Grid>
+        </Border>
+
+        <DockPanel Margin="20,12,20,0">
+          <Border Classes="status-pill positive" IsVisible="{Binding IsBalanced}">
+            <TextBlock Text="Activo igual a pasivo más patrimonio" />
+          </Border>
+          <Border Classes="status-pill warning" IsVisible="{Binding !IsBalanced}">
+            <TextBlock Text="{Binding EquationLabel}" />
+          </Border>
         </DockPanel>
-        <DockPanel>
-          <TextBlock DockPanel.Dock="Right" Classes="h1" Text="{Binding Statement.TotalLiabilitiesAndEquityLabel}" />
-          <TextBlock Classes="h2" Text="Total pasivo y patrimonio" VerticalAlignment="Center" />
-        </DockPanel>
+
+        <!-- Firmas -->
+        <Grid ColumnDefinitions="*,*" Margin="20,56,20,24">
+          <Border Classes="signature-line" HorizontalAlignment="Center">
+            <TextBlock Classes="report-period" Text="GERENTE" />
+          </Border>
+          <Border Grid.Column="1" Classes="signature-line" HorizontalAlignment="Center">
+            <TextBlock Classes="report-period" Text="CONTADOR" />
+          </Border>
+        </Grid>
       </StackPanel>
     </Border>
   </StackPanel>

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ERP.Frontend.Modules.Reporting;
 using ERP.Frontend.Shared.Api;
 using ERP.Frontend.Shared.Mvvm;
 using ERP.Frontend.Shared.Session;
@@ -67,6 +68,10 @@ public sealed partial class GeneralLedgerViewModel : ViewModelBase
 
     public bool CanReadAccounts { get; }
 
+    public string CompanyName => _session.TenantName ?? string.Empty;
+
+    public bool HasCompanyName => !string.IsNullOrWhiteSpace(_session.TenantName);
+
     public bool HasAccountSelector => CanReadAccounts || _trialBalanceApi is not null;
 
     public bool CanOpenTrialBalance => !HasAccountSelector && _openTrialBalance is not null && Report is null;
@@ -90,8 +95,13 @@ public sealed partial class GeneralLedgerViewModel : ViewModelBase
     public partial string? FilterError { get; set; }
 
     [ObservableProperty]
+    public partial string? SuccessMessage { get; set; }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasReport))]
     [NotifyPropertyChangedFor(nameof(CanOpenTrialBalance))]
+    [NotifyPropertyChangedFor(nameof(ShowOpeningRow))]
+    [NotifyPropertyChangedFor(nameof(RangeLabel))]
     public partial GeneralLedgerItem? Report { get; set; }
 
     [ObservableProperty]
@@ -102,6 +112,7 @@ public sealed partial class GeneralLedgerViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(PageLabel))]
     [NotifyPropertyChangedFor(nameof(CanGoPrevious))]
     [NotifyPropertyChangedFor(nameof(CanGoNext))]
+    [NotifyPropertyChangedFor(nameof(ShowOpeningRow))]
     public partial int Page { get; set; } = 1;
 
     [ObservableProperty]
@@ -146,7 +157,39 @@ public sealed partial class GeneralLedgerViewModel : ViewModelBase
 
     public bool HasSourceDetail => !string.IsNullOrWhiteSpace(SourceDetailTitle);
 
-    public string PageLabel => $"Página {Page} de {Math.Max(TotalPages, 1)} · {TotalCount} movimiento(s)";
+    public string PageLabel => $"Página {Page} de {Math.Max(TotalPages, 1)}, {TotalCount} movimientos";
+
+    /// <summary>El saldo anterior abre el libro, así que solo aparece en la primera página.</summary>
+    public bool ShowOpeningRow => Report is not null && Page == 1;
+
+    public string RangeLabel => Report is { } report ? AccountingBookExports.RangeText(report.From, report.To) : string.Empty;
+
+    /// <summary>Reúne todos los movimientos del rango consultado y arma la hoja de Excel del mayor.</summary>
+    public async Task<ReportingExportFile?> CreateExcelExportAsync()
+    {
+        if (IsBusy || Report is not { } current)
+        {
+            return null;
+        }
+
+        SuccessMessage = null;
+        ReportingExportFile? file = null;
+        await RunAsync(async () =>
+        {
+            var movements = new List<GeneralLedgerMovementItem>();
+            GeneralLedgerItem ledger;
+            var page = 1;
+            do
+            {
+                ledger = await _ledgerApi.GetAsync(current.AccountId, current.From, current.To, page++, 100);
+                movements.AddRange(ledger.Movements.Items);
+            }
+            while (ledger.Movements.Items.Count > 0 && page <= ledger.Movements.TotalPages);
+
+            file = AccountingBookExports.GeneralLedger(_session.TenantName, ledger, movements);
+        });
+        return file;
+    }
 
     public bool CanGoPrevious => !IsBusy && Page > 1;
 
@@ -379,7 +422,7 @@ public sealed partial class GeneralLedgerViewModel : ViewModelBase
                 var sale = await _ledgerApi.GetSaleSourceAsync(entry.SourceDocumentId);
                 SourceDetailTitle = $"Venta {sale.Number}";
                 SourceDetailBody =
-                    $"Cliente: {sale.CustomerName} · Fecha: {sale.SaleDate.ToString("dd/MM/yyyy", CultureInfo.CurrentCulture)} · Estado: {sale.Status} · Total: USD {sale.Total.ToString("N2", AccountingClock.EcuadorCulture)} · ID: {sale.Id:D}";
+                    $"Cliente: {sale.CustomerName}, fecha: {sale.SaleDate.ToString("dd/MM/yyyy", CultureInfo.CurrentCulture)}, estado: {sale.Status}, total: USD {sale.Total.ToString("N2", AccountingClock.EcuadorCulture)}, ID: {sale.Id:D}";
             });
             return;
         }
@@ -398,7 +441,7 @@ public sealed partial class GeneralLedgerViewModel : ViewModelBase
                 var purchase = await _ledgerApi.GetPurchaseSourceAsync(entry.SourceDocumentId);
                 SourceDetailTitle = $"Compra {purchase.Number}";
                 SourceDetailBody =
-                    $"Proveedor: {purchase.SupplierName} · Fecha: {purchase.PurchaseDate.ToString("dd/MM/yyyy", CultureInfo.CurrentCulture)} · Estado: {purchase.Status} · Total: USD {purchase.TotalCost.ToString("N2", AccountingClock.EcuadorCulture)} · ID: {purchase.Id:D}";
+                    $"Proveedor: {purchase.SupplierName}, fecha: {purchase.PurchaseDate.ToString("dd/MM/yyyy", CultureInfo.CurrentCulture)}, estado: {purchase.Status}, total: USD {purchase.TotalCost.ToString("N2", AccountingClock.EcuadorCulture)}, ID: {purchase.Id:D}";
             });
             return;
         }
@@ -410,7 +453,7 @@ public sealed partial class GeneralLedgerViewModel : ViewModelBase
                 var original = await _journalApi.GetAsync(entry.SourceDocumentId);
                 SourceDetailTitle = $"Asiento original referenciado ({original.DateLabel})";
                 SourceDetailBody =
-                    $"{original.Description} · Origen: {original.SourceLabel} · Documento: {original.SourceDocumentId:D} · Total: USD {original.TotalDebit.ToString("N2", AccountingClock.EcuadorCulture)}";
+                    $"{original.Description}, origen: {original.SourceLabel}, documento: {original.SourceDocumentId:D}, total: USD {original.TotalDebit.ToString("N2", AccountingClock.EcuadorCulture)}";
             });
             return;
         }
