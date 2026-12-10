@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using ERP.Infrastructure.Web;
 using ERP.Modules.Platform.Dtos;
 using ERP.Modules.Platform.Services;
@@ -114,4 +115,4 @@ public sealed class PayrollController(PayrollService service) : ApiControllerBas
     public Task<IReadOnlyList<PayrollObligationResponse>> Obligations([FromQuery] int? year, [FromQuery] int? month, CancellationToken ct) => service.ListObligationsAsync(year, month, ct);
 }
 
-public sealed record SetPayrollEmployeeStatusRequest(bool IsActive);
+public sealed record SetPayrollEmployeeStatusRequest([property: JsonRequired] bool IsActive);

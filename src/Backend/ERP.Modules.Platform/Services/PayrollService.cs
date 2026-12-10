@@ -187,9 +187,9 @@ public sealed class PayrollService(
                 {
                     var concept = concepts.Single(x => x.Id == novelty.ConceptId);
                     var parameter = parameters.Where(x => x.ConceptId == concept.Id && x.EffectiveFrom <= start && (x.EffectiveTo == null || x.EffectiveTo >= end)).OrderByDescending(x => x.Version).FirstOrDefault();
-                    var basis = concept.Kind == PayrollConceptKind.Income ? employee.MonthlySalary : employee.MonthlySalary;
-                    if (concept.Kind != PayrollConceptKind.Income)
-                        basis = lines.Where(l => l.EmployeeId == employee.Id && l.Kind == PayrollConceptKind.Income).Sum(l => l.Amount);
+                    var basis = concept.Kind == PayrollConceptKind.Income
+                        ? employee.MonthlySalary
+                        : lines.Where(l => l.EmployeeId == employee.Id && l.Kind == PayrollConceptKind.Income).Sum(l => l.Amount);
                     var amount = novelty.Amount ?? Calculate(parameter ?? throw new DomainException("payroll_parameter_missing", $"Falta parámetro vigente todo el mes para el concepto {concept.Code}."), basis, novelty.Quantity);
                     lines.Add(MakeLine(tenantId, run, employee, concept, parameter, novelty, concept.Name, amount, basis, novelty.Quantity));
                 }

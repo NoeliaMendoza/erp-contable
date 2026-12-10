@@ -66,7 +66,9 @@ public sealed class PayrollEmployee : ITenantOwned
         if (string.IsNullOrWhiteSpace(identification) || identification.Trim().Length > 30
             || string.IsNullOrWhiteSpace(name) || name.Trim().Length > 200
             || string.IsNullOrWhiteSpace(position) || position.Trim().Length > 120)
+        {
             throw new DomainException("payroll_employee_fields_invalid", "Identificación, nombre y cargo son obligatorios y deben respetar sus longitudes máximas.");
+        }
         if (hireDate == default || (terminationDate.HasValue && terminationDate.Value < hireDate))
             throw new DomainException("payroll_employee_dates_invalid", "La fecha de salida no puede ser anterior a la fecha de ingreso.");
         if (salary <= 0m || decimal.Round(salary, 2) != salary)
@@ -124,7 +126,9 @@ public sealed class PayrollConcept : ITenantOwned
             || string.IsNullOrWhiteSpace(name) || name.Trim().Length > 120
             || string.IsNullOrWhiteSpace(debit) || debit.Trim().Length > 30
             || string.IsNullOrWhiteSpace(credit) || credit.Trim().Length > 30)
+        {
             throw new DomainException("payroll_concept_fields_invalid", "Código, nombre y ambas cuentas contables son obligatorios; use códigos de concepto alfanuméricos, guion o guion bajo.");
+        }
         if (string.Equals(debit.Trim(), credit.Trim(), StringComparison.OrdinalIgnoreCase))
             throw new DomainException("payroll_concept_accounts_equal", "Las cuentas del debe y haber del concepto deben ser distintas.");
     }
@@ -157,7 +161,9 @@ public sealed class PayrollParameterVersion : ITenantOwned
             || (capAmount.HasValue && (capAmount.Value <= 0m || decimal.Round(capAmount.Value, 2) != capAmount.Value))
             || effectiveFrom == default || (effectiveTo.HasValue && effectiveTo < effectiveFrom)
             || string.IsNullOrWhiteSpace(source) || source.Trim().Length > 500 || sourceDate == default)
+        {
             throw new DomainException("payroll_parameter_invalid", "Revise versión, método, valor, tope, vigencia, fuente y fecha de fuente.");
+        }
         return new PayrollParameterVersion
         {
             Id = Guid.CreateVersion7(),
@@ -201,7 +207,9 @@ public sealed class PayrollNovelty : ITenantOwned
             || quantity <= 0m || decimal.Round(quantity, 4) != quantity
             || (amount.HasValue && (amount.Value <= 0m || decimal.Round(amount.Value, 2) != amount.Value))
             || (string.IsNullOrWhiteSpace(supportReference) || supportReference.Trim().Length > 300))
+        {
             throw new DomainException("payroll_novelty_invalid", "La novedad requiere empleado, concepto, período, cantidad positiva, soporte y un importe positivo opcional.");
+        }
         return new PayrollNovelty
         {
             Id = Guid.CreateVersion7(),
@@ -305,7 +313,9 @@ public sealed class PayrollLine : ITenantOwned
         if (runId == Guid.Empty || employeeId == Guid.Empty || string.IsNullOrWhiteSpace(conceptCode)
             || string.IsNullOrWhiteSpace(description) || amount <= 0m || decimal.Round(amount, 2) != amount
             || string.IsNullOrWhiteSpace(debit) || string.IsNullOrWhiteSpace(credit))
+        {
             throw new DomainException("payroll_line_invalid", "El detalle de nómina requiere concepto, empleado, importe positivo y cuentas configuradas.");
+        }
         return new PayrollLine
         {
             Id = Guid.CreateVersion7(),
