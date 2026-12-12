@@ -56,7 +56,7 @@ public sealed partial class JournalViewModel : ViewModelBase
     [ObservableProperty]
     public partial string? FilterError { get; set; }
 
-    public string PageLabel => $"Página {Page} de {Math.Max(TotalPages, 1)} · {TotalCount} asiento(s)";
+    public string PageLabel => $"Página {Page} de {Math.Max(TotalPages, 1)}, {TotalCount} asiento(s)";
 
     public bool CanGoPrevious => !IsBusy && Page > 1;
 

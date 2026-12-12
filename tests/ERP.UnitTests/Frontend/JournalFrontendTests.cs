@@ -49,7 +49,7 @@ public sealed class JournalFrontendTests
         var entry = Assert.Single(vm.Entries);
         Assert.Equal("Factura 001", entry.Description);
         Assert.Equal("Contabilizado", entry.StatusLabel);
-        Assert.Equal("sales · invoice", entry.SourceLabel);
+        Assert.Equal("sales, invoice", entry.SourceLabel);
         Assert.Equal("15/03/2026", entry.DateLabel);
         Assert.Equal("1.1.01 - Caja", entry.Lines[0].Account);
         Assert.Equal(string.Empty, entry.Lines[0].CreditLabel);
@@ -135,7 +135,7 @@ public sealed class JournalFrontendTests
         Assert.Equal(3, vm.TotalPages);
         Assert.False(vm.CanGoPrevious);
         Assert.True(vm.CanGoNext);
-        Assert.Equal("Página 1 de 3 · 45 asiento(s)", vm.PageLabel);
+        Assert.Equal("Página 1 de 3, 45 asiento(s)", vm.PageLabel);
 
         await vm.PreviousPageCommand.ExecuteAsync(null);
         Assert.Equal(1, vm.Page);

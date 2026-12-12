@@ -13,14 +13,19 @@ public sealed record PostingAccountItem(
 
     public bool IsConfigured => AccountCode is not null;
 
-    public string AccountLabel => IsConfigured ? $"{AccountCode} - {AccountName}" : "— sin configurar —";
+    public string FunctionHelp => PostingAccountFunctions.Help(Function);
+
+    public string AccountLabel => IsConfigured ? $"{AccountCode} - {AccountName}" : "Sin cuenta asignada";
+
+    /// <summary>Configurada pero inactiva o de grupo: las operaciones que la usan se rechazan.</summary>
+    public bool NeedsAttention => IsConfigured && !IsUsable;
 
     /// <summary>Tres casos: utilizable, sin configurar y configurada pero no utilizable.</summary>
     public string StatusLabel => (IsConfigured, IsUsable) switch
     {
         (false, _) => "Sin configurar",
         (true, true) => "Lista",
-        _ => "Cuenta inactiva o sin movimientos",
+        _ => "Cuenta inactiva o de grupo",
     };
 }
 
@@ -43,6 +48,9 @@ public static class PostingAccountFunctions
 
     public static string Label(string function) =>
         All.FirstOrDefault(f => string.Equals(f.Value, function, StringComparison.Ordinal)).Label ?? function;
+
+    public static string Help(string function) =>
+        All.FirstOrDefault(f => string.Equals(f.Value, function, StringComparison.Ordinal)).Help ?? string.Empty;
 }
 
 public sealed class PostingAccountsApi(ErpApiClient api)

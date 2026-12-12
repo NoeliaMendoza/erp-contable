@@ -32,7 +32,7 @@ public sealed record JournalEntryItem(
 {
     public string DateLabel => AccountingDate.ToString("dd/MM/yyyy", CultureInfo.CurrentCulture);
 
-    public string SourceLabel => $"{SourceModule} · {SourceDocumentType}";
+    public string SourceLabel => $"{SourceModule}, {SourceDocumentType}";
 
     public string TotalLabel => TotalDebit.ToString("N2", CultureInfo.CurrentCulture);
 
