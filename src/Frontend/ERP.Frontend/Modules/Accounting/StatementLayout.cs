@@ -161,7 +161,7 @@ public static class StatementLayout
         }
 
         // Los grupos del plan van en orden de código; las cuentas sin grupo, al final.
-        foreach (var group in groups.OrderBy(g => g.Key is null).ThenBy(g => g.Key?.Code, StringComparer.Ordinal))
+        foreach (var group in groups.OrderBy(g => g.Key is null).ThenBy(g => g.Key?.Code, AccountCodeComparer.Instance))
         {
             var name = group.Key?.Name ?? OtherAccounts;
             rows.Add(new(StatementRowKind.Group, group.Key?.Code ?? string.Empty, name, Indented: true));

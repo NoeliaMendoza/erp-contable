@@ -51,7 +51,7 @@
             <ItemsControl ItemsSource="{Binding Accounts}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="acc:AccountItem">
-                  <Border Classes="table-row">
+                  <Border Classes="table-row" Classes.group-row="{Binding !AllowsPosting}">
                     <Grid ColumnDefinitions="110,*,90,80,95,100,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
                       <TextBlock Classes="cell-code" Text="{Binding Code}" ToolTip.Tip="{Binding Code}" VerticalAlignment="Center" />
                       <TextBlock Grid.Column="1" Classes="cell" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" />

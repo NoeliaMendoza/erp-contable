@@ -231,7 +231,7 @@ public sealed partial class GeneralLedgerViewModel : ViewModelBase
                 : await FetchFromTrialBalanceAsync();
 
             SelectableAccounts.Clear();
-            foreach (var account in loaded.OrderBy(a => a.Code, StringComparer.Ordinal))
+            foreach (var account in loaded.OrderBy(a => a.Code, AccountCodeComparer.Instance))
             {
                 SelectableAccounts.Add(account);
             }

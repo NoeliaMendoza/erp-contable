@@ -1458,6 +1458,11 @@
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
   </Style>
+  <!-- Cuentas de grupo del plan: toda la fila en negrita para distinguirlas de las de movimiento. -->
+  <Style Selector="Border.table-row.group-row TextBlock.cell, Border.table-row.group-row TextBlock.cell-code">
+    <Setter Property="FontWeight" Value="Bold" />
+  </Style>
+
   <Style Selector="TextBlock.cell-code">
     <Setter Property="FontFamily" Value="{StaticResource ErpMonoFontFamily}" />
     <Setter Property="FontSize" Value="{StaticResource ErpFontSizeCaption}" />

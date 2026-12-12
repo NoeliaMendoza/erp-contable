@@ -264,7 +264,7 @@ public sealed partial class ManualJournalViewModel : ViewModelBase
             while (page <= current.TotalPages);
 
             SelectableAccounts.Clear();
-            foreach (var account in all.Where(a => a.IsActive && a.AllowsPosting).OrderBy(a => a.Code))
+            foreach (var account in all.Where(a => a.IsActive && a.AllowsPosting).OrderBy(a => a.Code, AccountCodeComparer.Instance))
             {
                 SelectableAccounts.Add(account);
             }

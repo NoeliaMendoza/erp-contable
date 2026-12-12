@@ -11,11 +11,6 @@
     <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
       <DockPanel>
         <Button DockPanel.Dock="Right"
-                Classes="secondary"
-                Content="Actualizar"
-                Command="{Binding LoadCommand}"
-                AutomationProperties.Name="Actualizar reportes" />
-        <Button DockPanel.Dock="Right"
                 Classes="primary"
                 Content="Exportar Excel"
                 Click="ExportExcel"

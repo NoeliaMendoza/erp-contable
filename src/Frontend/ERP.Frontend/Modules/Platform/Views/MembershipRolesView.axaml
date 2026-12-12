@@ -6,10 +6,7 @@
              x:Class="ERP.Frontend.Modules.Platform.Views.MembershipRolesView"
              x:DataType="vm:MembershipRolesViewModel">
   <StackPanel Spacing="16">
-    <DockPanel>
-      <Button DockPanel.Dock="Right" Content="Actualizar" Command="{Binding LoadCommand}" />
-      <TextBlock Classes="h1" Text="Usuarios y roles" />
-    </DockPanel>
+    <TextBlock Classes="h1" Text="Usuarios y roles" />
     <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}" SuccessMessage="{Binding SuccessMessage}" RetryCommand="{Binding LoadCommand}" />
     <Border Classes="card" IsVisible="{Binding CanManageUsers}">
       <StackPanel Spacing="10">

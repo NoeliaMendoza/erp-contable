@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
 using ERP.Frontend.Modules.Accounting;
 using ERP.Frontend.Modules.Accounting.ViewModels;
 using ERP.Frontend.Modules.Accounting.Views;
@@ -55,6 +56,13 @@ public sealed class AccountingCatalogViewsFrontendTests
 
             Assert.Equal(["Grupo", "Movimiento", "Movimiento"], vm.Accounts.Select(a => a.UsageLabel));
             Assert.Equal(["Desactivar", "Desactivar", "Activar"], vm.Accounts.Select(a => a.ToggleLabel));
+
+            // Las cuentas de grupo se leen en negrita; las de movimiento, no.
+            var names = window.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("table-row"))
+                .Select(row => row.GetVisualDescendants().OfType<TextBlock>().First(t => Grid.GetColumn(t) == 1))
+                .ToDictionary(t => t.Text!, t => t.FontWeight, StringComparer.Ordinal);
+            Assert.Equal(Avalonia.Media.FontWeight.Bold, names["Activo"]);
+            Assert.NotEqual(Avalonia.Media.FontWeight.Bold, names["Caja"]);
             window.Close();
         });
     }

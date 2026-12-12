@@ -33,7 +33,7 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
     public ShellViewModel Shell(CurrentTenant tenant) => new(session, this, tenant, auth, api);
 
     public OperationsDashboardViewModel Dashboard() => new(api, session, this, realtime);
-    public DashboardViewModel CompanySettings() => new(api, session, this);
+    public DashboardViewModel CompanySettings() => new(api, session, this, PlatformLive());
     internal void ShowDashboardSales(SalesListFilter filter) =>
         OpenDashboardPage?.Invoke(new SalesViewModel(new SalesApi(api), new InventoryApi(api), session, filter), "Ventas", filter.Title);
     internal void ShowDashboardSaleDetail(Guid saleId, Guid tenantId) =>
@@ -47,13 +47,17 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
     public ComponentGalleryViewModel UiGallery() => new();
 
     public ReportingDashboardViewModel ReportingDashboard() =>
-        new(new SalesApi(api), new InventoryApi(api), new JournalReportApi(api));
+        new(new SalesApi(api), new InventoryApi(api), new JournalReportApi(api),
+            new InventoryLiveRefresh(realtime, session.TenantId, "sales", "purchases", "inventory"));
 
     public AtsPreviewViewModel AtsPreview() => new(new AtsApi(api));
 
-    public BranchesViewModel Branches() => new(api, session);
+    public BranchesViewModel Branches() => new(api, session, PlatformLive());
 
-    public MembershipRolesViewModel MembershipRoles() => new(api, session);
+    public MembershipRolesViewModel MembershipRoles() => new(api, session, PlatformLive());
+
+    /// <summary>Aviso por WebSocket de cambios en los datos de la empresa (sucursales, emisores, usuarios).</summary>
+    private InventoryLiveRefresh PlatformLive() => new(realtime, session.TenantId, "platform");
 
     public ModulePlaceholderViewModel Placeholder(FrontendModule module) => new(module);
 

@@ -11,6 +11,9 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
     : TenantAwareDbContext(options, tenantContext)
 {
     public const string Schema = "accounting";
+
+    /// <summary>Intercalación de los códigos de cuenta con orden numérico.</summary>
+    public const string AccountCodeCollation = "account_code";
     public DbSet<JournalEntryEntity> JournalEntries => Set<JournalEntryEntity>();
     public DbSet<JournalEntryLineEntity> JournalLines => Set<JournalEntryLineEntity>();
 
@@ -33,6 +36,10 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
+
+        // Orden natural de los códigos del plan: 1.1.2 antes que 1.1.10 (ICU compara los números como números).
+        // Es determinista, así que el índice único sigue distinguiendo 1.01 de 1.1.
+        modelBuilder.HasCollation(AccountCodeCollation, locale: "und-u-kn", provider: "icu", deterministic: true);
         modelBuilder.Entity<JournalEntryEntity>(b =>
         {
             b.ToTable("journal_entries", t =>
@@ -127,7 +134,7 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             });
             b.HasAlternateKey(a => new { a.TenantId, a.Id });
             b.HasIndex(a => new { a.TenantId, a.Code }).IsUnique();
-            b.Property(a => a.Code).HasMaxLength(Account.CodeMaxLength).IsRequired();
+            b.Property(a => a.Code).HasMaxLength(Account.CodeMaxLength).IsRequired().UseCollation(AccountCodeCollation);
             b.Property(a => a.Name).HasMaxLength(Account.NameMaxLength).IsRequired();
             b.Property(a => a.Kind).HasConversion<string>().HasMaxLength(20);
             b.Property(a => a.NormalBalance).HasConversion<string>().HasMaxLength(10);

@@ -6,10 +6,7 @@
              x:Class="ERP.Frontend.Modules.Platform.Views.BranchesView"
              x:DataType="vm:BranchesViewModel">
   <StackPanel Spacing="16">
-    <DockPanel>
-      <Button DockPanel.Dock="Right" Content="Actualizar" Command="{Binding LoadCommand}" />
-      <TextBlock Classes="h1" Text="Sucursales" />
-    </DockPanel>
+    <TextBlock Classes="h1" Text="Sucursales" />
     <controls:FeedbackBar IsBusy="{Binding IsBusy}"
                           ErrorMessage="{Binding ErrorMessage}"
                           SuccessMessage="{Binding SuccessMessage}"

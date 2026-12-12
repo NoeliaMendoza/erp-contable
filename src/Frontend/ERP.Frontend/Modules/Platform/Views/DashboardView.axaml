@@ -9,13 +9,6 @@
   <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
     <Border Classes="dashboard-banner">
       <DockPanel>
-        <Button DockPanel.Dock="Right" Classes="dashboard-refresh" Command="{Binding LoadCommand}"
-                VerticalAlignment="Center" AutomationProperties.Name="Actualizar resumen">
-          <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}">
-            <icons:FluentIcon Icon="ArrowClockwise" />
-            <TextBlock Text="Actualizar" />
-          </StackPanel>
-        </Button>
         <StackPanel Spacing="{StaticResource ErpSpacingTiny}">
           <TextBlock Classes="small" Text="EMPRESA ACTIVA" />
           <TextBlock Classes="dashboard-title" Text="{Binding TenantName}" TextTrimming="CharacterEllipsis" />
