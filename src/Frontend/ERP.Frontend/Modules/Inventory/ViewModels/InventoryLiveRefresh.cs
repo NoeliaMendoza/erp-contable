@@ -7,9 +7,15 @@ using ERP.Frontend.Shared.Api;
 
 namespace ERP.Frontend.Modules.Inventory.ViewModels;
 
-public sealed partial class InventoryLiveRefresh(IDashboardRealtime? client = null, Guid? tenantId = null)
+/// <summary>
+/// Recarga una pantalla cuando el servidor avisa por WebSocket que cambió su área (inventario, empresa…).
+/// Reemplaza al botón «Actualizar».
+/// </summary>
+public sealed partial class InventoryLiveRefresh(IDashboardRealtime? client = null, Guid? tenantId = null, params string[] areas)
     : ObservableObject, IDisposable
 {
+    private readonly string[] _areas = areas.Length > 0 ? areas : ["inventory"];
+
     private CancellationTokenSource? _run;
 
     [ObservableProperty]
@@ -73,7 +79,7 @@ public sealed partial class InventoryLiveRefresh(IDashboardRealtime? client = nu
         var connected = false;
         var watch = realtime.WatchAsync(company, area =>
         {
-            if (area == "inventory")
+            if (_areas.Contains(area))
                 pending.Writer.TryWrite(true);
         }, online => Dispatcher.UIThread.Post(() =>
         {

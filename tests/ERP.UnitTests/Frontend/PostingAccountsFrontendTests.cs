@@ -57,10 +57,12 @@ public sealed class PostingAccountsFrontendTests
         var cash = vm.Functions[0];
         Assert.Equal("Caja y bancos", cash.FunctionLabel);
         Assert.Equal("1.1.01 - Caja", cash.AccountLabel);
-        Assert.Equal("Cuenta inactiva o sin movimientos", cash.StatusLabel);
+        Assert.Equal("Cuenta inactiva o de grupo", cash.StatusLabel);
+        Assert.True(cash.NeedsAttention);
+        Assert.Equal("Cobros y pagos de contado.", cash.FunctionHelp);
         Assert.True(cash.IsConfigured);
         var revenue = vm.Functions[1];
-        Assert.Equal("— sin configurar —", revenue.AccountLabel);
+        Assert.Equal("Sin cuenta asignada", revenue.AccountLabel);
         Assert.Equal("Sin configurar", revenue.StatusLabel);
         Assert.False(revenue.IsConfigured);
         Assert.Equal("0 de 2 funciones listas para contabilizar.", vm.ReadinessLabel);

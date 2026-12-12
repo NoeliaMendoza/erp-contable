@@ -43,6 +43,17 @@ public sealed record TrialBalanceLineItem(
 
     public string NaturalClosingLabel => NaturalClosingBalance.ToString("N2", CultureInfo.CurrentCulture);
 
+    // Columnas del balance de sumas y saldos: los ceros se dejan en blanco, como en el libro.
+    public string SumDebitLabel => Blank(ClosingDebit);
+
+    public string SumCreditLabel => Blank(ClosingCredit);
+
+    public string DebtorLabel => Blank(ClosingDebtorBalance);
+
+    public string CreditorLabel => Blank(ClosingCreditorBalance);
+
+    private static string Blank(decimal value) => value == 0m ? string.Empty : FormatAmount(value);
+
     private static string FormatAmount(decimal value) => value.ToString("N2", CultureInfo.CurrentCulture);
 }
 
@@ -69,6 +80,10 @@ public sealed record TrialBalanceTotalsItem(
     public string ClosingDebtorLabel => ClosingDebtorBalance.ToString("N2", CultureInfo.CurrentCulture);
 
     public string ClosingCreditorLabel => ClosingCreditorBalance.ToString("N2", CultureInfo.CurrentCulture);
+
+    public string SumDebitLabel => ClosingDebit.ToString("N2", CultureInfo.CurrentCulture);
+
+    public string SumCreditLabel => ClosingCredit.ToString("N2", CultureInfo.CurrentCulture);
 }
 
 public sealed record TrialBalanceReconciliationItem(

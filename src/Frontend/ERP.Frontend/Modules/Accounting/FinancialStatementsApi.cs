@@ -21,6 +21,8 @@ public sealed record FinancialStatementLineItem(
 
     public string NatureNote => IsContraNature ? "Naturaleza contraria" : string.Empty;
 
+    public string NameLabel => IsActive ? Name : $"{Name} (inactiva)";
+
     public string DebitLabel => Debit.ToString("N2", CultureInfo.CurrentCulture);
 
     public string CreditLabel => Credit.ToString("N2", CultureInfo.CurrentCulture);

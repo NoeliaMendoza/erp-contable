@@ -38,9 +38,9 @@ public sealed record AccountingPeriodEventItem(
 
     public string AtLabel => AtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.CurrentCulture);
 
-    public string ReasonLabel => Reason ?? "—";
+    public string ReasonLabel => Reason ?? "Sin motivo";
 
-    public string UserLabel => ByUser is { } user ? user.ToString() : "—";
+    public string UserLabel => ByUser is { } user ? user.ToString() : "No registrado";
 }
 
 /// <summary>Resultado de generar un año: lo que se creó y lo que ya existía y se dejó intacto.</summary>

@@ -3,6 +3,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ERP.Frontend.Modules.Inventory;
+using ERP.Frontend.Modules.Inventory.ViewModels;
 using ERP.Frontend.Modules.Sales;
 using ERP.Frontend.Shared.Api;
 using ERP.Frontend.Shared.Mvvm;
@@ -30,13 +31,19 @@ public sealed partial class ReportingDashboardViewModel : ViewModelBase
     {
     }
 
-    public ReportingDashboardViewModel(SalesApi sales, InventoryApi inventory, JournalReportApi? journal)
+    public ReportingDashboardViewModel(SalesApi sales, InventoryApi inventory, JournalReportApi? journal, InventoryLiveRefresh? live = null)
     {
+        Live = live ?? new();
         _sales = sales;
         _inventory = inventory;
         _journal = journal;
         _ = LoadAsync();
     }
+
+    /// <summary>Recarga los reportes cuando el servidor avisa por WebSocket de ventas, compras o inventario nuevos.</summary>
+    public InventoryLiveRefresh Live { get; }
+
+    internal Task RefreshLiveAsync(CancellationToken ct) => ct.IsCancellationRequested ? Task.CompletedTask : LoadCommand.ExecuteAsync(null);
 
     public ObservableCollection<SalesReportItem> SalesRows { get; } = [];
 

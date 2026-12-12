@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ERP.Frontend.Modules.Inventory.ViewModels;
 using ERP.Frontend.Shared.Api;
 using ERP.Frontend.Shared.Mvvm;
 using ERP.Frontend.Shared.Session;
@@ -10,13 +11,19 @@ namespace ERP.Frontend.Modules.Platform.ViewModels;
 public sealed partial class MembershipRolesViewModel : ViewModelBase
 {
     private readonly ErpApiClient _api;
-    public MembershipRolesViewModel(ErpApiClient api, SessionState session)
+    public MembershipRolesViewModel(ErpApiClient api, SessionState session, InventoryLiveRefresh? live = null)
     {
+        Live = live ?? new();
         _api = api;
         CanManageUsers = session.Can("platform.users.manage");
         CanManageRoles = session.Can("platform.roles.manage");
         _ = LoadCommand.ExecuteAsync(null);
     }
+
+    /// <summary>Recarga la pantalla cuando el servidor avisa por WebSocket que cambió la empresa.</summary>
+    public InventoryLiveRefresh Live { get; }
+
+    internal Task RefreshLiveAsync(CancellationToken ct) => ct.IsCancellationRequested ? Task.CompletedTask : LoadCommand.ExecuteAsync(null);
 
     public bool CanManageUsers { get; }
     public bool CanManageRoles { get; }

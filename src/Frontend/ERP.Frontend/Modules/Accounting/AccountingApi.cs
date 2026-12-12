@@ -14,6 +14,11 @@ public sealed record AccountItem(Guid Id, string Code, string Name, string Kind,
     public string BalanceLabel => AccountOption.Balances.FirstOrDefault(o => o.Value == NormalBalance)?.Label ?? NormalBalance;
 
     public string PostingLabel => AllowsPosting ? "Sí" : "No";
+
+    /// <summary>De movimiento recibe asientos; de grupo solo agrupa a sus cuentas hijas.</summary>
+    public string UsageLabel => AllowsPosting ? "Movimiento" : "Grupo";
+
+    public string ToggleLabel => IsActive ? "Desactivar" : "Activar";
 }
 
 public sealed record SaveAccount(string Code, string Name, string Kind, string NormalBalance, Guid? ParentId, bool AllowsPosting);

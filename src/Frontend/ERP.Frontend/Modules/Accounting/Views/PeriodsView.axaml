@@ -3,148 +3,188 @@
              xmlns:vm="using:ERP.Frontend.Modules.Accounting.ViewModels"
              xmlns:acc="using:ERP.Frontend.Modules.Accounting"
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             xmlns:icons="using:FluentIcons.Avalonia"
              x:Class="ERP.Frontend.Modules.Accounting.Views.PeriodsView"
              x:DataType="vm:PeriodsViewModel">
-  <StackPanel Spacing="16" IsEnabled="{Binding !IsBusy}">
-    <DockPanel>
-      <Button DockPanel.Dock="Right" Content="Actualizar" Command="{Binding LoadCommand}" />
-      <TextBlock Classes="h1" Text="Períodos contables" />
-    </DockPanel>
+  <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+    <TextBlock Classes="page-lead" TextWrapping="Wrap"
+               Text="Meses del calendario contable. Un período cerrado no acepta asientos nuevos y los ya registrados no cambian." />
+
     <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
                           SuccessMessage="{Binding SuccessMessage}" RetryCommand="{Binding LoadCommand}" />
 
-    <TextBlock Classes="muted small" TextWrapping="Wrap"
-               Text="Los períodos son mensuales y abarcan el mes natural completo, con el primer y el último día incluidos. Dos períodos de la misma empresa no pueden compartir ningún día. Cerrar un período impide registrar asientos nuevos en ese rango sin modificar los ya contabilizados ni afectar reintentos idempotentes." />
-
-    <Border Classes="card" IsVisible="{Binding CanAdminister}">
-      <StackPanel Spacing="8">
-        <TextBlock Classes="h2" Text="Crear períodos" />
-        <Grid ColumnDefinitions="140,140,Auto,Auto" ColumnSpacing="8">
-          <controls:FormField Label="Año">
-            <controls:FormField.FieldContent>
-              <NumericUpDown Value="{Binding Year}" Minimum="2000" Maximum="2100" Increment="1"
-                             FormatString="0" HorizontalAlignment="Stretch"
-                             AutomationProperties.Name="Año del período" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <controls:FormField Grid.Column="1" Label="Mes" ErrorMessage="{Binding FormError}">
-            <controls:FormField.FieldContent>
-              <NumericUpDown Value="{Binding Month}" Minimum="1" Maximum="12" Increment="1"
-                             FormatString="0" HorizontalAlignment="Stretch"
-                             AutomationProperties.Name="Mes del período" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <Button Grid.Column="2" Classes="primary" Content="Crear mes" VerticalAlignment="Bottom"
-                  Command="{Binding CreateMonthCommand}" IsDefault="True" />
-          <Button Grid.Column="3" Content="Generar los 12 meses" VerticalAlignment="Bottom"
-                  Command="{Binding GenerateYearCommand}" />
-        </Grid>
-        <TextBlock Classes="muted small" TextWrapping="Wrap"
-                   Text="Generar un año no sobrescribe ni reabre lo que ya existe: los meses presentes se dejan tal como están. Si algún mes choca con un período de otro rango no se crea ninguno, para no dejar el año a medias." />
-      </StackPanel>
-    </Border>
-
-    <Border Classes="card" IsVisible="{Binding IsTransitioning}">
-      <StackPanel Spacing="8">
-        <TextBlock Classes="h2" Text="{Binding TransitionTitle}" />
-        <TextBlock Classes="muted small" TextWrapping="Wrap" Text="{Binding TransitionMessage}" />
-        <controls:FormField Label="Motivo" ErrorMessage="{Binding ReasonError}">
-          <controls:FormField.FieldContent>
-            <TextBox Text="{Binding Reason}" MaxLength="300" AcceptsReturn="False"
-                     AutomationProperties.Name="Motivo de la transición" />
-          </controls:FormField.FieldContent>
-        </controls:FormField>
-        <TextBlock Classes="muted small" IsVisible="{Binding IsReasonRequired}"
-                   Text="El motivo es obligatorio para reabrir un período." />
-        <TextBlock Classes="muted small" IsVisible="{Binding !IsReasonRequired}"
-                   Text="El motivo es opcional al cerrar; si lo escribe, queda en el historial." />
-        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-          <Button Content="Cancelar" Command="{Binding CancelTransitionCommand}" />
-          <Button Classes="primary" Content="Confirmar" Command="{Binding ConfirmTransitionCommand}" />
-        </StackPanel>
-      </StackPanel>
-    </Border>
-
-    <controls:EmptyState IsVisible="{Binding IsEmpty}" Title="Todavía no hay períodos"
-                         Message="Cree el mes en curso o genere el año completo para empezar el calendario contable de esta empresa." />
-
-    <Border Classes="card">
-      <StackPanel Spacing="8">
-        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-          <StackPanel MinWidth="940" Spacing="4">
-            <Grid ColumnDefinitions="110,220,110,*,230" ColumnSpacing="8">
-              <TextBlock Classes="muted" Text="Período" />
-              <TextBlock Grid.Column="1" Classes="muted" Text="Rango de fechas" />
-              <TextBlock Grid.Column="2" Classes="muted" Text="Estado" />
-              <TextBlock Grid.Column="3" Classes="muted" Text="Último motivo" />
-              <TextBlock Grid.Column="4" Classes="muted" Text="Acciones" />
-            </Grid>
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSection}">
+      <!-- ═════ Listado ═════ -->
+      <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+        <Border Classes="data-table">
+          <StackPanel>
+            <Border Classes="table-head">
+              <Grid ColumnDefinitions="100,200,100,*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                <TextBlock Text="Período" />
+                <TextBlock Grid.Column="1" Text="Desde y hasta" />
+                <TextBlock Grid.Column="2" Text="Estado" />
+                <TextBlock Grid.Column="3" Text="Último motivo" />
+                <TextBlock Grid.Column="4" Width="190" Text="Acciones" TextAlignment="Right" />
+              </Grid>
+            </Border>
+            <StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" Margin="24,36"
+                        Spacing="{StaticResource ErpSpacingSmall}">
+              <icons:FluentIcon Icon="Calendar" Classes="empty-glyph" />
+              <TextBlock Classes="section-title" Text="Todavía no hay períodos" TextAlignment="Center" />
+              <TextBlock Classes="section-caption" TextAlignment="Center"
+                         Text="Cree el mes en curso o genere el año completo con el formulario." />
+            </StackPanel>
             <ItemsControl ItemsSource="{Binding Periods}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="acc:AccountingPeriodItem">
-                  <Grid ColumnDefinitions="110,220,110,*,230" ColumnSpacing="8" Margin="0,4">
-                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Text="{Binding RangeLabel}" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="2" Classes="muted" Text="{Binding StatusLabel}" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="3" Classes="muted" Text="{Binding LastReasonLabel}"
-                               VerticalAlignment="Center" TextWrapping="Wrap" />
-                    <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8">
-                      <Button Content="Historial" CommandParameter="{Binding}"
-                              Command="{Binding $parent[UserControl].((vm:PeriodsViewModel)DataContext).ShowHistoryCommand}" />
-                      <StackPanel Orientation="Horizontal" Spacing="8"
-                                  IsVisible="{Binding $parent[UserControl].((vm:PeriodsViewModel)DataContext).CanAdminister}">
-                        <Button Content="Cerrar" IsVisible="{Binding IsOpen}" CommandParameter="{Binding}"
-                                Command="{Binding $parent[UserControl].((vm:PeriodsViewModel)DataContext).AskTransitionCommand}" />
-                        <Button Content="Reabrir" IsVisible="{Binding !IsOpen}" CommandParameter="{Binding}"
-                                Command="{Binding $parent[UserControl].((vm:PeriodsViewModel)DataContext).AskTransitionCommand}" />
+                  <Border Classes="table-row">
+                    <Grid ColumnDefinitions="100,200,100,*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                      <TextBlock Classes="cell-code" Text="{Binding Name}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Classes="cell" Text="{Binding RangeLabel}" />
+                      <Border Grid.Column="2" Classes="status-pill" Classes.positive="{Binding IsOpen}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <Ellipse />
+                          <TextBlock Text="{Binding StatusLabel}" />
+                        </StackPanel>
+                      </Border>
+                      <TextBlock Grid.Column="3" Classes="cell" Text="{Binding LastReasonLabel}" ToolTip.Tip="{Binding LastReasonLabel}" />
+                      <StackPanel Grid.Column="4" Width="190" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="2"
+                                  VerticalAlignment="Center">
+                        <Button Classes="row-action neutral" CommandParameter="{Binding}" ToolTip.Tip="Ver el historial del período"
+                                Command="{Binding $parent[UserControl].((vm:PeriodsViewModel)DataContext).ShowHistoryCommand}">
+                          <StackPanel Classes="button-content" Spacing="6">
+                            <icons:FluentIcon Icon="History" />
+                            <TextBlock Text="Historial" />
+                          </StackPanel>
+                        </Button>
+                        <StackPanel Orientation="Horizontal"
+                                    IsVisible="{Binding $parent[UserControl].((vm:PeriodsViewModel)DataContext).CanAdminister}">
+                          <Button Classes="row-action" Content="Cerrar" IsVisible="{Binding IsOpen}" CommandParameter="{Binding}"
+                                  Command="{Binding $parent[UserControl].((vm:PeriodsViewModel)DataContext).AskTransitionCommand}" />
+                          <Button Classes="row-action" Content="Reabrir" IsVisible="{Binding !IsOpen}" CommandParameter="{Binding}"
+                                  Command="{Binding $parent[UserControl].((vm:PeriodsViewModel)DataContext).AskTransitionCommand}" />
+                        </StackPanel>
                       </StackPanel>
-                    </StackPanel>
-                  </Grid>
+                    </Grid>
+                  </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </StackPanel>
-        </ScrollViewer>
-        <controls:PaginationBar CurrentPage="{Binding Page}" TotalPages="{Binding TotalPages}"
-                                CanGoPrevious="{Binding CanGoPrevious}" CanGoNext="{Binding CanGoNext}"
-                                PreviousCommand="{Binding PreviousPageCommand}" NextCommand="{Binding NextPageCommand}" />
-        <TextBlock Classes="muted small" Text="{Binding PageLabel}" />
-      </StackPanel>
-    </Border>
+        </Border>
 
-    <Border Classes="card" IsVisible="{Binding SelectedPeriod, Converter={x:Static ObjectConverters.IsNotNull}}">
-      <StackPanel Spacing="8">
         <DockPanel>
-          <Button DockPanel.Dock="Right" Content="Ocultar" Command="{Binding CloseHistoryCommand}" />
-          <TextBlock Classes="h2" Text="{Binding HistoryTitle}" VerticalAlignment="Center" />
+          <controls:PaginationBar DockPanel.Dock="Right" CurrentPage="{Binding Page}" TotalPages="{Binding TotalPages}"
+                                  CanGoPrevious="{Binding CanGoPrevious}" CanGoNext="{Binding CanGoNext}"
+                                  PreviousCommand="{Binding PreviousPageCommand}" NextCommand="{Binding NextPageCommand}" />
+          <TextBlock Classes="count-caption" Text="{Binding TotalCount, StringFormat='{}{0:N0} períodos'}" IsVisible="{Binding !IsEmpty}" />
         </DockPanel>
-        <TextBlock Classes="muted small" TextWrapping="Wrap"
-                   Text="Cada transición queda registrada con su usuario, la fecha en hora local y el motivo. El historial no se edita." />
-        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-          <StackPanel MinWidth="820" Spacing="4">
-            <Grid ColumnDefinitions="130,140,*,260" ColumnSpacing="8">
-              <TextBlock Classes="muted" Text="Acción" />
-              <TextBlock Grid.Column="1" Classes="muted" Text="Fecha" />
-              <TextBlock Grid.Column="2" Classes="muted" Text="Motivo" />
-              <TextBlock Grid.Column="3" Classes="muted" Text="Usuario" />
-            </Grid>
+
+        <!-- Historial del período elegido -->
+        <Border Classes="data-table" IsVisible="{Binding SelectedPeriod, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel>
+            <DockPanel Margin="16,12">
+              <Button DockPanel.Dock="Right" Classes="row-action neutral" Content="Ocultar" Command="{Binding CloseHistoryCommand}" />
+              <StackPanel Spacing="2">
+                <TextBlock Classes="section-title" Text="{Binding HistoryTitle}" />
+                <TextBlock Classes="section-caption" TextWrapping="Wrap"
+                           Text="Cada cierre y reapertura queda registrado con su fecha, usuario y motivo. El historial no se edita." />
+              </StackPanel>
+            </DockPanel>
+            <Border Classes="table-head">
+              <Grid ColumnDefinitions="110,140,*,260" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                <TextBlock Text="Acción" />
+                <TextBlock Grid.Column="1" Text="Fecha" />
+                <TextBlock Grid.Column="2" Text="Motivo" />
+                <TextBlock Grid.Column="3" Text="Usuario" />
+              </Grid>
+            </Border>
             <ItemsControl ItemsSource="{Binding History}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="acc:AccountingPeriodEventItem">
-                  <Grid ColumnDefinitions="130,140,*,260" ColumnSpacing="8" Margin="0,4">
-                    <TextBlock Text="{Binding ActionLabel}" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Text="{Binding AtLabel}" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="2" Classes="muted" Text="{Binding ReasonLabel}"
-                               VerticalAlignment="Center" TextWrapping="Wrap" />
-                    <TextBlock Grid.Column="3" Classes="muted" Text="{Binding UserLabel}"
-                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                  </Grid>
+                  <Border Classes="table-row">
+                    <Grid ColumnDefinitions="110,140,*,260" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                      <TextBlock Classes="cell" Text="{Binding ActionLabel}" />
+                      <TextBlock Grid.Column="1" Classes="cell" Text="{Binding AtLabel}" />
+                      <TextBlock Grid.Column="2" Classes="cell" Text="{Binding ReasonLabel}" ToolTip.Tip="{Binding ReasonLabel}" />
+                      <TextBlock Grid.Column="3" Classes="cell" Text="{Binding UserLabel}" ToolTip.Tip="{Binding UserLabel}" />
+                    </Grid>
+                  </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </StackPanel>
-        </ScrollViewer>
+        </Border>
       </StackPanel>
-    </Border>
+
+      <!-- ═════ Panel lateral: crear períodos o confirmar un cierre ═════ -->
+      <StackPanel Grid.Column="1" Width="{StaticResource ErpSideFormWidth}" Spacing="{StaticResource ErpSpacingLarge}"
+                  IsVisible="{Binding CanAdminister}" IsEnabled="{Binding !IsBusy}">
+        <Border Classes="form-card" IsVisible="{Binding IsTransitioning}">
+          <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="section-title" Text="{Binding TransitionTitle}" TextWrapping="Wrap" />
+              <TextBlock Classes="section-caption" TextWrapping="Wrap" Text="{Binding TransitionMessage}" />
+            </StackPanel>
+            <controls:FormField Label="Motivo" ErrorMessage="{Binding ReasonError}">
+              <controls:FormField.FieldContent>
+                <TextBox Text="{Binding Reason}" MaxLength="300" AcceptsReturn="False" AutomationProperties.Name="Motivo de la transición" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <TextBlock Classes="section-caption" IsVisible="{Binding IsReasonRequired}" TextWrapping="Wrap"
+                       Text="El motivo es obligatorio para reabrir un período." />
+            <TextBlock Classes="section-caption" IsVisible="{Binding !IsReasonRequired}" TextWrapping="Wrap"
+                       Text="El motivo es opcional al cerrar; si lo escribe, queda en el historial." />
+            <Border Classes="form-footer">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="{StaticResource ErpSpacingSmall}">
+                <Button Classes="secondary" Content="Cancelar" Command="{Binding CancelTransitionCommand}" />
+                <Button Classes="primary" Content="Confirmar" Command="{Binding ConfirmTransitionCommand}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="form-card" IsVisible="{Binding !IsTransitioning}">
+          <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="section-title" Text="Crear períodos" />
+              <TextBlock Classes="section-caption" TextWrapping="Wrap" Text="Cada período es un mes completo, del primer al último día." />
+            </StackPanel>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+              <controls:FormField Label="Año">
+                <controls:FormField.FieldContent>
+                  <NumericUpDown Value="{Binding Year}" Minimum="2000" Maximum="2100" Increment="1" FormatString="0"
+                                 HorizontalAlignment="Stretch" AutomationProperties.Name="Año del período" />
+                </controls:FormField.FieldContent>
+              </controls:FormField>
+              <controls:FormField Grid.Column="1" Label="Mes" ErrorMessage="{Binding FormError}">
+                <controls:FormField.FieldContent>
+                  <NumericUpDown Value="{Binding Month}" Minimum="1" Maximum="12" Increment="1" FormatString="0"
+                                 HorizontalAlignment="Stretch" AutomationProperties.Name="Mes del período" />
+                </controls:FormField.FieldContent>
+              </controls:FormField>
+            </Grid>
+            <Border Classes="hint-box">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource ErpSpacingSmall}">
+                <icons:FluentIcon Icon="Info" VerticalAlignment="Top" Margin="0,1,0,0" />
+                <TextBlock Grid.Column="1" TextWrapping="Wrap"
+                           Text="Generar el año no cambia los meses que ya existen. Si un mes choca con otro período no se crea ninguno." />
+              </Grid>
+            </Border>
+            <Border Classes="form-footer">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="{StaticResource ErpSpacingSmall}">
+                <Button Classes="secondary" Content="Generar el año" Command="{Binding GenerateYearCommand}" />
+                <Button Classes="primary" Command="{Binding CreateMonthCommand}" IsDefault="True">
+                  <StackPanel Classes="button-content">
+                    <icons:FluentIcon Icon="Add" />
+                    <TextBlock Text="Crear mes" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Grid>
   </StackPanel>
 </UserControl>

@@ -119,7 +119,7 @@ public sealed class TrialBalanceFrontendTests
         Assert.True(vm.HasLines);
         Assert.False(vm.IsEmpty);
         Assert.Contains("Libro diario cuadrado: 3 asiento(s)", vm.ReconciliationLabel, StringComparison.Ordinal);
-        Assert.Contains("2 cuenta(s)", vm.RangeSummaryLabel, StringComparison.Ordinal);
+        Assert.Equal("2 cuentas", vm.AccountCountLabel);
         Assert.Null(vm.ErrorMessage);
     }
 

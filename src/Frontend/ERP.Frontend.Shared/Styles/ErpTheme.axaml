@@ -1354,6 +1354,84 @@
     <Setter Property="Background" Value="{StaticResource ErpTableHeaderBrush}" />
     <Setter Property="Padding" Value="{StaticResource ErpTableHeadInset}" />
   </Style>
+  <!-- Libros y estados contables: celdas con reglas verticales, sumas con doble línea y encabezado del reporte -->
+  <Style Selector="Border.book-cell">
+    <Setter Property="Padding" Value="12,6" />
+  </Style>
+  <Style Selector="Border.book-cell.ruled">
+    <Setter Property="BorderBrush" Value="{StaticResource ErpDividerBrush}" />
+    <Setter Property="BorderThickness" Value="1,0,0,0" />
+  </Style>
+  <Style Selector="Border.table-head Border.book-cell.ruled">
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+  </Style>
+  <Style Selector="Border.book-row">
+    <Setter Property="BorderBrush" Value="{StaticResource ErpDividerBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="8,0" />
+  </Style>
+  <Style Selector="Border.book-row:pointerover">
+    <Setter Property="Background" Value="{StaticResource ErpRowHoverBrush}" />
+  </Style>
+  <Style Selector="Border.book-partida">
+    <Setter Property="Background" Value="{StaticResource ErpSubtleSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource ErpDividerBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+  </Style>
+  <Style Selector="Border.book-concept">
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+  </Style>
+  <Style Selector="Border.book-sum">
+    <Setter Property="BorderBrush" Value="{StaticResource ErpSecondaryTextBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="0,3,0,0" />
+  </Style>
+  <Style Selector="Border.book-total">
+    <Setter Property="BorderBrush" Value="{StaticResource ErpTextBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,3" />
+    <Setter Property="Padding" Value="0,0,0,2" />
+  </Style>
+  <Style Selector="TextBlock.book-concept-text">
+    <Setter Property="FontStyle" Value="Italic" />
+    <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="Border.report-heading">
+    <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="20,16,20,14" />
+  </Style>
+  <Style Selector="TextBlock.report-company">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSubtitle}" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Foreground" Value="{StaticResource ErpTextBrush}" />
+    <Setter Property="TextAlignment" Value="Center" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="TextBlock.report-title">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeBody}" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Foreground" Value="{StaticResource ErpTextBrush}" />
+    <Setter Property="TextAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.report-period">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeCaption}" />
+    <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+    <Setter Property="TextAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.report-section">
+    <Setter Property="FontSize" Value="{StaticResource ErpFontSizeBody}" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Foreground" Value="{StaticResource ErpTextBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.signature-line">
+    <Setter Property="BorderBrush" Value="{StaticResource ErpTextBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Width" Value="220" />
+    <Setter Property="Padding" Value="0,6,0,0" />
+  </Style>
   <Style Selector="TextBlock.cell-primary">
     <Setter Property="FontSize" Value="{StaticResource ErpFontSizeBody}" />
     <Setter Property="FontWeight" Value="SemiBold" />
@@ -1380,6 +1458,11 @@
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
   </Style>
+  <!-- Cuentas de grupo del plan: toda la fila en negrita para distinguirlas de las de movimiento. -->
+  <Style Selector="Border.table-row.group-row TextBlock.cell, Border.table-row.group-row TextBlock.cell-code">
+    <Setter Property="FontWeight" Value="Bold" />
+  </Style>
+
   <Style Selector="TextBlock.cell-code">
     <Setter Property="FontFamily" Value="{StaticResource ErpMonoFontFamily}" />
     <Setter Property="FontSize" Value="{StaticResource ErpFontSizeCaption}" />

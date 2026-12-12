@@ -3,26 +3,26 @@
              xmlns:vm="using:ERP.Frontend.Modules.Accounting.ViewModels"
              xmlns:acc="using:ERP.Frontend.Modules.Accounting"
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             xmlns:icons="using:FluentIcons.Avalonia"
              x:Class="ERP.Frontend.Modules.Accounting.Views.TrialBalanceView"
              x:DataType="vm:TrialBalanceViewModel">
-  <StackPanel Spacing="16" IsEnabled="{Binding !IsBusy}">
-    <DockPanel>
-      <Button DockPanel.Dock="Right" Content="Actualizar" Command="{Binding LoadCommand}" />
-      <TextBlock Classes="h1" Text="Balance de comprobación" />
-    </DockPanel>
+  <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+    <TextBlock Classes="page-lead" TextWrapping="Wrap"
+               Text="Sumas del debe y del haber de cada cuenta hasta la fecha final, y su saldo deudor o acreedor. Las sumas iguales confirman que el libro diario cuadra." />
     <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
-                          RetryCommand="{Binding LoadCommand}" />
+                          SuccessMessage="{Binding SuccessMessage}" RetryCommand="{Binding LoadCommand}" />
 
-    <Border Classes="card">
-      <StackPanel Spacing="8">
-        <Grid ColumnDefinitions="*,*,*,Auto,Auto" ColumnSpacing="8">
-          <controls:FormField Label="Desde (inclusivo)">
+    <!-- Consulta -->
+    <Border Classes="form-card" IsEnabled="{Binding !IsBusy}">
+      <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
+        <Grid ColumnDefinitions="170,170,*,Auto,Auto,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+          <controls:FormField Label="Desde">
             <controls:FormField.FieldContent>
               <CalendarDatePicker SelectedDate="{Binding From}" HorizontalAlignment="Stretch"
                                   AutomationProperties.Name="Fecha inicial del balance" />
             </controls:FormField.FieldContent>
           </controls:FormField>
-          <controls:FormField Grid.Column="1" Label="Hasta (inclusivo)" ErrorMessage="{Binding FilterError}">
+          <controls:FormField Grid.Column="1" Label="Hasta" ErrorMessage="{Binding FilterError}">
             <controls:FormField.FieldContent>
               <CalendarDatePicker SelectedDate="{Binding To}" HorizontalAlignment="Stretch"
                                   AutomationProperties.Name="Fecha final del balance" />
@@ -34,81 +34,145 @@
                        AutomationProperties.Name="Filtro por cuenta" />
             </controls:FormField.FieldContent>
           </controls:FormField>
-          <Button Grid.Column="3" Classes="primary" Content="Consultar" VerticalAlignment="Bottom"
-                  Command="{Binding FilterCommand}" IsDefault="True" />
-          <Button Grid.Column="4" Content="Restablecer" VerticalAlignment="Bottom"
-                  Command="{Binding ClearFiltersCommand}" />
+          <Button Grid.Column="3" Classes="primary" VerticalAlignment="Bottom" Command="{Binding FilterCommand}" IsDefault="True">
+            <StackPanel Classes="button-content">
+              <icons:FluentIcon Icon="Search" />
+              <TextBlock Text="Consultar" />
+            </StackPanel>
+          </Button>
+          <Button Grid.Column="4" Classes="secondary" Content="Restablecer" VerticalAlignment="Bottom" Command="{Binding ClearFiltersCommand}" />
+          <Button Grid.Column="5" Classes="secondary" VerticalAlignment="Bottom" Click="ExportExcel" IsEnabled="{Binding HasLines}"
+                  ToolTip.Tip="Descarga el balance completo con todas sus cuentas.">
+            <StackPanel Classes="button-content">
+              <icons:FluentIcon Icon="ArrowDownload" />
+              <TextBlock Text="Descargar Excel" />
+            </StackPanel>
+          </Button>
         </Grid>
-        <CheckBox Content="Incluir cuentas sin saldo inicial ni movimientos en el intervalo"
-                  IsChecked="{Binding IncludeZeroAccounts}" />
-        <TextBlock Classes="muted small" TextWrapping="Wrap"
-                   Text="Saldo inicial reúne todos los asientos contabilizados antes de «Desde»; movimientos del intervalo incluye las fechas desde «Desde» hasta «Hasta» inclusive (incluidos reversos, devoluciones y ajustes)." />
+        <CheckBox Content="Incluir cuentas sin saldo ni movimientos" IsChecked="{Binding IncludeZeroAccounts}" />
       </StackPanel>
     </Border>
 
-    <Border Classes="card" IsVisible="{Binding HasReport}">
-      <StackPanel Spacing="4">
-        <TextBlock Classes="h2" Text="{Binding RangeSummaryLabel}" />
-        <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding ReconciliationLabel}" />
-      </StackPanel>
-    </Border>
+    <StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" Margin="24,20" Spacing="{StaticResource ErpSpacingSmall}">
+      <icons:FluentIcon Icon="BookOpen" Classes="empty-glyph" />
+      <TextBlock Classes="section-title" Text="Sin cuentas con saldo o movimientos" TextAlignment="Center" />
+      <TextBlock Classes="section-caption" TextAlignment="Center"
+                 Text="Amplíe el rango de fechas, quite el filtro por cuenta o incluya las cuentas sin saldo." />
+    </StackPanel>
 
-    <controls:EmptyState IsVisible="{Binding IsEmpty}" Title="Sin cuentas con saldo o movimientos"
-                         Message="Ajuste el rango de fechas, quite el filtro por cuenta o active la opción para incluir cuentas en cero." />
+    <!-- Balance de comprobación de sumas y saldos -->
+    <Border Classes="data-table" IsVisible="{Binding HasLines}">
+      <StackPanel>
+        <Border Classes="report-heading">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="report-company" Text="{Binding CompanyName}" IsVisible="{Binding HasCompanyName}" />
+            <TextBlock Classes="report-title" Text="BALANCE DE COMPROBACIÓN DE SUMAS Y SALDOS" />
+            <TextBlock Classes="report-period" Text="{Binding RangeSummaryLabel}" />
+            <TextBlock Classes="report-period" Text="Expresado en dólares de los Estados Unidos" />
+          </StackPanel>
+        </Border>
 
-    <Border Classes="card" IsVisible="{Binding HasLines}">
-      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-        <StackPanel MinWidth="1170" Spacing="6">
-          <Grid ColumnDefinitions="110,220,90,100,100,100,100,100,100,110,100" ColumnSpacing="8">
-            <TextBlock Classes="muted" Text="Código" />
-            <TextBlock Grid.Column="1" Classes="muted" Text="Cuenta" />
-            <TextBlock Grid.Column="2" Classes="muted" Text="Naturaleza" />
-            <TextBlock Grid.Column="3" Classes="muted" Text="Ini. Deudor" HorizontalAlignment="Right" />
-            <TextBlock Grid.Column="4" Classes="muted" Text="Ini. Acreedor" HorizontalAlignment="Right" />
-            <TextBlock Grid.Column="5" Classes="muted" Text="Mov. Debe" HorizontalAlignment="Right" />
-            <TextBlock Grid.Column="6" Classes="muted" Text="Mov. Haber" HorizontalAlignment="Right" />
-            <TextBlock Grid.Column="7" Classes="muted" Text="Fin. Deudor" HorizontalAlignment="Right" />
-            <TextBlock Grid.Column="8" Classes="muted" Text="Fin. Acreedor" HorizontalAlignment="Right" />
-            <TextBlock Grid.Column="9" Classes="muted" Text="Saldo final" HorizontalAlignment="Right" />
-            <TextBlock Grid.Column="10" Classes="muted" Text="Mayor" />
+        <Border Classes="table-head" Padding="8,0">
+          <Grid ColumnDefinitions="110,*,130,130,130,130,52" RowDefinitions="Auto,Auto">
+            <Border Grid.RowSpan="2" Classes="book-cell"><TextBlock Text="Código" /></Border>
+            <Border Grid.Column="1" Grid.RowSpan="2" Classes="book-cell ruled"><TextBlock Text="Cuentas" /></Border>
+            <Border Grid.Column="2" Grid.ColumnSpan="2" Classes="book-cell ruled" BorderThickness="1,0,0,1">
+              <TextBlock Text="SUMAS" HorizontalAlignment="Center" />
+            </Border>
+            <Border Grid.Column="4" Grid.ColumnSpan="2" Classes="book-cell ruled" BorderThickness="1,0,0,1">
+              <TextBlock Text="SALDOS" HorizontalAlignment="Center" />
+            </Border>
+            <Border Grid.Row="1" Grid.Column="2" Classes="book-cell ruled"><TextBlock Text="Debe" TextAlignment="Right" /></Border>
+            <Border Grid.Row="1" Grid.Column="3" Classes="book-cell ruled"><TextBlock Text="Haber" TextAlignment="Right" /></Border>
+            <Border Grid.Row="1" Grid.Column="4" Classes="book-cell ruled"><TextBlock Text="Deudor" TextAlignment="Right" /></Border>
+            <Border Grid.Row="1" Grid.Column="5" Classes="book-cell ruled"><TextBlock Text="Acreedor" TextAlignment="Right" /></Border>
+            <Border Grid.Column="6" Grid.RowSpan="2" Classes="book-cell ruled" />
           </Grid>
-          <ItemsControl ItemsSource="{Binding Lines}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="acc:TrialBalanceLineItem">
-                <Grid ColumnDefinitions="110,220,90,100,100,100,100,100,100,110,100" ColumnSpacing="8" Margin="0,3">
-                  <TextBlock Text="{Binding Code}" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                  <TextBlock Grid.Column="2" Classes="muted" Text="{Binding NatureLabel}" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="3" Text="{Binding OpeningDebtorLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
-                  <TextBlock Grid.Column="4" Text="{Binding OpeningCreditorLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
-                  <TextBlock Grid.Column="5" Text="{Binding PeriodDebitLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
-                  <TextBlock Grid.Column="6" Text="{Binding PeriodCreditLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
-                  <TextBlock Grid.Column="7" Text="{Binding ClosingDebtorLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
-                  <TextBlock Grid.Column="8" Text="{Binding ClosingCreditorLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
-                  <TextBlock Grid.Column="9" Text="{Binding NaturalClosingLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
-                  <Button Grid.Column="10" Content="Ver mayor" CommandParameter="{Binding}"
-                          IsVisible="{Binding $parent[UserControl].((vm:TrialBalanceViewModel)DataContext).CanOpenLedger}"
-                          Command="{Binding $parent[UserControl].((vm:TrialBalanceViewModel)DataContext).OpenLedgerCommand}" />
+        </Border>
+
+        <ItemsControl ItemsSource="{Binding Pager.Items}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="acc:TrialBalanceLineItem">
+              <Border Classes="book-row">
+                <Grid ColumnDefinitions="110,*,130,130,130,130,52">
+                  <Border Classes="book-cell">
+                    <TextBlock Classes="cell-code" Text="{Binding Code}" />
+                  </Border>
+                  <Border Grid.Column="1" Classes="book-cell ruled">
+                    <TextBlock Classes="cell" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" />
+                  </Border>
+                  <Border Grid.Column="2" Classes="book-cell ruled">
+                    <TextBlock Classes="cell-number" Text="{Binding SumDebitLabel}" />
+                  </Border>
+                  <Border Grid.Column="3" Classes="book-cell ruled">
+                    <TextBlock Classes="cell-number" Text="{Binding SumCreditLabel}" />
+                  </Border>
+                  <Border Grid.Column="4" Classes="book-cell ruled">
+                    <TextBlock Classes="cell-number" FontWeight="SemiBold" Text="{Binding DebtorLabel}" />
+                  </Border>
+                  <Border Grid.Column="5" Classes="book-cell ruled">
+                    <TextBlock Classes="cell-number" FontWeight="SemiBold" Text="{Binding CreditorLabel}" />
+                  </Border>
+                  <Border Grid.Column="6" Classes="book-cell ruled" Padding="4,2">
+                    <Button Classes="row-action neutral" CommandParameter="{Binding}" HorizontalAlignment="Center"
+                            ToolTip.Tip="Abrir el libro mayor de esta cuenta" AutomationProperties.Name="Ver libro mayor"
+                            IsVisible="{Binding $parent[UserControl].((vm:TrialBalanceViewModel)DataContext).CanOpenLedger}"
+                            Command="{Binding $parent[UserControl].((vm:TrialBalanceViewModel)DataContext).OpenLedgerCommand}">
+                      <icons:FluentIcon Icon="BookOpen" />
+                    </Button>
+                  </Border>
                 </Grid>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-          <Border Classes="card" IsVisible="{Binding Totals, Converter={x:Static ObjectConverters.IsNotNull}}">
-            <Grid ColumnDefinitions="110,220,90,100,100,100,100,100,100,110,100" ColumnSpacing="8">
-              <TextBlock Classes="h2" Text="Totales" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Classes="muted" Text="Suma de columnas mostradas" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="2" Text="" />
-              <TextBlock Grid.Column="3" Classes="h2" Text="{Binding Totals.OpeningDebtorLabel}" HorizontalAlignment="Right" />
-              <TextBlock Grid.Column="4" Classes="h2" Text="{Binding Totals.OpeningCreditorLabel}" HorizontalAlignment="Right" />
-              <TextBlock Grid.Column="5" Classes="h2" Text="{Binding Totals.PeriodDebitLabel}" HorizontalAlignment="Right" />
-              <TextBlock Grid.Column="6" Classes="h2" Text="{Binding Totals.PeriodCreditLabel}" HorizontalAlignment="Right" />
-              <TextBlock Grid.Column="7" Classes="h2" Text="{Binding Totals.ClosingDebtorLabel}" HorizontalAlignment="Right" />
-              <TextBlock Grid.Column="8" Classes="h2" Text="{Binding Totals.ClosingCreditorLabel}" HorizontalAlignment="Right" />
-              <TextBlock Grid.Column="9" Text="" />
-            </Grid>
-          </Border>
-        </StackPanel>
-      </ScrollViewer>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- Sumas de todas las cuentas -->
+        <Border Padding="8,0">
+          <Grid ColumnDefinitions="110,*,130,130,130,130,52">
+            <Border Grid.Column="1" Classes="book-cell ruled">
+              <TextBlock Classes="cell-primary" Text="SUMAS" />
+            </Border>
+            <Border Grid.Column="2" Classes="book-cell ruled">
+              <Border Classes="book-total">
+                <TextBlock Classes="cell-number" FontWeight="Bold" Text="{Binding Totals.SumDebitLabel, FallbackValue=''}" />
+              </Border>
+            </Border>
+            <Border Grid.Column="3" Classes="book-cell ruled">
+              <Border Classes="book-total">
+                <TextBlock Classes="cell-number" FontWeight="Bold" Text="{Binding Totals.SumCreditLabel, FallbackValue=''}" />
+              </Border>
+            </Border>
+            <Border Grid.Column="4" Classes="book-cell ruled">
+              <Border Classes="book-total">
+                <TextBlock Classes="cell-number" FontWeight="Bold" Text="{Binding Totals.ClosingDebtorLabel, FallbackValue=''}" />
+              </Border>
+            </Border>
+            <Border Grid.Column="5" Classes="book-cell ruled">
+              <Border Classes="book-total">
+                <TextBlock Classes="cell-number" FontWeight="Bold" Text="{Binding Totals.ClosingCreditorLabel, FallbackValue=''}" />
+              </Border>
+            </Border>
+            <Border Grid.Column="6" Classes="book-cell ruled" />
+          </Grid>
+        </Border>
+
+        <DockPanel Margin="20,10">
+          <controls:PaginationBar DockPanel.Dock="Right" CurrentPage="{Binding Pager.Page}" TotalPages="{Binding Pager.TotalPages}"
+                                  CanGoPrevious="{Binding Pager.CanGoPrevious}" CanGoNext="{Binding Pager.CanGoNext}"
+                                  PreviousCommand="{Binding Pager.PreviousCommand}" NextCommand="{Binding Pager.NextCommand}" />
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingMedium}" VerticalAlignment="Center">
+            <Border Classes="status-pill positive" IsVisible="{Binding IsBalanced}">
+              <TextBlock Text="Sumas iguales" />
+            </Border>
+            <Border Classes="status-pill warning" IsVisible="{Binding !IsBalanced}">
+              <TextBlock Text="Descuadre en el libro diario" />
+            </Border>
+            <TextBlock Classes="count-caption" Text="{Binding AccountCountLabel}" />
+          </StackPanel>
+        </DockPanel>
+        <TextBlock Classes="count-caption" Margin="20,0,20,14" TextWrapping="Wrap" Text="{Binding ReconciliationLabel}" />
+      </StackPanel>
     </Border>
   </StackPanel>
 </UserControl>

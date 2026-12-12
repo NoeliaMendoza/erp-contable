@@ -143,7 +143,7 @@ public sealed partial class GeneralLedgerAndStatementsFrontendTests
         Assert.Equal("1.1.01 - Caja [Inactiva]", vm.Report!.AccountHeader);
         Assert.Equal(2, vm.Movements.Count);
         Assert.True(vm.CanGoNext);
-        Assert.Equal("Página 1 de 2 · 25 movimiento(s)", vm.PageLabel);
+        Assert.Equal("Página 1 de 2, 25 movimientos", vm.PageLabel);
 
         // Detalle del asiento + navegación al documento origen de Ventas.
         await vm.InspectEntryCommand.ExecuteAsync(vm.Movements[0]);

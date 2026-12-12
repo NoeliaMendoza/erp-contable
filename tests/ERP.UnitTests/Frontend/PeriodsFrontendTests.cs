@@ -214,11 +214,11 @@ public sealed class PeriodsFrontendTests
         Assert.Equal("Historial de «2026-11»", vm.HistoryTitle);
         Assert.Equal(2, vm.History.Count);
         Assert.Equal("Creado", vm.History[0].ActionLabel);
-        Assert.Equal("—", vm.History[0].ReasonLabel);
+        Assert.Equal("Sin motivo", vm.History[0].ReasonLabel);
         Assert.Equal("44444444-4444-4444-4444-444444444444", vm.History[0].UserLabel);
         Assert.Equal("Cerrado", vm.History[1].ActionLabel);
         Assert.Equal("cierre mensual", vm.History[1].ReasonLabel);
-        Assert.Equal("—", vm.History[1].UserLabel);
+        Assert.Equal("No registrado", vm.History[1].UserLabel);
 
         vm.CloseHistoryCommand.Execute(null);
 

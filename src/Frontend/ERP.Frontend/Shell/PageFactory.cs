@@ -33,7 +33,7 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
     public ShellViewModel Shell(CurrentTenant tenant) => new(session, this, tenant, auth, api);
 
     public OperationsDashboardViewModel Dashboard() => new(api, session, this, realtime);
-    public DashboardViewModel CompanySettings() => new(api, session, this);
+    public DashboardViewModel CompanySettings() => new(api, session, this, PlatformLive());
     internal void ShowDashboardSales(SalesListFilter filter) =>
         OpenDashboardPage?.Invoke(new SalesViewModel(new SalesApi(api), new InventoryApi(api), session, filter), "Ventas", filter.Title);
     internal void ShowDashboardSaleDetail(Guid saleId, Guid tenantId) =>
@@ -47,13 +47,17 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
     public ComponentGalleryViewModel UiGallery() => new();
 
     public ReportingDashboardViewModel ReportingDashboard() =>
-        new(new SalesApi(api), new InventoryApi(api), new JournalReportApi(api));
+        new(new SalesApi(api), new InventoryApi(api), new JournalReportApi(api),
+            new InventoryLiveRefresh(realtime, session.TenantId, "sales", "purchases", "inventory"));
 
     public AtsPreviewViewModel AtsPreview() => new(new AtsApi(api));
 
-    public BranchesViewModel Branches() => new(api, session);
+    public BranchesViewModel Branches() => new(api, session, PlatformLive());
 
-    public MembershipRolesViewModel MembershipRoles() => new(api, session);
+    public MembershipRolesViewModel MembershipRoles() => new(api, session, PlatformLive());
+
+    /// <summary>Aviso por WebSocket de cambios en los datos de la empresa (sucursales, emisores, usuarios).</summary>
+    private InventoryLiveRefresh PlatformLive() => new(realtime, session.TenantId, "platform");
 
     public ModulePlaceholderViewModel Placeholder(FrontendModule module) => new(module);
 
@@ -71,7 +75,7 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
     {
         TrialBalanceViewModel? vm = null;
         vm = new(new TrialBalanceApi(api), openLedger: (accountId, from, to) =>
-            OpenAccountingLedger(accountId, from, to, vm!));
+            OpenAccountingLedger(accountId, from, to, vm!), companyName: session.TenantName);
         return vm;
     }
 
@@ -79,7 +83,8 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
     {
         IncomeStatementViewModel? vm = null;
         vm = new(new FinancialStatementsApi(api),
-            openLedger: (accountId, from, to) => OpenAccountingLedger(accountId, from, to, vm!));
+            openLedger: (accountId, from, to) => OpenAccountingLedger(accountId, from, to, vm!),
+            companyName: session.TenantName, chartApi: ChartApi());
         return vm;
     }
 
@@ -88,9 +93,14 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
         BalanceSheetViewModel? vm = null;
         vm = new(new FinancialStatementsApi(api),
             openLedger: (accountId, from, to) => OpenAccountingLedger(accountId, from, to, vm!),
-            openIncomeStatement: (from, to) => OpenAccountingIncomeStatement(from, to, vm!));
+            openIncomeStatement: (from, to) => OpenAccountingIncomeStatement(from, to, vm!),
+            companyName: session.TenantName,
+            chartApi: ChartApi());
         return vm;
     }
+
+    /// <summary>Plan de cuentas para agrupar los estados financieros, solo si el usuario puede leerlo.</summary>
+    private AccountingApi? ChartApi() => session.Can("accounting.accounts.read") ? new AccountingApi(api) : null;
 
     private void OpenAccountingLedger(Guid accountId, DateOnly from, DateOnly to, ViewModelBase backToPage) =>
         OpenShellPage?.Invoke(new GeneralLedgerViewModel(
@@ -106,7 +116,8 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
             openLedger: (accountId, ledgerFrom, ledgerTo) => OpenAccountingLedger(accountId, ledgerFrom, ledgerTo, vm!),
             initialFrom: from,
             initialTo: to,
-            goBack: () => OpenShellPage?.Invoke(backToPage));
+            goBack: () => OpenShellPage?.Invoke(backToPage),
+            companyName: session.TenantName, chartApi: ChartApi());
         OpenShellPage?.Invoke(vm);
     }
 
@@ -122,7 +133,8 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
 
     public PeriodsViewModel AccountingPeriods() => new(new PeriodsApi(api), session);
 
-    public FixedAssetsViewModel AccountingFixedAssets() => new(new FixedAssetsApi(api), session);
+    public FixedAssetsViewModel AccountingFixedAssets() => new(new FixedAssetsApi(api), session,
+        session.Can("accounting.cost-centers.read") ? new BudgetApi(api) : null);
 
     // Inventario (Mendoza)
     public UnitsViewModel InventoryUnits() => new(InventoryData(), session, new(realtime, session.TenantId));

@@ -107,7 +107,7 @@ public sealed partial class PeriodsViewModel : ViewModelBase
         ? $"Historial de «{period.Name}»"
         : "Historial";
 
-    public string PageLabel => $"Página {Page} de {Math.Max(TotalPages, 1)} · {TotalCount} período(s)";
+    public string PageLabel => $"Página {Page} de {Math.Max(TotalPages, 1)}, {TotalCount} período(s)";
 
     public bool CanGoPrevious => !IsBusy && Page > 1;
 

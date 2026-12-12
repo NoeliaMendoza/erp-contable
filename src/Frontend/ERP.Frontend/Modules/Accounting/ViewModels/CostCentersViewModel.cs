@@ -23,6 +23,7 @@ public sealed partial class CostCentersViewModel : ViewModelBase
     [ObservableProperty] public partial bool IncludeInactive { get; set; }
     [ObservableProperty] public partial int Page { get; set; } = 1;
     [ObservableProperty] public partial int TotalPages { get; set; } = 1;
+    [ObservableProperty] public partial int TotalCount { get; set; }
     [ObservableProperty] public partial string Code { get; set; } = string.Empty;
     [ObservableProperty] public partial string Name { get; set; } = string.Empty;
     [ObservableProperty] public partial CostCenterItem? Editing { get; set; }
@@ -50,6 +51,7 @@ public sealed partial class CostCentersViewModel : ViewModelBase
             Centers.Clear();
             foreach (var center in result.Items) { Centers.Add(center); }
             TotalPages = result.TotalPages;
+            TotalCount = result.TotalCount;
         });
         OnPropertyChanged(nameof(PageLabel));
         OnPropertyChanged(nameof(CanGoPrevious));
@@ -58,6 +60,10 @@ public sealed partial class CostCentersViewModel : ViewModelBase
     }
 
     [RelayCommand] private Task FilterAsync() { Page = 1; return LoadAsync(); }
+    [RelayCommand] private Task ClearSearchAsync() { Search = null; return FilterAsync(); }
+    partial void OnIncludeInactiveChanged(bool value) => _ = FilterCommand.ExecuteAsync(null);
+    public string FormTitle => Editing is null ? "Nuevo centro de costo" : $"Editar {Editing.Code}";
+    partial void OnEditingChanged(CostCenterItem? value) => OnPropertyChanged(nameof(FormTitle));
     [RelayCommand] private Task PreviousAsync() { if (CanGoPrevious) { Page--; return LoadAsync(); } return Task.CompletedTask; }
     [RelayCommand] private Task NextAsync() { if (CanGoNext) { Page++; return LoadAsync(); } return Task.CompletedTask; }
     [RelayCommand] private void NewCenter() { if (IsBusy) { return; } Editing = null; Code = string.Empty; Name = string.Empty; FormError = null; }

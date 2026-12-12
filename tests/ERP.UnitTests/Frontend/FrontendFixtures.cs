@@ -95,6 +95,7 @@ internal static class FrontendFixtures
             var body = url.Contains("sales/report") ? SalesReport
                 : url.Contains("tenant/branches") ? "[]"
                 : url.Contains("tenant/taxpayers") ? "[]"
+                : url.Contains("tenant/users") ? "[]"
                 : url.Contains("accounting/journal") || url.Contains("journal-entries") ? journalJson
                 : url.Contains("suppliers/identification-types") ? idTypes
                 : url.Contains("purchase-payables/documents") ? payDocs

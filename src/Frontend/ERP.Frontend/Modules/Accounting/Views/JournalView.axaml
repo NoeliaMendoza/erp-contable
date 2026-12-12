@@ -6,46 +6,6 @@
              xmlns:icons="using:FluentIcons.Avalonia"
              x:Class="ERP.Frontend.Modules.Accounting.Views.JournalView"
              x:DataType="vm:JournalViewModel">
-  <UserControl.Styles>
-    <!-- Celdas del libro: las columnas se separan con reglas verticales continuas, como en el libro impreso -->
-    <Style Selector="Border.book-cell">
-      <Setter Property="Padding" Value="12,6" />
-    </Style>
-    <Style Selector="Border.book-cell.ruled">
-      <Setter Property="BorderBrush" Value="{StaticResource ErpDividerBrush}" />
-      <Setter Property="BorderThickness" Value="1,0,0,0" />
-    </Style>
-    <Style Selector="Border.table-head Border.book-cell.ruled">
-      <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
-    </Style>
-    <!-- Encabezado de cada partida -->
-    <Style Selector="Border.book-partida">
-      <Setter Property="Background" Value="{StaticResource ErpSubtleSurfaceBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource ErpDividerBrush}" />
-      <Setter Property="BorderThickness" Value="0,0,0,1" />
-    </Style>
-    <!-- Glosa y sumas de la partida -->
-    <Style Selector="Border.book-concept">
-      <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
-      <Setter Property="BorderThickness" Value="0,0,0,1" />
-    </Style>
-    <Style Selector="Border.book-sum">
-      <Setter Property="BorderBrush" Value="{StaticResource ErpSecondaryTextBrush}" />
-      <Setter Property="BorderThickness" Value="0,1,0,0" />
-      <Setter Property="Padding" Value="0,3,0,0" />
-    </Style>
-    <Style Selector="Border.book-total">
-      <Setter Property="BorderBrush" Value="{StaticResource ErpTextBrush}" />
-      <Setter Property="BorderThickness" Value="0,0,0,3" />
-      <Setter Property="Padding" Value="0,0,0,2" />
-    </Style>
-    <Style Selector="TextBlock.book-concept-text">
-      <Setter Property="FontStyle" Value="Italic" />
-      <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
-      <Setter Property="TextWrapping" Value="Wrap" />
-    </Style>
-  </UserControl.Styles>
-
   <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
     <TextBlock Classes="page-lead" TextWrapping="Wrap"
                Text="Registro cronológico de las partidas de la empresa, de la más reciente a la más antigua. Cada partida lista primero las cuentas cargadas y luego las abonadas. Los asientos no se editan: una corrección se registra como reverso." />

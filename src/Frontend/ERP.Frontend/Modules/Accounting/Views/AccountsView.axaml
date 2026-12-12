@@ -3,35 +3,115 @@
              xmlns:vm="using:ERP.Frontend.Modules.Accounting.ViewModels"
              xmlns:acc="using:ERP.Frontend.Modules.Accounting"
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             xmlns:icons="using:FluentIcons.Avalonia"
              x:Class="ERP.Frontend.Modules.Accounting.Views.AccountsView"
              x:DataType="vm:AccountsViewModel">
-  <StackPanel Spacing="16" IsEnabled="{Binding !IsBusy}">
-    <DockPanel>
-      <Button DockPanel.Dock="Right" Content="Actualizar" Command="{Binding LoadCommand}" />
-      <TextBlock Classes="h1" Text="Plan de cuentas" />
-    </DockPanel>
+  <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+    <TextBlock Classes="page-lead" TextWrapping="Wrap"
+               Text="Cuentas con las que se registran los asientos. Las cuentas de grupo ordenan el plan y las de movimiento reciben los valores." />
+
     <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
                           SuccessMessage="{Binding SuccessMessage}" RetryCommand="{Binding LoadCommand}" />
 
-    <Border Classes="card" IsVisible="{Binding CanWrite}">
-      <StackPanel Spacing="8">
+    <controls:ConfirmationDialog IsVisible="{Binding PendingToggle, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                 Title="Cambiar estado de cuenta"
+                                 Message="{Binding PendingToggle.Code, StringFormat='¿Cambiar el estado de la cuenta {0}? Se conservan sus cuentas hijas y su historial.'}"
+                                 IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
+                                 ConfirmCommand="{Binding ConfirmToggleCommand}" CancelCommand="{Binding CancelToggleCommand}" />
+
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSection}">
+      <!-- ═════ Listado ═════ -->
+      <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+          <controls:SearchBox SearchText="{Binding Search, Mode=TwoWay}" PlaceholderText="Buscar por código o nombre"
+                              SearchCommand="{Binding SearchNowCommand}" ClearCommand="{Binding ClearSearchCommand}" />
+          <CheckBox Grid.Column="1" Content="Incluir inactivas" IsChecked="{Binding IncludeInactive}" VerticalAlignment="Center" />
+        </Grid>
+
+        <Border Classes="data-table">
+          <StackPanel>
+            <Border Classes="table-head">
+              <Grid ColumnDefinitions="110,*,90,80,95,100,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                <TextBlock Text="Código" />
+                <TextBlock Grid.Column="1" Text="Nombre" />
+                <TextBlock Grid.Column="2" Text="Tipo" />
+                <TextBlock Grid.Column="3" Text="Naturaleza" />
+                <TextBlock Grid.Column="4" Text="Uso" />
+                <TextBlock Grid.Column="5" Text="Estado" />
+                <TextBlock Grid.Column="6" Width="180" Text="Acciones" TextAlignment="Right" IsVisible="{Binding CanWrite}" />
+              </Grid>
+            </Border>
+            <StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" Margin="24,36"
+                        Spacing="{StaticResource ErpSpacingSmall}">
+              <icons:FluentIcon Icon="BookOpen" Classes="empty-glyph" />
+              <TextBlock Classes="section-title" Text="No hay cuentas para mostrar" TextAlignment="Center" />
+              <TextBlock Classes="section-caption" TextAlignment="Center"
+                         Text="Cambie la búsqueda o cree la primera cuenta, por ejemplo Activo y después Caja como cuenta hija." />
+            </StackPanel>
+            <ItemsControl ItemsSource="{Binding Accounts}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="acc:AccountItem">
+                  <Border Classes="table-row" Classes.group-row="{Binding !AllowsPosting}">
+                    <Grid ColumnDefinitions="110,*,90,80,95,100,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                      <TextBlock Classes="cell-code" Text="{Binding Code}" ToolTip.Tip="{Binding Code}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Classes="cell" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" />
+                      <TextBlock Grid.Column="2" Classes="cell" Text="{Binding KindLabel}" />
+                      <TextBlock Grid.Column="3" Classes="cell" Text="{Binding BalanceLabel}" />
+                      <TextBlock Grid.Column="4" Classes="cell" Text="{Binding UsageLabel}" />
+                      <Border Grid.Column="5" Classes="status-pill" Classes.positive="{Binding IsActive}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <Ellipse />
+                          <TextBlock Text="{Binding Status}" />
+                        </StackPanel>
+                      </Border>
+                      <StackPanel Grid.Column="6" Width="180" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="2"
+                                  VerticalAlignment="Center"
+                                  IsVisible="{Binding $parent[UserControl].((vm:AccountsViewModel)DataContext).CanWrite}">
+                        <Button Classes="row-action" CommandParameter="{Binding}" ToolTip.Tip="Editar cuenta"
+                                AutomationProperties.Name="Editar cuenta"
+                                Command="{Binding $parent[UserControl].((vm:AccountsViewModel)DataContext).EditCommand}">
+                          <StackPanel Classes="button-content" Spacing="6">
+                            <icons:FluentIcon Icon="Edit" />
+                            <TextBlock Text="Editar" />
+                          </StackPanel>
+                        </Button>
+                        <Button Classes="row-action neutral" Content="{Binding ToggleLabel}" CommandParameter="{Binding}"
+                                Command="{Binding $parent[UserControl].((vm:AccountsViewModel)DataContext).AskToggleCommand}" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
         <DockPanel>
-          <Button DockPanel.Dock="Right" Content="Limpiar" Command="{Binding NewAccountCommand}" />
-          <TextBlock Classes="h2" Text="{Binding FormTitle}" />
+          <controls:PaginationBar DockPanel.Dock="Right" CurrentPage="{Binding Page}" TotalPages="{Binding TotalPages}"
+                                  CanGoPrevious="{Binding CanGoPrevious}" CanGoNext="{Binding CanGoNext}"
+                                  PreviousCommand="{Binding PreviousPageCommand}" NextCommand="{Binding NextPageCommand}" />
+          <TextBlock Classes="count-caption" Text="{Binding TotalCount, StringFormat='{}{0:N0} cuentas'}" IsVisible="{Binding !IsEmpty}" />
         </DockPanel>
-        <Grid ColumnDefinitions="200,*" ColumnSpacing="8">
+      </StackPanel>
+
+      <!-- ═════ Formulario lateral ═════ -->
+      <Border Grid.Column="1" Classes="form-card" Width="{StaticResource ErpSideFormWidth}" VerticalAlignment="Top"
+              IsVisible="{Binding CanWrite}" IsEnabled="{Binding !IsBusy}">
+        <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section-title" Text="{Binding FormTitle}" />
+            <TextBlock Classes="section-caption" TextWrapping="Wrap" Text="Complete los datos y guarde. Puede editar una cuenta desde la lista." />
+          </StackPanel>
           <controls:FormField Label="Código" ErrorMessage="{Binding CodeError}">
             <controls:FormField.FieldContent>
-              <TextBox Text="{Binding Code}" MaxLength="40" PlaceholderText="01.01.001" AutomationProperties.Name="Código de cuenta" />
+              <TextBox Text="{Binding Code}" MaxLength="40" PlaceholderText="Ej.: 1.1.01" AutomationProperties.Name="Código de cuenta" />
             </controls:FormField.FieldContent>
           </controls:FormField>
-          <controls:FormField Grid.Column="1" Label="Nombre" ErrorMessage="{Binding NameError}">
+          <controls:FormField Label="Nombre" ErrorMessage="{Binding NameError}">
             <controls:FormField.FieldContent>
-              <TextBox Text="{Binding Name}" MaxLength="160" PlaceholderText="Caja" AutomationProperties.Name="Nombre de cuenta" />
+              <TextBox Text="{Binding Name}" MaxLength="160" PlaceholderText="Ej.: Caja" AutomationProperties.Name="Nombre de cuenta" />
             </controls:FormField.FieldContent>
           </controls:FormField>
-        </Grid>
-        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
           <controls:FormField Label="Tipo" ErrorMessage="{Binding KindError}">
             <controls:FormField.FieldContent>
               <ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding FormKind}" HorizontalAlignment="Stretch"
@@ -42,7 +122,7 @@
               </ComboBox>
             </controls:FormField.FieldContent>
           </controls:FormField>
-          <controls:FormField Grid.Column="1" Label="Naturaleza" ErrorMessage="{Binding NormalBalanceError}">
+          <controls:FormField Label="Naturaleza" ErrorMessage="{Binding NormalBalanceError}">
             <controls:FormField.FieldContent>
               <ComboBox ItemsSource="{Binding Balances}" SelectedItem="{Binding FormBalance}" HorizontalAlignment="Stretch"
                         AutomationProperties.Name="Naturaleza de cuenta">
@@ -52,7 +132,7 @@
               </ComboBox>
             </controls:FormField.FieldContent>
           </controls:FormField>
-          <controls:FormField Grid.Column="2" Label="Cuenta padre (opcional)" ErrorMessage="{Binding ParentIdError}">
+          <controls:FormField Label="Cuenta padre (opcional)" ErrorMessage="{Binding ParentIdError}">
             <controls:FormField.FieldContent>
               <ComboBox ItemsSource="{Binding Parents}" SelectedItem="{Binding FormParent}" HorizontalAlignment="Stretch"
                         AutomationProperties.Name="Cuenta padre">
@@ -62,74 +142,29 @@
               </ComboBox>
             </controls:FormField.FieldContent>
           </controls:FormField>
-        </Grid>
-        <DockPanel>
-          <Button DockPanel.Dock="Right" Classes="primary" Content="Guardar" Command="{Binding SaveCommand}" IsDefault="True" />
-          <CheckBox Content="Permite movimientos" IsChecked="{Binding AllowsPosting}" />
-        </DockPanel>
-        <TextBlock Classes="muted small" TextWrapping="Wrap"
-                   Text="El código es único por empresa. Desactivar una cuenta conserva sus hijos y su historial." />
-      </StackPanel>
-    </Border>
-
-    <controls:ConfirmationDialog IsVisible="{Binding PendingToggle, Converter={x:Static ObjectConverters.IsNotNull}}"
-                                 Title="Cambiar estado de cuenta"
-                                 Message="{Binding PendingToggle.Code, StringFormat='¿Cambiar el estado de la cuenta {0}? Se conservarán sus datos y relaciones.'}"
-                                 IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
-                                 ConfirmCommand="{Binding ConfirmToggleCommand}" CancelCommand="{Binding CancelToggleCommand}" />
-
-    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-      <controls:SearchBox SearchText="{Binding Search, Mode=TwoWay}" PlaceholderText="Buscar por código o nombre"
-                          ClearCommand="{Binding ClearSearchCommand}" />
-      <CheckBox Grid.Column="1" Content="Incluir inactivas" IsChecked="{Binding IncludeInactive}" />
-      <Button Grid.Column="2" Content="Buscar" Command="{Binding SearchNowCommand}" />
-    </Grid>
-
-    <Border Classes="card">
-      <StackPanel Spacing="8">
-        <controls:EmptyState IsVisible="{Binding IsEmpty}" Title="No hay cuentas para mostrar"
-                             Message="Cambie la búsqueda o registre una cuenta. Por ejemplo, cree Activos y después Caja como cuenta hija." />
-        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-          <StackPanel MinWidth="960" Spacing="4">
-            <Grid ColumnDefinitions="100,220,90,90,85,80,240" ColumnSpacing="8">
-              <TextBlock Classes="muted" Text="Código" />
-              <TextBlock Grid.Column="1" Classes="muted" Text="Nombre" />
-              <TextBlock Grid.Column="2" Classes="muted" Text="Tipo" />
-              <TextBlock Grid.Column="3" Classes="muted" Text="Naturaleza" />
-              <TextBlock Grid.Column="4" Classes="muted" Text="Movimiento" />
-              <TextBlock Grid.Column="5" Classes="muted" Text="Estado" />
-              <TextBlock Grid.Column="6" Classes="muted" Text="Acciones" />
+          <CheckBox Content="Recibe movimientos" IsChecked="{Binding AllowsPosting}"
+                    ToolTip.Tip="Desmárquelo para una cuenta de grupo, que solo agrupa a sus cuentas hijas." />
+          <Border Classes="hint-box">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource ErpSpacingSmall}">
+              <icons:FluentIcon Icon="Info" VerticalAlignment="Top" Margin="0,1,0,0" />
+              <TextBlock Grid.Column="1" TextWrapping="Wrap"
+                         Text="El código es único en la empresa. Desactivar una cuenta conserva sus cuentas hijas y su historial." />
             </Grid>
-            <ItemsControl ItemsSource="{Binding Accounts}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="acc:AccountItem">
-                  <Grid ColumnDefinitions="100,220,90,90,85,80,240" ColumnSpacing="8" Margin="0,4">
-                    <TextBlock Text="{Binding Code}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                    <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                    <TextBlock Grid.Column="2" Text="{Binding KindLabel}" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="3" Text="{Binding BalanceLabel}" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="4" Text="{Binding PostingLabel}" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="5" Classes="muted" Text="{Binding Status}" VerticalAlignment="Center" />
-                    <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="8"
-                                IsVisible="{Binding $parent[UserControl].((vm:AccountsViewModel)DataContext).CanWrite}">
-                      <Button Content="Editar" CommandParameter="{Binding}"
-                              Command="{Binding $parent[UserControl].((vm:AccountsViewModel)DataContext).EditCommand}" />
-                      <Button Content="Activar / desactivar" CommandParameter="{Binding}"
-                              Command="{Binding $parent[UserControl].((vm:AccountsViewModel)DataContext).AskToggleCommand}" />
-                    </StackPanel>
-                  </Grid>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </StackPanel>
-        </ScrollViewer>
-      </StackPanel>
-    </Border>
-    <DockPanel>
-      <TextBlock DockPanel.Dock="Left" Classes="muted" VerticalAlignment="Center" Text="{Binding TotalCount, StringFormat='Total: {0} cuenta(s)'}" />
-      <controls:PaginationBar CurrentPage="{Binding Page}" TotalPages="{Binding TotalPages}"
-                              CanGoPrevious="{Binding CanGoPrevious}" CanGoNext="{Binding CanGoNext}"
-                              PreviousCommand="{Binding PreviousPageCommand}" NextCommand="{Binding NextPageCommand}" />
-    </DockPanel>
+          </Border>
+          <Border Classes="form-footer">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="{StaticResource ErpSpacingSmall}">
+              <Button Classes="secondary" Content="Cancelar" Command="{Binding NewAccountCommand}"
+                      IsVisible="{Binding Editing, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              <Button Classes="primary" Command="{Binding SaveCommand}" IsDefault="True">
+                <StackPanel Classes="button-content">
+                  <icons:FluentIcon Icon="Save" />
+                  <TextBlock Text="Guardar" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+    </Grid>
   </StackPanel>
 </UserControl>

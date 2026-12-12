@@ -1,13 +1,19 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using ERP.Frontend.Modules.Inventory.ViewModels;
 using ERP.Frontend.Modules.Reporting.ViewModels;
 
 namespace ERP.Frontend.Modules.Reporting.Views;
 
 public partial class ReportingDashboardView : UserControl
 {
-    public ReportingDashboardView() => InitializeComponent();
+    public ReportingDashboardView()
+    {
+        InitializeComponent();
+        InventoryLiveRefresh.Bind<ReportingDashboardViewModel>(this, model => model.Live, model => model.IsBusy,
+            (model, ct) => model.RefreshLiveAsync(ct));
+    }
 
     private async void ExportExcel(object? sender, RoutedEventArgs e)
     {

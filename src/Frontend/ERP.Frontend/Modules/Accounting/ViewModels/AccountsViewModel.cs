@@ -56,7 +56,7 @@ public sealed partial class AccountsViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     public partial int TotalCount { get; set; }
 
-    public string PageLabel => $"Página {Page} de {Math.Max(TotalPages, 1)} · {TotalCount} cuenta(s)";
+    public string PageLabel => $"Página {Page} de {Math.Max(TotalPages, 1)}, {TotalCount} cuenta(s)";
 
     public bool CanGoPrevious => !IsBusy && Page > 1;
 

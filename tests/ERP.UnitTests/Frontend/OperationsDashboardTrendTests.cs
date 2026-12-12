@@ -74,7 +74,8 @@ public sealed class OperationsDashboardTrendTests
 
         await dashboard.ReloadForTestAsync();
 
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        // El panel cuenta los días con la fecha de Ecuador, no con la del equipo que corre la prueba.
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Guayaquil")).DateTime);
         Assert.Equal(today.Day, dashboard.SalesTrend.Count);
         Assert.True(dashboard.HasSalesTrend);
         Assert.False(dashboard.ShowEmptyTrend);

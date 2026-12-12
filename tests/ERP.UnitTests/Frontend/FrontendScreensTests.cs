@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using ERP.Frontend.Modules.Accounting;
 using ERP.Frontend.Modules.Accounting.ViewModels;
 using ERP.Frontend.Modules.Accounting.Views;
@@ -31,7 +32,7 @@ public sealed class FrontendScreensTests
         "inventory.products.write", "inventory.categories.read", "inventory.kardex.read", "inventory.stock.adjust",
         "inventory.pricelists.read", "inventory.stock.read", "sales.customers.write", "sales.customers.read",
         "sales.invoices.read", "sales.invoices.issue", "sales.proformas.read", "sales.proformas.write",
-        "sales.orders.read", "sales.receivables.read", "accounting.journal.read",
+        "sales.orders.read", "sales.receivables.read", "accounting.journal.read", "platform.users.manage",
     ];
 
     private sealed class Backend
@@ -111,6 +112,56 @@ public sealed class FrontendScreensTests
             window.Close();
             await HeadlessUi.WaitUntilAsync(() => live.ConnectionWarning is null);
             live.Dispose();
+        });
+    }
+
+    public static TheoryData<string, string> LiveScreens => new()
+    {
+        { "empresa", "platform" },
+        { "sucursales", "platform" },
+        { "roles", "platform" },
+        { "reportes", "sales" },
+        { "reportes", "purchases" },
+    };
+
+    [Theory]
+    [MemberData(nameof(LiveScreens))]
+    public async Task Pantallas_sin_boton_actualizar_se_recargan_por_websocket(string screen, string area)
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var backend = new Backend();
+            var (api, session) = Api(backend);
+            var realtime = new OperationsDashboardTrendTests.FakeRealtime();
+            var pages = new PageFactory(api, session, new StubAuth(), realtime);
+            (UserControl View, object Model) page = screen switch
+            {
+                "empresa" => (new DashboardView(), pages.CompanySettings()),
+                "sucursales" => (new BranchesView(), pages.Branches()),
+                "roles" => (new MembershipRolesView(), pages.MembershipRoles()),
+                _ => (new ERP.Frontend.Modules.Reporting.Views.ReportingDashboardView(), pages.ReportingDashboard()),
+            };
+            page.View.DataContext = page.Model;
+            var window = HeadlessUi.Show(page.View);
+            await HeadlessUi.WaitUntilAsync(() => realtime.Connected is not null);
+            HeadlessUi.Render(window);
+
+            Assert.DoesNotContain(page.View.GetVisualDescendants().OfType<Button>(), button =>
+                button.Content is "Actualizar" || button.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "Actualizar"));
+
+            // Al conectarse recarga una vez, por si algo cambió mientras no había canal.
+            var loaded = backend.Requests;
+            realtime.Connected!(true);
+            await HeadlessUi.WaitUntilAsync(() => backend.Requests > loaded);
+            await HeadlessUi.SettleAsync(400);
+            var before = backend.Requests;
+            realtime.Changed!("otra-area");
+            await HeadlessUi.SettleAsync(400);
+            Assert.Equal(before, backend.Requests);
+
+            realtime.Changed!(area);
+            await HeadlessUi.WaitUntilAsync(() => backend.Requests > before);
+            window.Close();
         });
     }
 

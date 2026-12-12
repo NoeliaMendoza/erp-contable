@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ERP.Frontend.Modules.Inventory.ViewModels;
 using ERP.Frontend.Shared.Api;
 using ERP.Frontend.Shared.Mvvm;
 using ERP.Frontend.Shared.Session;
@@ -167,9 +168,10 @@ public sealed partial class DashboardViewModel : ViewModelBase
     private readonly ErpApiClient _api;
     private readonly PageFactory _pages;
 
-    public DashboardViewModel(ErpApiClient api, SessionState session, PageFactory pages)
+    public DashboardViewModel(ErpApiClient api, SessionState session, PageFactory pages, InventoryLiveRefresh? live = null)
     {
         _api = api;
+        Live = live ?? new();
         _pages = pages;
         TenantName = session.TenantName ?? string.Empty;
         CanManageTenant = session.Can("platform.tenant.manage");
@@ -182,6 +184,12 @@ public sealed partial class DashboardViewModel : ViewModelBase
     public partial string TenantName { get; set; }
 
     public bool CanManageTenant { get; }
+
+    /// <summary>Recarga la pantalla cuando el servidor avisa por WebSocket que cambió la empresa.</summary>
+    public InventoryLiveRefresh Live { get; }
+
+    internal Task RefreshLiveAsync(CancellationToken ct) => ct.IsCancellationRequested ? Task.CompletedTask : LoadCommand.ExecuteAsync(null);
+
     public bool CanManageTaxpayer { get; }
     public bool CanReadAudit { get; }
 
@@ -419,12 +427,18 @@ public sealed partial class BranchesViewModel : ViewModelBase
 {
     private readonly ErpApiClient _api;
 
-    public BranchesViewModel(ErpApiClient api, SessionState session)
+    public BranchesViewModel(ErpApiClient api, SessionState session, InventoryLiveRefresh? live = null)
     {
+        Live = live ?? new();
         _api = api;
         CanManage = session.Can("platform.branches.manage");
         _ = LoadCommand.ExecuteAsync(null);
     }
+
+    /// <summary>Recarga la pantalla cuando el servidor avisa por WebSocket que cambió la empresa.</summary>
+    public InventoryLiveRefresh Live { get; }
+
+    internal Task RefreshLiveAsync(CancellationToken ct) => ct.IsCancellationRequested ? Task.CompletedTask : LoadCommand.ExecuteAsync(null);
 
     /// <summary>Solo UX: la API rechaza la creación si el usuario no tiene el permiso.</summary>
     public bool CanManage { get; }
