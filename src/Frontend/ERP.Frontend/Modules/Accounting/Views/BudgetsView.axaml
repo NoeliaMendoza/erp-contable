@@ -1,82 +1,273 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:ERP.Frontend.Modules.Accounting.ViewModels" xmlns:acc="using:ERP.Frontend.Modules.Accounting"
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ERP.Frontend.Modules.Accounting.ViewModels"
+             xmlns:acc="using:ERP.Frontend.Modules.Accounting"
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
-             x:Class="ERP.Frontend.Modules.Accounting.Views.BudgetsView" x:DataType="vm:BudgetsViewModel">
-  <StackPanel Spacing="16" IsEnabled="{Binding !IsBusy}">
-    <TextBlock Classes="h1" Text="Presupuesto y ejecución" />
-    <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}" RetryCommand="{Binding InitializeCommand}" />
-    <TextBlock Text="{Binding SuccessMessage}" TextWrapping="Wrap" />
-    <Border Classes="card">
-      <StackPanel Spacing="10">
-        <Grid ColumnDefinitions="100,160,*,*,Auto,Auto" ColumnSpacing="8">
-          <controls:FormField Label="Año"><controls:FormField.FieldContent><TextBox Text="{Binding YearText}" /></controls:FormField.FieldContent></controls:FormField>
-          <controls:FormField Grid.Column="1" Label="Mes"><controls:FormField.FieldContent>
-            <ComboBox ItemsSource="{Binding AllMonths}" SelectedItem="{Binding FilterMonth}"><ComboBox.ItemTemplate><DataTemplate x:DataType="vm:BudgetMonthChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate></ComboBox>
-          </controls:FormField.FieldContent></controls:FormField>
-          <controls:FormField Grid.Column="2" Label="Cuenta (vacío = todas)"><controls:FormField.FieldContent>
-            <ComboBox ItemsSource="{Binding Accounts}" SelectedItem="{Binding FilterAccount}"><ComboBox.ItemTemplate><DataTemplate x:DataType="acc:BudgetAccountItem"><TextBlock Text="{Binding Display}" /></DataTemplate></ComboBox.ItemTemplate></ComboBox>
-          </controls:FormField.FieldContent></controls:FormField>
-          <controls:FormField Grid.Column="3" Label="Centro"><controls:FormField.FieldContent>
-            <ComboBox ItemsSource="{Binding CenterFilters}" SelectedItem="{Binding FilterCenter}"><ComboBox.ItemTemplate><DataTemplate x:DataType="vm:BudgetCenterFilter"><TextBlock Text="{Binding Display}" /></DataTemplate></ComboBox.ItemTemplate></ComboBox>
-          </controls:FormField.FieldContent></controls:FormField>
-          <Button Grid.Column="4" Content="Consultar" Classes="primary" Command="{Binding LoadCommand}" VerticalAlignment="Bottom" />
-          <Button Grid.Column="5" Content="Limpiar filtros" Command="{Binding ClearFiltersCommand}" VerticalAlignment="Bottom" />
-        </Grid>
-        <TextBlock Text="{Binding FormError}" TextWrapping="Wrap" />
-      </StackPanel>
-    </Border>
-    <Border Classes="card" IsVisible="{Binding CanWrite}">
-      <StackPanel Spacing="8">
-        <TextBlock Classes="h2" Text="Presupuesto mensual del año seleccionado" />
-        <Grid ColumnDefinitions="*,160,*,160,Auto" ColumnSpacing="8">
-          <controls:FormField Label="Cuenta de ingresos o costos/gastos"><controls:FormField.FieldContent>
-            <ComboBox ItemsSource="{Binding Accounts}" SelectedItem="{Binding FormAccount}"><ComboBox.ItemTemplate><DataTemplate x:DataType="acc:BudgetAccountItem"><TextBlock Text="{Binding Display}" /></DataTemplate></ComboBox.ItemTemplate></ComboBox>
-          </controls:FormField.FieldContent></controls:FormField>
-          <controls:FormField Grid.Column="1" Label="Mes"><controls:FormField.FieldContent>
-            <ComboBox ItemsSource="{Binding Months}" SelectedItem="{Binding FormMonth}"><ComboBox.ItemTemplate><DataTemplate x:DataType="vm:BudgetMonthChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate></ComboBox>
-          </controls:FormField.FieldContent></controls:FormField>
-          <controls:FormField Grid.Column="2" Label="Centro"><controls:FormField.FieldContent>
-            <ComboBox ItemsSource="{Binding Centers}" SelectedItem="{Binding FormCenter}"><ComboBox.ItemTemplate><DataTemplate x:DataType="acc:CostCenterChoice"><TextBlock Text="{Binding Display}" /></DataTemplate></ComboBox.ItemTemplate></ComboBox>
-          </controls:FormField.FieldContent></controls:FormField>
-          <controls:FormField Grid.Column="3" Label="Importe USD"><controls:FormField.FieldContent><TextBox Text="{Binding AmountText}" PlaceholderText="1250,50" /></controls:FormField.FieldContent></controls:FormField>
-          <Button Grid.Column="4" Content="Guardar importe" Command="{Binding SaveCommand}" VerticalAlignment="Bottom" />
-        </Grid>
-        <TextBlock Classes="muted small" TextWrapping="Wrap" Text="Se bloquean los cambios cuando el mes está cerrado o ya tiene ejecución contabilizada. Use punto o coma decimal, sin separadores de miles. Los importes negativos representan ajustes al presupuesto." />
-      </StackPanel>
-    </Border>
-    <Border Classes="card" IsVisible="{Binding HasReport}">
-      <StackPanel Spacing="6">
-        <TextBlock Classes="h2" Text="{Binding RangeLabel}" />
-        <TextBlock Text="{Binding Report.Totals.IncomeLabel}" />
-        <TextBlock Text="{Binding Report.Totals.ExpenseLabel}" />
-        <TextBlock Classes="h2" Text="{Binding Report.Totals.NetLabel}" />
-        <TextBlock Classes="muted small" TextWrapping="Wrap" Text="{Binding ReconciliationLabel}" />
-        <TextBlock Classes="muted small" Text="Variación = real − presupuesto. Más ingresos o menos gastos se consideran favorables." />
-      </StackPanel>
-    </Border>
-    <controls:EmptyState IsVisible="{Binding IsEmpty}" Title="Sin datos para estos filtros" Message="No hay presupuesto ni ejecución en la selección. Los meses vacíos se muestran con cero en el resumen." />
-    <Border Classes="card">
-      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-        <StackPanel MinWidth="1040" Spacing="8">
-          <Grid ColumnDefinitions="*,130,180,110,110,110,110,Auto" ColumnSpacing="8">
-            <TextBlock Text="Cuenta" /><TextBlock Grid.Column="1" Text="Mes" /><TextBlock Grid.Column="2" Text="Centro" />
-            <TextBlock Grid.Column="3" Text="Presupuesto" /><TextBlock Grid.Column="4" Text="Real" /><TextBlock Grid.Column="5" Text="Variación" /><TextBlock Grid.Column="6" Text="Evaluación" />
+             xmlns:icons="using:FluentIcons.Avalonia"
+             x:Class="ERP.Frontend.Modules.Accounting.Views.BudgetsView"
+             x:DataType="vm:BudgetsViewModel">
+  <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+    <TextBlock Classes="page-lead" TextWrapping="Wrap"
+               Text="Presupuesto mensual de ingresos, costos y gastos frente a lo realmente contabilizado, por cuenta y centro de costo." />
+
+    <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
+                          SuccessMessage="{Binding SuccessMessage}" RetryCommand="{Binding InitializeCommand}" />
+
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSection}">
+      <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+        <!-- Consulta -->
+        <Border Classes="form-card" IsEnabled="{Binding !IsBusy}">
+          <Grid ColumnDefinitions="90,150,*,*" RowDefinitions="Auto,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}"
+                RowSpacing="{StaticResource ErpSpacingMedium}">
+            <controls:FormField Label="Año" ErrorMessage="{Binding YearError}">
+              <controls:FormField.FieldContent>
+                <TextBox Text="{Binding YearText}" MaxLength="4" AutomationProperties.Name="Año del presupuesto" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <controls:FormField Grid.Column="1" Label="Mes">
+              <controls:FormField.FieldContent>
+                <ComboBox ItemsSource="{Binding AllMonths}" SelectedItem="{Binding FilterMonth}" HorizontalAlignment="Stretch"
+                          AutomationProperties.Name="Mes a consultar">
+                  <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:BudgetMonthChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <controls:FormField Grid.Column="2" Label="Cuenta">
+              <controls:FormField.FieldContent>
+                <ComboBox ItemsSource="{Binding Accounts}" SelectedItem="{Binding FilterAccount}" HorizontalAlignment="Stretch"
+                          PlaceholderText="Todas las cuentas" AutomationProperties.Name="Cuenta a consultar">
+                  <ComboBox.ItemTemplate><DataTemplate x:DataType="acc:BudgetAccountItem"><TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <controls:FormField Grid.Column="3" Label="Centro de costo">
+              <controls:FormField.FieldContent>
+                <ComboBox ItemsSource="{Binding CenterFilters}" SelectedItem="{Binding FilterCenter}" HorizontalAlignment="Stretch"
+                          AutomationProperties.Name="Centro a consultar">
+                  <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:BudgetCenterFilter"><TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <StackPanel Grid.Row="1" Grid.ColumnSpan="4" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="{StaticResource ErpSpacingSmall}">
+              <Button Classes="secondary" Content="Restablecer" Command="{Binding ClearFiltersCommand}" />
+              <Button Classes="primary" Command="{Binding LoadCommand}" IsDefault="True">
+                <StackPanel Classes="button-content">
+                  <icons:FluentIcon Icon="Search" />
+                  <TextBlock Text="Consultar" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
           </Grid>
-          <ItemsControl ItemsSource="{Binding Lines}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="acc:BudgetExecutionRow">
-            <Grid ColumnDefinitions="*,130,180,110,110,110,110,Auto" ColumnSpacing="8" Margin="0,4">
-              <TextBlock Text="{Binding AccountLabel}" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding MonthLabel}" />
-              <TextBlock Grid.Column="2" Text="{Binding CenterLabel}" TextWrapping="Wrap" /><TextBlock Grid.Column="3" Text="{Binding BudgetLabel}" />
-              <TextBlock Grid.Column="4" Text="{Binding ActualLabel}" /><TextBlock Grid.Column="5" Text="{Binding VarianceLabel}" /><TextBlock Grid.Column="6" Text="{Binding FavorableLabel}" />
-              <Button Grid.Column="7" Content="Editar importe" CommandParameter="{Binding}" IsVisible="{Binding $parent[UserControl].((vm:BudgetsViewModel)DataContext).CanWrite}"
-                  Command="{Binding $parent[UserControl].((vm:BudgetsViewModel)DataContext).EditCommand}" />
+        </Border>
+
+        <!-- Resumen -->
+        <Border Classes="data-table" IsVisible="{Binding HasReport}">
+          <StackPanel>
+            <Border Classes="report-heading">
+              <DockPanel>
+                <Border DockPanel.Dock="Right" Classes="status-pill" Classes.positive="{Binding IsReconciled}" Classes.warning="{Binding !IsReconciled}"
+                        VerticalAlignment="Center" ToolTip.Tip="{Binding ReconciliationLabel}">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <Ellipse />
+                    <TextBlock Text="Cuadra con el mayor" IsVisible="{Binding IsReconciled}" />
+                    <TextBlock Text="Diferencia con el mayor" IsVisible="{Binding !IsReconciled}" />
+                  </StackPanel>
+                </Border>
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="section-title" Text="Resumen" />
+                  <TextBlock Classes="section-caption" Text="{Binding RangeLabel}" />
+                </StackPanel>
+              </DockPanel>
+            </Border>
+            <Border Classes="table-head">
+              <Grid ColumnDefinitions="*,140,140,140,130" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                <TextBlock Text="Concepto" />
+                <TextBlock Grid.Column="1" Text="Presupuesto" TextAlignment="Right" />
+                <TextBlock Grid.Column="2" Text="Real" TextAlignment="Right" />
+                <TextBlock Grid.Column="3" Text="Variación" TextAlignment="Right" />
+                <TextBlock Grid.Column="4" Text="Evaluación" />
+              </Grid>
+            </Border>
+            <ItemsControl ItemsSource="{Binding Report.Totals.Rows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="acc:BudgetSummaryRow">
+                  <Border Classes="table-row">
+                    <Grid ColumnDefinitions="*,140,140,140,130" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                      <TextBlock Classes="cell" Classes.section-title="{Binding IsTotal}" Text="{Binding Concept}" />
+                      <TextBlock Grid.Column="1" Classes="cell" TextAlignment="Right" Text="{Binding Budget, StringFormat='{}{0:N2}'}" />
+                      <TextBlock Grid.Column="2" Classes="cell" TextAlignment="Right" Text="{Binding Actual, StringFormat='{}{0:N2}'}" />
+                      <TextBlock Grid.Column="3" Classes="cell" TextAlignment="Right" Text="{Binding Variance, StringFormat='{}{0:N2}'}" />
+                      <Border Grid.Column="4" Classes="status-pill" Classes.positive="{Binding IsFavorable}" Classes.warning="{Binding IsUnfavorable}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <Ellipse />
+                          <TextBlock Text="{Binding FavorableLabel}" />
+                        </StackPanel>
+                      </Border>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="section-caption" Margin="16,10" TextWrapping="Wrap"
+                       Text="Variación = real menos presupuesto. Más ingresos o menos costos y gastos se consideran favorables." />
+          </StackPanel>
+        </Border>
+
+        <!-- Detalle por cuenta -->
+        <Border Classes="data-table" IsVisible="{Binding HasReport}">
+          <StackPanel>
+            <Border Classes="report-heading">
+              <TextBlock Classes="section-title" Text="Detalle por cuenta" />
+            </Border>
+            <Border Classes="table-head">
+              <Grid ColumnDefinitions="*,85,120,95,95,95,115,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                <TextBlock Text="Cuenta" />
+                <TextBlock Grid.Column="1" Text="Mes" />
+                <TextBlock Grid.Column="2" Text="Centro" />
+                <TextBlock Grid.Column="3" Text="Presupuesto" TextAlignment="Right" />
+                <TextBlock Grid.Column="4" Text="Real" TextAlignment="Right" />
+                <TextBlock Grid.Column="5" Text="Variación" TextAlignment="Right" />
+                <TextBlock Grid.Column="6" Text="Evaluación" />
+                <TextBlock Grid.Column="7" Width="80" IsVisible="{Binding CanWrite}" />
+              </Grid>
+            </Border>
+            <StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" Margin="24,28" Spacing="{StaticResource ErpSpacingSmall}">
+              <icons:FluentIcon Icon="DataBarVertical" Classes="empty-glyph" />
+              <TextBlock Classes="section-title" Text="Sin datos para estos filtros" TextAlignment="Center" />
+              <TextBlock Classes="section-caption" TextAlignment="Center" Text="No hay presupuesto ni ejecución en la selección." />
+            </StackPanel>
+            <ItemsControl ItemsSource="{Binding LinesPage.Items}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="acc:BudgetExecutionRow">
+                  <Border Classes="table-row">
+                    <Grid ColumnDefinitions="*,85,120,95,95,95,115,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                      <TextBlock Classes="cell" Text="{Binding AccountLabel}" ToolTip.Tip="{Binding AccountLabel}" />
+                      <TextBlock Grid.Column="1" Classes="cell" Text="{Binding MonthLabel}" />
+                      <TextBlock Grid.Column="2" Classes="cell" Text="{Binding CenterLabel}" ToolTip.Tip="{Binding CenterLabel}" />
+                      <TextBlock Grid.Column="3" Classes="cell" TextAlignment="Right" Text="{Binding BudgetLabel}" />
+                      <TextBlock Grid.Column="4" Classes="cell" TextAlignment="Right" Text="{Binding ActualLabel}" />
+                      <TextBlock Grid.Column="5" Classes="cell" TextAlignment="Right" Text="{Binding VarianceLabel}" />
+                      <Border Grid.Column="6" Classes="status-pill" Classes.positive="{Binding IsFavorable}" Classes.warning="{Binding IsUnfavorable}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <Ellipse />
+                          <TextBlock Text="{Binding FavorableLabel}" />
+                        </StackPanel>
+                      </Border>
+                      <StackPanel Grid.Column="7" Width="80" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                  IsVisible="{Binding $parent[UserControl].((vm:BudgetsViewModel)DataContext).CanWrite}">
+                        <Button Classes="row-action" CommandParameter="{Binding}" ToolTip.Tip="Cargar este importe en el formulario"
+                                AutomationProperties.Name="Editar importe"
+                                Command="{Binding $parent[UserControl].((vm:BudgetsViewModel)DataContext).EditCommand}">
+                          <StackPanel Classes="button-content" Spacing="6">
+                            <icons:FluentIcon Icon="Edit" />
+                            <TextBlock Text="Editar" />
+                          </StackPanel>
+                        </Button>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+        <DockPanel IsVisible="{Binding HasReport}">
+          <controls:PaginationBar DockPanel.Dock="Right" CurrentPage="{Binding LinesPage.Page}" TotalPages="{Binding LinesPage.TotalPages}"
+                                  CanGoPrevious="{Binding LinesPage.CanGoPrevious}" CanGoNext="{Binding LinesPage.CanGoNext}"
+                                  PreviousCommand="{Binding LinesPage.PreviousCommand}" NextCommand="{Binding LinesPage.NextCommand}" />
+          <TextBlock Classes="count-caption" Text="{Binding Lines.Count, StringFormat='{}{0:N0} líneas'}" />
+        </DockPanel>
+
+        <!-- Resumen mensual -->
+        <Border Classes="data-table" IsVisible="{Binding HasReport}">
+          <StackPanel>
+            <Border Classes="report-heading">
+              <TextBlock Classes="section-title" Text="Resultado por mes" />
+            </Border>
+            <Border Classes="table-head">
+              <Grid ColumnDefinitions="*,140,140,140" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                <TextBlock Text="Mes" />
+                <TextBlock Grid.Column="1" Text="Presupuesto" TextAlignment="Right" />
+                <TextBlock Grid.Column="2" Text="Real" TextAlignment="Right" />
+                <TextBlock Grid.Column="3" Text="Variación" TextAlignment="Right" />
+              </Grid>
+            </Border>
+            <ItemsControl ItemsSource="{Binding MonthlyTotals}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="acc:BudgetMonthItem">
+                  <Border Classes="table-row">
+                    <Grid ColumnDefinitions="*,140,140,140" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                      <TextBlock Classes="cell" Text="{Binding MonthName}" />
+                      <TextBlock Grid.Column="1" Classes="cell" TextAlignment="Right" Text="{Binding Totals.NetBudget, StringFormat='{}{0:N2}'}" />
+                      <TextBlock Grid.Column="2" Classes="cell" TextAlignment="Right" Text="{Binding Totals.NetActual, StringFormat='{}{0:N2}'}" />
+                      <TextBlock Grid.Column="3" Classes="cell" TextAlignment="Right" Text="{Binding NetVariance, StringFormat='{}{0:N2}'}" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+
+      <!-- ═════ Formulario lateral ═════ -->
+      <Border Grid.Column="1" Classes="form-card" Width="{StaticResource ErpSideFormWidth}" VerticalAlignment="Top"
+              IsVisible="{Binding CanWrite}" IsEnabled="{Binding !IsBusy}">
+        <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section-title" Text="Presupuesto mensual" />
+            <TextBlock Classes="section-caption" TextWrapping="Wrap" Text="{Binding YearText, StringFormat='Importe para el año {0}. Puede editar uno desde el detalle.'}" />
+          </StackPanel>
+          <controls:FormField Label="Cuenta de ingresos, costos o gastos">
+            <controls:FormField.FieldContent>
+              <ComboBox ItemsSource="{Binding Accounts}" SelectedItem="{Binding FormAccount}" HorizontalAlignment="Stretch"
+                        AutomationProperties.Name="Cuenta del presupuesto">
+                <ComboBox.ItemTemplate><DataTemplate x:DataType="acc:BudgetAccountItem"><TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
+              </ComboBox>
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+            <controls:FormField Label="Mes">
+              <controls:FormField.FieldContent>
+                <ComboBox ItemsSource="{Binding Months}" SelectedItem="{Binding FormMonth}" HorizontalAlignment="Stretch"
+                          AutomationProperties.Name="Mes del presupuesto">
+                  <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:BudgetMonthChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <controls:FormField Grid.Column="1" Label="Centro">
+              <controls:FormField.FieldContent>
+                <ComboBox ItemsSource="{Binding Centers}" SelectedItem="{Binding FormCenter}" HorizontalAlignment="Stretch"
+                          AutomationProperties.Name="Centro del presupuesto">
+                  <ComboBox.ItemTemplate><DataTemplate x:DataType="acc:CostCenterChoice"><TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+          </Grid>
+          <controls:FormField Label="Importe USD" ErrorMessage="{Binding AmountError}">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding AmountText}" PlaceholderText="Ej.: 1250,50" AutomationProperties.Name="Importe del presupuesto" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <Border Classes="hint-box">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource ErpSpacingSmall}">
+              <icons:FluentIcon Icon="Info" VerticalAlignment="Top" Margin="0,1,0,0" />
+              <TextBlock Grid.Column="1" TextWrapping="Wrap"
+                         Text="No se puede cambiar un mes cerrado o con ejecución contabilizada. Sin separadores de miles; un importe negativo es un ajuste." />
             </Grid>
-          </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+          </Border>
+          <Border Classes="form-footer">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+              <Button Classes="primary" Command="{Binding SaveCommand}">
+                <StackPanel Classes="button-content">
+                  <icons:FluentIcon Icon="Save" />
+                  <TextBlock Text="Guardar" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Border>
         </StackPanel>
-      </ScrollViewer>
-    </Border>
-    <Border Classes="card" IsVisible="{Binding HasReport}"><StackPanel Spacing="6">
-      <TextBlock Classes="h2" Text="Resumen mensual" />
-      <ItemsControl ItemsSource="{Binding MonthlyTotals}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="acc:BudgetMonthItem"><TextBlock Text="{Binding Label}" Margin="0,3" /></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-    </StackPanel></Border>
+      </Border>
+    </Grid>
   </StackPanel>
 </UserControl>

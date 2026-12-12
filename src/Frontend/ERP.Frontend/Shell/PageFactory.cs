@@ -129,7 +129,8 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
 
     public PeriodsViewModel AccountingPeriods() => new(new PeriodsApi(api), session);
 
-    public FixedAssetsViewModel AccountingFixedAssets() => new(new FixedAssetsApi(api), session);
+    public FixedAssetsViewModel AccountingFixedAssets() => new(new FixedAssetsApi(api), session,
+        session.Can("accounting.cost-centers.read") ? new BudgetApi(api) : null);
 
     // Inventario (Mendoza)
     public UnitsViewModel InventoryUnits() => new(InventoryData(), session, new(realtime, session.TenantId));

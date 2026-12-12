@@ -1,49 +1,132 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:ERP.Frontend.Modules.Accounting.ViewModels" xmlns:acc="using:ERP.Frontend.Modules.Accounting"
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ERP.Frontend.Modules.Accounting.ViewModels"
+             xmlns:acc="using:ERP.Frontend.Modules.Accounting"
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
-             x:Class="ERP.Frontend.Modules.Accounting.Views.CostCentersView" x:DataType="vm:CostCentersViewModel">
-  <StackPanel Spacing="16">
-    <TextBlock Classes="h1" Text="Centros de costos" />
-    <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}" RetryCommand="{Binding LoadCommand}" />
-    <TextBlock Text="{Binding SuccessMessage}" TextWrapping="Wrap" />
-    <Border Classes="card" IsVisible="{Binding CanWrite}">
-      <StackPanel Spacing="10" IsEnabled="{Binding !IsBusy}">
-        <TextBlock Classes="h2" Text="Crear o editar centro" />
-        <Grid ColumnDefinitions="180,*,Auto,Auto" ColumnSpacing="8">
-          <controls:FormField Label="Código"><controls:FormField.FieldContent><TextBox Text="{Binding Code}" MaxLength="40" /></controls:FormField.FieldContent></controls:FormField>
-          <controls:FormField Grid.Column="1" Label="Nombre"><controls:FormField.FieldContent><TextBox Text="{Binding Name}" MaxLength="160" /></controls:FormField.FieldContent></controls:FormField>
-          <Button Grid.Column="2" Content="Guardar" Classes="primary" Command="{Binding SaveCommand}" VerticalAlignment="Bottom" />
-          <Button Grid.Column="3" Content="Nuevo" Command="{Binding NewCenterCommand}" VerticalAlignment="Bottom" />
-        </Grid>
-        <TextBlock Text="{Binding FormError}" TextWrapping="Wrap" />
-      </StackPanel>
-    </Border>
+             xmlns:icons="using:FluentIcons.Avalonia"
+             x:Class="ERP.Frontend.Modules.Accounting.Views.CostCentersView"
+             x:DataType="vm:CostCentersViewModel">
+  <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+    <TextBlock Classes="page-lead" TextWrapping="Wrap"
+               Text="Áreas o proyectos a los que se asignan ingresos, gastos y presupuestos (ventas, administración, sucursal norte…)." />
+
+    <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
+                          SuccessMessage="{Binding SuccessMessage}" RetryCommand="{Binding LoadCommand}" />
+
     <controls:ConfirmationDialog IsVisible="{Binding PendingToggle, Converter={x:Static ObjectConverters.IsNotNull}}"
-        Title="Cambiar estado del centro" Message="El cambio conserva los presupuestos y asientos anteriores. Un centro inactivo no se podrá asignar a operaciones nuevas."
-        IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
-        ConfirmCommand="{Binding ConfirmToggleCommand}" CancelCommand="{Binding CancelToggleCommand}" />
-    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" IsEnabled="{Binding !IsBusy}">
-      <TextBox Text="{Binding Search}" PlaceholderText="Buscar por código o nombre" />
-      <CheckBox Grid.Column="1" Content="Incluir inactivos" IsChecked="{Binding IncludeInactive}" />
-      <Button Grid.Column="2" Content="Buscar" Command="{Binding FilterCommand}" />
+                                 Title="Cambiar estado del centro"
+                                 Message="{Binding PendingToggle.Code, StringFormat='¿Cambiar el estado del centro {0}? Se conservan sus presupuestos y asientos. Un centro inactivo no se puede asignar a operaciones nuevas.'}"
+                                 IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
+                                 ConfirmCommand="{Binding ConfirmToggleCommand}" CancelCommand="{Binding CancelToggleCommand}" />
+
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSection}">
+      <!-- ═════ Listado ═════ -->
+      <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+          <controls:SearchBox SearchText="{Binding Search, Mode=TwoWay}" PlaceholderText="Buscar por código o nombre"
+                              SearchCommand="{Binding FilterCommand}" ClearCommand="{Binding ClearSearchCommand}" />
+          <CheckBox Grid.Column="1" Content="Incluir inactivos" IsChecked="{Binding IncludeInactive}" VerticalAlignment="Center" />
+        </Grid>
+
+        <Border Classes="data-table">
+          <StackPanel>
+            <Border Classes="table-head">
+              <Grid ColumnDefinitions="140,*,120,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                <TextBlock Text="Código" />
+                <TextBlock Grid.Column="1" Text="Nombre" />
+                <TextBlock Grid.Column="2" Text="Estado" />
+                <TextBlock Grid.Column="3" Width="180" Text="Acciones" TextAlignment="Right" IsVisible="{Binding CanWrite}" />
+              </Grid>
+            </Border>
+            <StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" Margin="24,36"
+                        Spacing="{StaticResource ErpSpacingSmall}">
+              <icons:FluentIcon Icon="Building" Classes="empty-glyph" />
+              <TextBlock Classes="section-title" Text="No hay centros de costo" TextAlignment="Center" />
+              <TextBlock Classes="section-caption" TextAlignment="Center"
+                         Text="Cambie la búsqueda o cree el primero, por ejemplo ADM (Administración)." />
+            </StackPanel>
+            <ItemsControl ItemsSource="{Binding Centers}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="acc:CostCenterItem">
+                  <Border Classes="table-row">
+                    <Grid ColumnDefinitions="140,*,120,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                      <TextBlock Classes="cell-code" Text="{Binding Code}" ToolTip.Tip="{Binding Code}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Classes="cell" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" />
+                      <Border Grid.Column="2" Classes="status-pill" Classes.positive="{Binding IsActive}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <Ellipse />
+                          <TextBlock Text="{Binding StatusLabel}" />
+                        </StackPanel>
+                      </Border>
+                      <StackPanel Grid.Column="3" Width="180" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="2"
+                                  VerticalAlignment="Center"
+                                  IsVisible="{Binding $parent[UserControl].((vm:CostCentersViewModel)DataContext).CanWrite}">
+                        <Button Classes="row-action" CommandParameter="{Binding}" ToolTip.Tip="Editar centro"
+                                AutomationProperties.Name="Editar centro"
+                                Command="{Binding $parent[UserControl].((vm:CostCentersViewModel)DataContext).EditCommand}">
+                          <StackPanel Classes="button-content" Spacing="6">
+                            <icons:FluentIcon Icon="Edit" />
+                            <TextBlock Text="Editar" />
+                          </StackPanel>
+                        </Button>
+                        <Button Classes="row-action neutral" Content="{Binding ToggleLabel}" CommandParameter="{Binding}"
+                                Command="{Binding $parent[UserControl].((vm:CostCentersViewModel)DataContext).RequestToggleCommand}" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <DockPanel>
+          <controls:PaginationBar DockPanel.Dock="Right" CurrentPage="{Binding Page}" TotalPages="{Binding TotalPages}"
+                                  CanGoPrevious="{Binding CanGoPrevious}" CanGoNext="{Binding CanGoNext}"
+                                  PreviousCommand="{Binding PreviousCommand}" NextCommand="{Binding NextCommand}" />
+          <TextBlock Classes="count-caption" Text="{Binding TotalCount, StringFormat='{}{0:N0} centros'}" IsVisible="{Binding !IsEmpty}" />
+        </DockPanel>
+      </StackPanel>
+
+      <!-- ═════ Formulario lateral ═════ -->
+      <Border Grid.Column="1" Classes="form-card" Width="{StaticResource ErpSideFormWidth}" VerticalAlignment="Top"
+              IsVisible="{Binding CanWrite}" IsEnabled="{Binding !IsBusy}">
+        <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section-title" Text="{Binding FormTitle}" />
+            <TextBlock Classes="section-caption" TextWrapping="Wrap" Text="Complete los datos y guarde. Puede editar un centro desde la lista." />
+          </StackPanel>
+          <controls:FormField Label="Código" ErrorMessage="{Binding FormError}">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding Code}" MaxLength="40" PlaceholderText="Ej.: ADM" AutomationProperties.Name="Código del centro" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Label="Nombre">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding Name}" MaxLength="160" PlaceholderText="Ej.: Administración" AutomationProperties.Name="Nombre del centro" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <Border Classes="hint-box">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource ErpSpacingSmall}">
+              <icons:FluentIcon Icon="Info" VerticalAlignment="Top" Margin="0,1,0,0" />
+              <TextBlock Grid.Column="1" TextWrapping="Wrap"
+                         Text="Desactivar un centro conserva su historial; solo deja de ofrecerse en operaciones nuevas." />
+            </Grid>
+          </Border>
+          <Border Classes="form-footer">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="{StaticResource ErpSpacingSmall}">
+              <Button Classes="secondary" Content="Cancelar" Command="{Binding NewCenterCommand}"
+                      IsVisible="{Binding Editing, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              <Button Classes="primary" Command="{Binding SaveCommand}" IsDefault="True">
+                <StackPanel Classes="button-content">
+                  <icons:FluentIcon Icon="Save" />
+                  <TextBlock Text="Guardar" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
     </Grid>
-    <controls:EmptyState IsVisible="{Binding IsEmpty}" Title="Sin centros" Message="Cree un centro o cambie los filtros de búsqueda." />
-    <Border Classes="card">
-      <ItemsControl ItemsSource="{Binding Centers}">
-        <ItemsControl.ItemTemplate><DataTemplate x:DataType="acc:CostCenterItem">
-          <Grid ColumnDefinitions="*,100,Auto,Auto" ColumnSpacing="8" Margin="0,6">
-            <TextBlock Text="{Binding Display}" VerticalAlignment="Center" TextWrapping="Wrap" />
-            <TextBlock Grid.Column="1" Text="{Binding StatusLabel}" VerticalAlignment="Center" />
-            <Button Grid.Column="2" Content="Editar" CommandParameter="{Binding}" IsVisible="{Binding $parent[UserControl].((vm:CostCentersViewModel)DataContext).CanWrite}"
-                Command="{Binding $parent[UserControl].((vm:CostCentersViewModel)DataContext).EditCommand}" />
-            <Button Grid.Column="3" Content="Cambiar estado" CommandParameter="{Binding}" IsVisible="{Binding $parent[UserControl].((vm:CostCentersViewModel)DataContext).CanWrite}"
-                Command="{Binding $parent[UserControl].((vm:CostCentersViewModel)DataContext).RequestToggleCommand}" />
-          </Grid>
-        </DataTemplate></ItemsControl.ItemTemplate>
-      </ItemsControl>
-    </Border>
-    <TextBlock Classes="muted" Text="{Binding PageLabel}" />
-    <controls:PaginationBar CurrentPage="{Binding Page}" TotalPages="{Binding TotalPages}" CanGoPrevious="{Binding CanGoPrevious}" CanGoNext="{Binding CanGoNext}"
-        PreviousCommand="{Binding PreviousCommand}" NextCommand="{Binding NextCommand}" />
   </StackPanel>
 </UserControl>

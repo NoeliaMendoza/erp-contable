@@ -51,6 +51,18 @@ public sealed partial class BudgetsViewModel : ViewModelBase
     [ObservableProperty] public partial string RangeLabel { get; set; } = string.Empty;
     [ObservableProperty] public partial string ReconciliationLabel { get; set; } = string.Empty;
     public bool HasReport => Report is not null;
+    public ClientPager<BudgetExecutionRow> LinesPage => _linesPage ??= new(Lines, 25);
+    private ClientPager<BudgetExecutionRow>? _linesPage;
+    [ObservableProperty] public partial bool IsReconciled { get; set; }
+
+    /// <summary>El error del año se muestra junto al filtro; el resto, en el formulario.</summary>
+    public string? YearError => FormError is { } error && error.StartsWith("Indique un año", StringComparison.Ordinal) ? error : null;
+    public string? AmountError => FormError is { } error && YearError is null ? error : null;
+    partial void OnFormErrorChanged(string? value)
+    {
+        OnPropertyChanged(nameof(YearError));
+        OnPropertyChanged(nameof(AmountError));
+    }
     public bool IsEmpty => Report is not null && Lines.Count == 0 && !IsBusy && ErrorMessage is null;
 
     [RelayCommand]
@@ -92,8 +104,11 @@ public sealed partial class BudgetsViewModel : ViewModelBase
             MonthlyTotals.Clear();
             foreach (var item in report.Months) { MonthlyTotals.Add(item); }
             RebuildCenterFilters(report);
-            RangeLabel = $"Año {report.Year}" + (report.Month.HasValue ? $" · mes {report.Month}" : " · consolidado anual");
+            RangeLabel = report.Month is { } m
+                ? $"{CultureInfo.CurrentCulture.TextInfo.ToTitleCase(CultureInfo.CurrentCulture.DateTimeFormat.GetMonthName(m))} de {report.Year}"
+                : $"Año {report.Year} completo";
             var r = report.Reconciliation;
+            IsReconciled = r.IsReconciled;
             ReconciliationLabel = (r.IsReconciled ? "Cuadre correcto. " : "Diferencia detectada. ")
                 + $"Real global: ingresos {r.AllCenters.IncomeActual:N2}, gastos {r.AllCenters.ExpenseActual:N2}. "
                 + $"Con centro: ingresos {r.Assigned.IncomeActual:N2}, gastos {r.Assigned.ExpenseActual:N2}. "

@@ -2,7 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using ERP.Frontend.Modules.Accounting;
+using ERP.Frontend.Shared.Api;
 using ERP.Frontend.Shared.Mvvm;
 using ERP.Frontend.Shared.Session;
 
@@ -11,12 +11,12 @@ namespace ERP.Frontend.Modules.Accounting.ViewModels;
 public sealed partial class FixedAssetsViewModel : ViewModelBase
 {
     private readonly FixedAssetsApi _api;
-    private readonly SessionState _session;
+    private readonly BudgetApi? _centersApi;
 
-    public FixedAssetsViewModel(FixedAssetsApi api, SessionState session)
+    public FixedAssetsViewModel(FixedAssetsApi api, SessionState session, BudgetApi? centersApi = null)
     {
         _api = api;
-        _session = session;
+        _centersApi = centersApi;
         CanWrite = session.Can("accounting.fixed-assets.write");
         CanPost = session.Can("accounting.fixed-assets.post");
         CanReconcile = session.Can("accounting.fixed-assets.reconcile");
@@ -39,6 +39,35 @@ public sealed partial class FixedAssetsViewModel : ViewModelBase
     public ObservableCollection<AssetDepreciationPreviewItem> PreviewRows { get; } = [];
     public ObservableCollection<AssetDepreciationItem> PostedRows { get; } = [];
     public ObservableCollection<FixedAssetReconciliationItem> Reconciliation { get; } = [];
+
+    /// <summary>Centros activos para asignar al activo; el primero es «Sin centro».</summary>
+    public ObservableCollection<CostCenterChoice> CostCenters { get; } = [new(null, "Sin centro")];
+
+    public bool HasCostCenters => CostCenters.Count > 1;
+
+    public bool IsDisposing => SelectedAsset is not null;
+
+    public bool HasPreview => PreviewRows.Count > 0;
+
+    public bool HasPosted => PostedRows.Count > 0;
+
+    public bool HasReconciliation => Reconciliation.Count > 0;
+
+    public string PeriodLabel => Month is >= 1 and <= 12
+        ? $"{CultureInfo.CurrentCulture.DateTimeFormat.GetMonthName(Month)} de {Year}"
+        : string.Empty;
+
+    [ObservableProperty] public partial string? SuccessMessage { get; set; }
+
+    [ObservableProperty] public partial CostCenterChoice? SelectedCostCenter { get; set; }
+
+    partial void OnSelectedCostCenterChanged(CostCenterChoice? value) => CostCenterId = value?.Id?.ToString() ?? string.Empty;
+
+    partial void OnSelectedAssetChanged(FixedAssetItem? value) => OnPropertyChanged(nameof(IsDisposing));
+
+    partial void OnYearChanged(int value) => OnPropertyChanged(nameof(PeriodLabel));
+
+    partial void OnMonthChanged(int value) => OnPropertyChanged(nameof(PeriodLabel));
 
     [ObservableProperty] public partial string Code { get; set; } = string.Empty;
     [ObservableProperty] public partial string Description { get; set; } = string.Empty;
@@ -67,7 +96,28 @@ public sealed partial class FixedAssetsViewModel : ViewModelBase
         Assets.Clear();
         foreach (var asset in await _api.ListAsync()) Assets.Add(asset);
         await LoadPeriodAsync();
+        await LoadCentersAsync();
     });
+
+    private async Task LoadCentersAsync()
+    {
+        if (_centersApi is null || CostCenters.Count > 1)
+        {
+            return;
+        }
+
+        try
+        {
+            var page = await _centersApi.CentersAsync(1, 100, null, true);
+            foreach (var center in page.Items) CostCenters.Add(new CostCenterChoice(center.Id, center.Display));
+        }
+        catch (ApiException)
+        {
+            // Sin permiso para leer centros: el activo se registra sin centro.
+        }
+
+        OnPropertyChanged(nameof(HasCostCenters));
+    }
 
     [RelayCommand]
     private Task CreateAsync() => RunAsync(async () =>
@@ -95,7 +145,9 @@ public sealed partial class FixedAssetsViewModel : ViewModelBase
             disposalLossAccountCode = DisposalLossAccountCode,
             costCenterId = center,
         });
+        SuccessMessage = $"Activo {Code} registrado.";
         Code = Description = AcquisitionCost = string.Empty;
+        SelectedCostCenter = null;
         await LoadAssetsAsync();
         await LoadPeriodAsync();
     });
@@ -107,6 +159,7 @@ public sealed partial class FixedAssetsViewModel : ViewModelBase
     private Task PostAsync(AssetDepreciationPreviewItem? row) => row is null ? Task.CompletedTask : RunAsync(async () =>
     {
         await _api.PostDepreciationAsync(row.AssetId, Year, Month);
+        SuccessMessage = $"Depreciación de {row.AssetCode} contabilizada.";
         await LoadPeriodAsync();
         await LoadAssetsAsync();
     });
@@ -115,21 +168,38 @@ public sealed partial class FixedAssetsViewModel : ViewModelBase
     private void SelectAsset(FixedAssetItem? asset) => SelectedAsset = asset;
 
     [RelayCommand]
-    private Task DisposeAsync() => SelectedAsset is null || DisposalDate is not { } date
-        || !decimal.TryParse(Proceeds, NumberStyles.Number, CultureInfo.InvariantCulture, out var proceeds)
-        ? Task.CompletedTask
-        : RunAsync(async () =>
+    private void CancelDisposal() => SelectedAsset = null;
+
+    [RelayCommand]
+    private Task DisposeAsync()
+    {
+        if (SelectedAsset is not { } asset)
         {
-            await _api.DisposeAsync(SelectedAsset.Id, Guid.NewGuid(), DateOnly.FromDateTime(date), DisposalReason, proceeds);
+            return Task.CompletedTask;
+        }
+
+        if (DisposalDate is not { } date || !decimal.TryParse(Proceeds, NumberStyles.Number, CultureInfo.InvariantCulture, out var proceeds))
+        {
+            ErrorMessage = "Indique la fecha de la baja y el valor recibido, con punto decimal.";
+            return Task.CompletedTask;
+        }
+
+        return RunAsync(async () =>
+        {
+            await _api.DisposeAsync(asset.Id, Guid.NewGuid(), DateOnly.FromDateTime(date), DisposalReason, proceeds);
             DisposalReason = string.Empty;
+            SelectedAsset = null;
+            SuccessMessage = $"Baja del activo {asset.Code} registrada.";
             await LoadAssetsAsync();
         });
+    }
 
     [RelayCommand]
     private Task ReconcileAsync() => RunAsync(async () =>
     {
         Reconciliation.Clear();
         foreach (var row in await _api.ReconcileAsync()) Reconciliation.Add(row);
+        OnPropertyChanged(nameof(HasReconciliation));
     });
 
     private async Task LoadAssetsAsync()
@@ -144,5 +214,7 @@ public sealed partial class FixedAssetsViewModel : ViewModelBase
         PostedRows.Clear();
         foreach (var row in await _api.PreviewAsync(Year, Month)) PreviewRows.Add(row);
         foreach (var row in await _api.DepreciationsAsync(Year, Month)) PostedRows.Add(row);
+        OnPropertyChanged(nameof(HasPreview));
+        OnPropertyChanged(nameof(HasPosted));
     }
 }
