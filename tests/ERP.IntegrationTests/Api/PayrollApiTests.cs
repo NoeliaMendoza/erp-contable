@@ -153,8 +153,9 @@ public sealed class PayrollApiTests(PostgresFixture db) : IAsyncLifetime
         var payable = await CreateAccountAsync(admin);
         var withholding = await CreateAccountAsync(admin);
         await ConfigureBaseSalaryAsync(admin, expense.Code, payable.Code);
-        var year = Random.Shared.Next(2087, 2099);
         const int month = 6;
+        // Otras pruebas abren períodos al azar en los mismos años: se reserva uno libre antes de usar el año.
+        var year = await OpenFreePeriodAsync(admin, month);
         var accountingDate = new DateOnly(year, month, 30);
 
         // Empleados: alta, actualización, duplicado, inactivación y reactivación bloqueada por fecha de salida.
@@ -210,9 +211,7 @@ public sealed class PayrollApiTests(PostgresFixture db) : IAsyncLifetime
             $"/api/v1/payroll/novelties?year={year}&month={month}", Ct);
         Assert.Equal(3, novelties!.Count(x => x.EmployeeId == employee.Id));
 
-        // Rol preliminar, contabilización y bloqueo del período.
-        var periodResponse = await admin.PostAsJsonAsync("/api/v1/accounting/periods", new { year, month }, Ct);
-        Assert.Equal(HttpStatusCode.Created, periodResponse.StatusCode);
+        // Rol preliminar, contabilización y bloqueo del período (abierto al inicio de la prueba).
         var generated = await admin.PostAsJsonAsync("/api/v1/payroll/runs/generate",
             new GeneratePayrollRunRequest(year, month, accountingDate), Ct);
         Assert.True(generated.IsSuccessStatusCode, await generated.Content.ReadAsStringAsync(Ct));
@@ -326,5 +325,23 @@ public sealed class PayrollApiTests(PostgresFixture db) : IAsyncLifetime
             new SavePayrollEmployeeRequest(code, name, "Analista", new DateOnly(year, 1, 1), null, 1000m), Ct);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<PayrollEmployeeResponse>(cancellationToken: Ct))!;
+    }
+
+    /// <summary>Abre el período <paramref name="month"/> de un año libre; reintenta si otra prueba ya lo creó.</summary>
+    private async Task<int> OpenFreePeriodAsync(HttpClient client, int month)
+    {
+        for (var attempt = 0; attempt < 50; attempt++)
+        {
+            var year = Random.Shared.Next(2087, 2101);
+            using var response = await client.PostAsJsonAsync("/api/v1/accounting/periods", new { year, month }, Ct);
+            if (response.StatusCode == HttpStatusCode.Created)
+            {
+                return year;
+            }
+
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        }
+
+        throw new InvalidOperationException("No se encontró un año libre para el período de nómina.");
     }
 }
