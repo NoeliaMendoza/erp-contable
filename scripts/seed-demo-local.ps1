@@ -62,14 +62,36 @@ if ('purchases' -notin (Invoke-DemoApi 'tenant/current').enabledFeatures) {
     throw 'La API debe estar conectada a la base PostgreSQL local.'
 }
 
+# Plan de cuentas con grupos para que el balance general separe activo corriente, pasivo corriente, etc.
+# Los grupos no admiten asientos; cada cuenta de la demo cuelga del grupo que le corresponde.
+$accountGroups = @(
+    @{ code = 'DEMO-1'; name = 'Activo'; kind = 'Asset'; normalBalance = 'Debit'; parent = $null }
+    @{ code = 'DEMO-11'; name = 'Activo corriente'; kind = 'Asset'; normalBalance = 'Debit'; parent = 'DEMO-1' }
+    @{ code = 'DEMO-2'; name = 'Pasivo'; kind = 'Liability'; normalBalance = 'Credit'; parent = $null }
+    @{ code = 'DEMO-21'; name = 'Pasivo corriente'; kind = 'Liability'; normalBalance = 'Credit'; parent = 'DEMO-2' }
+    @{ code = 'DEMO-4'; name = 'Ingresos'; kind = 'Income'; normalBalance = 'Credit'; parent = $null }
+    @{ code = 'DEMO-41'; name = 'Ingresos operacionales'; kind = 'Income'; normalBalance = 'Credit'; parent = 'DEMO-4' }
+    @{ code = 'DEMO-5'; name = 'Costos y gastos'; kind = 'Expense'; normalBalance = 'Debit'; parent = $null }
+    @{ code = 'DEMO-51'; name = 'Costo de ventas'; kind = 'Expense'; normalBalance = 'Debit'; parent = 'DEMO-5' }
+)
+$groupIds = @{}
+foreach ($group in $accountGroups) {
+    $parentId = if ($group.parent) { $groupIds[$group.parent] } else { $null }
+    $row = Get-OrCreateDemoRow 'accounts' 'code' @{
+        code = $group.code; name = $group.name; kind = $group.kind; normalBalance = $group.normalBalance
+        parentId = $parentId; allowsPosting = $false
+    }
+    $groupIds[$group.code] = $row.id
+}
+
 $postingAccounts = @(
-    @{ function = 'Cash'; code = 'DEMO-1101'; name = 'Caja y bancos demo'; kind = 'Asset'; normalBalance = 'Debit' }
-    @{ function = 'AccountsReceivable'; code = 'DEMO-1102'; name = 'Cuentas por cobrar demo'; kind = 'Asset'; normalBalance = 'Debit' }
-    @{ function = 'Inventory'; code = 'DEMO-1103'; name = 'Mercaderia demo'; kind = 'Asset'; normalBalance = 'Debit' }
-    @{ function = 'AccountsPayable'; code = 'DEMO-2101'; name = 'Cuentas por pagar demo'; kind = 'Liability'; normalBalance = 'Credit' }
-    @{ function = 'VatPayable'; code = 'DEMO-2102'; name = 'IVA por pagar demo'; kind = 'Liability'; normalBalance = 'Credit' }
-    @{ function = 'Revenue'; code = 'DEMO-4101'; name = 'Ventas demo'; kind = 'Income'; normalBalance = 'Credit' }
-    @{ function = 'CostOfGoodsSold'; code = 'DEMO-5101'; name = 'Costo de ventas demo'; kind = 'Expense'; normalBalance = 'Debit' }
+    @{ function = 'Cash'; code = 'DEMO-1101'; name = 'Caja y bancos demo'; kind = 'Asset'; normalBalance = 'Debit'; group = 'DEMO-11' }
+    @{ function = 'AccountsReceivable'; code = 'DEMO-1102'; name = 'Cuentas por cobrar demo'; kind = 'Asset'; normalBalance = 'Debit'; group = 'DEMO-11' }
+    @{ function = 'Inventory'; code = 'DEMO-1103'; name = 'Mercaderia demo'; kind = 'Asset'; normalBalance = 'Debit'; group = 'DEMO-11' }
+    @{ function = 'AccountsPayable'; code = 'DEMO-2101'; name = 'Cuentas por pagar demo'; kind = 'Liability'; normalBalance = 'Credit'; group = 'DEMO-21' }
+    @{ function = 'VatPayable'; code = 'DEMO-2102'; name = 'IVA por pagar demo'; kind = 'Liability'; normalBalance = 'Credit'; group = 'DEMO-21' }
+    @{ function = 'Revenue'; code = 'DEMO-4101'; name = 'Ventas demo'; kind = 'Income'; normalBalance = 'Credit'; group = 'DEMO-41' }
+    @{ function = 'CostOfGoodsSold'; code = 'DEMO-5101'; name = 'Costo de ventas demo'; kind = 'Expense'; normalBalance = 'Debit'; group = 'DEMO-51' }
 )
 $currentMappings = Invoke-DemoApi 'accounting/posting-accounts'
 foreach ($account in $postingAccounts) {
@@ -77,9 +99,21 @@ foreach ($account in $postingAccounts) {
     if ($mapping.accountId) { continue }
     $row = Get-OrCreateDemoRow 'accounts' 'code' @{
         code = $account.code; name = $account.name; kind = $account.kind; normalBalance = $account.normalBalance
-        allowsPosting = $true
+        parentId = $groupIds[$account.group]; allowsPosting = $true
     }
     Invoke-DemoApi "accounting/posting-accounts/$($account.function)" 'Put' @{ accountCode = $row.code } | Out-Null
+}
+
+# Las cuentas de la demo creadas antes de existir los grupos se mueven a su grupo; las de otros planes no se tocan.
+foreach ($account in $postingAccounts) {
+    $search = [uri]::EscapeDataString($account.code)
+    $row = (Invoke-DemoApi "accounts?search=$search").items | Where-Object code -eq $account.code
+    $groupId = $groupIds[$account.group]
+    if (-not $row -or $row.parentId -eq $groupId) { continue }
+    Invoke-DemoApi "accounts/$($row.id)" 'Put' @{
+        code = $row.code; name = $row.name; kind = $row.kind; normalBalance = $row.normalBalance
+        parentId = $groupId; allowsPosting = $row.allowsPosting
+    } | Out-Null
 }
 
 $bankName = 'Banco Andino (demo)'
