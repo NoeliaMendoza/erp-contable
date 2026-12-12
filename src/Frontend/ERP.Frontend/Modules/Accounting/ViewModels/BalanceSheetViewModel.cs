@@ -2,7 +2,6 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ERP.Frontend.Modules.Reporting;
-using ERP.Frontend.Shared.Api;
 using ERP.Frontend.Shared.Mvvm;
 
 namespace ERP.Frontend.Modules.Accounting.ViewModels;
@@ -57,46 +56,12 @@ public sealed partial class BalanceSheetViewModel : ViewModelBase
     public ReportingExportFile? CreateExcelExport() =>
         Statement is null ? null : AccountingBookExports.BalanceSheet(CompanyName, Statement, Rows, HasGroups);
 
-    /// <summary>
-    /// Plan de cuentas para agrupar el balance. Si no se puede leer, el balance se muestra sin grupos:
-    /// los saldos siguen siendo correctos, solo cambia la presentación.
-    /// </summary>
-    private async Task<IReadOnlyDictionary<Guid, AccountItem>?> LoadChartAsync()
-    {
-        if (_chartApi is null)
-        {
-            return null;
-        }
-
-        try
-        {
-            var accounts = new Dictionary<Guid, AccountItem>();
-            PagedResult<AccountItem> page;
-            var number = 1;
-            do
-            {
-                page = await _chartApi.ListAsync(number++, 100, null, null);
-                foreach (var account in page.Items)
-                {
-                    accounts[account.Id] = account;
-                }
-            }
-            while (page.Items.Count > 0 && number <= page.TotalPages);
-
-            return accounts;
-        }
-        catch (ApiException)
-        {
-            return null;
-        }
-    }
-
     public bool CanOpenIncomeStatement => _openIncomeStatement is not null;
 
     public ObservableCollection<FinancialStatementLineItem> AssetLines { get; } = [];
 
     /// <summary>Filas del balance tal como se imprime, con los grupos del plan de cuentas.</summary>
-    public ObservableCollection<BalanceSheetRow> Rows { get; } = [];
+    public ObservableCollection<StatementRow> Rows { get; } = [];
 
     /// <summary>Hay grupos del plan (corriente, no corriente…): se muestra la columna de subtotales.</summary>
     [ObservableProperty]
@@ -158,7 +123,7 @@ public sealed partial class BalanceSheetViewModel : ViewModelBase
         await RunAsync(async () =>
         {
             var result = await _api.GetBalanceSheetAsync(asOf);
-            _chart ??= await LoadChartAsync();
+            _chart ??= await StatementLayout.LoadChartAsync(_chartApi);
             Statement = result;
 
             AssetLines.Clear();
@@ -180,12 +145,12 @@ public sealed partial class BalanceSheetViewModel : ViewModelBase
             }
 
             Rows.Clear();
-            foreach (var row in BalanceSheetLayout.Build(result, _chart))
+            foreach (var row in StatementLayout.BalanceSheet(result, _chart))
             {
                 Rows.Add(row);
             }
 
-            HasGroups = BalanceSheetLayout.HasGroups(Rows);
+            HasGroups = StatementLayout.HasGroups(Rows);
             CutOffLabel = AccountingBookExports.CutOffText(result.AsOfDate);
             EquationLabel = result.IsBalanced
                 ? $"Ecuación contable cuadrada: Activo {result.TotalAssetsLabel} = Pasivo + Patrimonio {result.TotalLiabilitiesAndEquityLabel}"

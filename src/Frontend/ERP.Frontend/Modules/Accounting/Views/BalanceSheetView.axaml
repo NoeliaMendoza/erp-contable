@@ -4,6 +4,7 @@
              xmlns:acc="using:ERP.Frontend.Modules.Accounting"
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
              xmlns:icons="using:FluentIcons.Avalonia"
+             xmlns:views="using:ERP.Frontend.Modules.Accounting.Views"
              x:Class="ERP.Frontend.Modules.Accounting.Views.BalanceSheetView"
              x:DataType="vm:BalanceSheetViewModel">
   <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
@@ -57,73 +58,7 @@
           </StackPanel>
         </Border>
 
-        <Border Classes="table-head" Padding="8,0">
-          <Grid ColumnDefinitions="110,*,140,Auto,140,52">
-            <Border Classes="book-cell"><TextBlock Text="Código" /></Border>
-            <Border Grid.Column="1" Classes="book-cell ruled"><TextBlock Text="Cuenta" /></Border>
-            <Border Grid.Column="2" Classes="book-cell ruled"><TextBlock Text="Parcial" TextAlignment="Right" /></Border>
-            <Border Grid.Column="3" Classes="book-cell ruled" Width="140" IsVisible="{Binding HasGroups}">
-              <TextBlock Text="Subtotal" TextAlignment="Right" />
-            </Border>
-            <Border Grid.Column="4" Classes="book-cell ruled"><TextBlock Text="Total" TextAlignment="Right" /></Border>
-            <Border Grid.Column="5" Classes="book-cell ruled" />
-          </Grid>
-        </Border>
-
-        <ItemsControl ItemsSource="{Binding Rows}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="acc:BalanceSheetRow">
-              <Border Classes="book-row">
-                <Grid ColumnDefinitions="110,*,140,Auto,140,52">
-                  <Border Classes="book-cell">
-                    <TextBlock Classes="cell-code" Text="{Binding Code}" />
-                  </Border>
-                  <Border Grid.Column="1" Classes="book-cell ruled">
-                    <TextBlock Classes="cell" Classes.report-section="{Binding IsSection}" Classes.indented="{Binding IsIndentedLine}"
-                               Classes.group="{Binding IsGroup}" Text="{Binding Name}" ToolTip.Tip="{Binding Line.NatureNote, FallbackValue={x:Null}}">
-                      <TextBlock.Styles>
-                        <Style Selector="TextBlock.indented">
-                          <Setter Property="Margin" Value="18,0,0,0" />
-                        </Style>
-                        <Style Selector="TextBlock.group">
-                          <Setter Property="FontWeight" Value="SemiBold" />
-                        </Style>
-                      </TextBlock.Styles>
-                    </TextBlock>
-                  </Border>
-                  <Border Grid.Column="2" Classes="book-cell ruled">
-                    <TextBlock Classes="cell-number" Text="{Binding PartialLabel}" />
-                  </Border>
-                  <Border Grid.Column="3" Classes="book-cell ruled" Width="140"
-                          IsVisible="{Binding $parent[UserControl].((vm:BalanceSheetViewModel)DataContext).HasGroups}">
-                    <Border Classes.book-sum="{Binding IsGroupTotal}">
-                      <TextBlock Classes="cell-number" Classes.group="{Binding IsGroupTotal}" Text="{Binding SubtotalLabel}">
-                        <TextBlock.Styles>
-                          <Style Selector="TextBlock.group">
-                            <Setter Property="FontWeight" Value="SemiBold" />
-                          </Style>
-                        </TextBlock.Styles>
-                      </TextBlock>
-                    </Border>
-                  </Border>
-                  <Border Grid.Column="4" Classes="book-cell ruled">
-                    <Border Classes.book-sum="{Binding IsSectionTotal}" Classes.book-total="{Binding IsDoubleRuled}">
-                      <TextBlock Classes="cell-number" FontWeight="Bold" Text="{Binding TotalLabel}" />
-                    </Border>
-                  </Border>
-                  <Border Grid.Column="5" Classes="book-cell ruled" Padding="4,2">
-                    <Button Classes="row-action neutral" CommandParameter="{Binding Line}" HorizontalAlignment="Center"
-                            ToolTip.Tip="Abrir el libro mayor de esta cuenta" AutomationProperties.Name="Ver libro mayor"
-                            IsVisible="{Binding HasLedger}"
-                            Command="{Binding $parent[UserControl].((vm:BalanceSheetViewModel)DataContext).OpenLedgerCommand}">
-                      <icons:FluentIcon Icon="BookOpen" />
-                    </Button>
-                  </Border>
-                </Grid>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        <views:StatementTable Rows="{Binding Rows}" ShowSubtotals="{Binding HasGroups}" LedgerCommand="{Binding OpenLedgerCommand}" />
 
         <DockPanel Margin="20,12,20,0">
           <Border Classes="status-pill positive" IsVisible="{Binding IsBalanced}">

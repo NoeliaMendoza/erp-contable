@@ -1,105 +1,88 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ERP.Frontend.Modules.Accounting.ViewModels"
-             xmlns:acc="using:ERP.Frontend.Modules.Accounting"
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             xmlns:icons="using:FluentIcons.Avalonia"
+             xmlns:views="using:ERP.Frontend.Modules.Accounting.Views"
              x:Class="ERP.Frontend.Modules.Accounting.Views.IncomeStatementView"
              x:DataType="vm:IncomeStatementViewModel">
-  <StackPanel Spacing="16" IsEnabled="{Binding !IsBusy}">
+  <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
     <DockPanel>
-      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
-        <Button Content="Volver" Command="{Binding GoBackCommand}" IsVisible="{Binding CanGoBack}" />
-        <Button Content="Actualizar" Command="{Binding LoadCommand}" />
-      </StackPanel>
-      <TextBlock Classes="h1" Text="Estado de resultados" />
+      <Button DockPanel.Dock="Right" Classes="secondary" Command="{Binding GoBackCommand}" IsVisible="{Binding CanGoBack}" VerticalAlignment="Center">
+        <StackPanel Classes="button-content">
+          <icons:FluentIcon Icon="ArrowLeft" />
+          <TextBlock Text="Volver" />
+        </StackPanel>
+      </Button>
+      <TextBlock Classes="page-lead" TextWrapping="Wrap" VerticalAlignment="Center"
+                 Text="Ingresos menos costos y gastos del período: muestra si la empresa ganó o perdió dinero entre las dos fechas." />
     </DockPanel>
     <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
-                          RetryCommand="{Binding LoadCommand}" />
+                          SuccessMessage="{Binding SuccessMessage}" RetryCommand="{Binding LoadCommand}" />
 
-    <Border Classes="card">
-      <StackPanel Spacing="8">
-        <Grid ColumnDefinitions="*,*,Auto,Auto" ColumnSpacing="8">
-          <controls:FormField Label="Desde (inclusivo)">
-            <controls:FormField.FieldContent>
-              <CalendarDatePicker SelectedDate="{Binding From}" HorizontalAlignment="Stretch"
-                                  AutomationProperties.Name="Fecha inicial del estado de resultados" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <controls:FormField Grid.Column="1" Label="Hasta (inclusivo)" ErrorMessage="{Binding FilterError}">
-            <controls:FormField.FieldContent>
-              <CalendarDatePicker SelectedDate="{Binding To}" HorizontalAlignment="Stretch"
-                                  AutomationProperties.Name="Fecha final del estado de resultados" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <Button Grid.Column="2" Classes="primary" Content="Consultar" VerticalAlignment="Bottom"
-                  Command="{Binding FilterCommand}" IsDefault="True" />
-          <Button Grid.Column="3" Content="Restablecer" VerticalAlignment="Bottom"
-                  Command="{Binding ClearFiltersCommand}" />
+    <!-- Consulta -->
+    <Border Classes="form-card" IsEnabled="{Binding !IsBusy}">
+      <Grid ColumnDefinitions="170,170,Auto,Auto,*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+        <controls:FormField Label="Desde">
+          <controls:FormField.FieldContent>
+            <CalendarDatePicker SelectedDate="{Binding From}" HorizontalAlignment="Stretch"
+                                AutomationProperties.Name="Fecha inicial del estado de resultados" />
+          </controls:FormField.FieldContent>
+        </controls:FormField>
+        <controls:FormField Grid.Column="1" Label="Hasta" ErrorMessage="{Binding FilterError}">
+          <controls:FormField.FieldContent>
+            <CalendarDatePicker SelectedDate="{Binding To}" HorizontalAlignment="Stretch"
+                                AutomationProperties.Name="Fecha final del estado de resultados" />
+          </controls:FormField.FieldContent>
+        </controls:FormField>
+        <Button Grid.Column="2" Classes="primary" VerticalAlignment="Bottom" Command="{Binding FilterCommand}" IsDefault="True">
+          <StackPanel Classes="button-content">
+            <icons:FluentIcon Icon="Search" />
+            <TextBlock Text="Consultar" />
+          </StackPanel>
+        </Button>
+        <Button Grid.Column="3" Classes="secondary" Content="Restablecer" VerticalAlignment="Bottom" Command="{Binding ClearFiltersCommand}" />
+        <Button Grid.Column="5" Classes="secondary" VerticalAlignment="Bottom" Click="ExportExcel" IsEnabled="{Binding HasReport}"
+                ToolTip.Tip="Descarga el estado de resultados del período elegido.">
+          <StackPanel Classes="button-content">
+            <icons:FluentIcon Icon="ArrowDownload" />
+            <TextBlock Text="Descargar Excel" />
+          </StackPanel>
+        </Button>
+      </Grid>
+    </Border>
+
+    <StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" Margin="24,20" Spacing="{StaticResource ErpSpacingSmall}">
+      <icons:FluentIcon Icon="BookOpen" Classes="empty-glyph" />
+      <TextBlock Classes="section-title" Text="Sin ingresos ni gastos en el período" TextAlignment="Center" />
+      <TextBlock Classes="section-caption" TextAlignment="Center"
+                 Text="No hay movimientos de ingresos ni de gastos contabilizados entre estas fechas." />
+    </StackPanel>
+
+    <!-- Estado de resultados -->
+    <Border Classes="data-table" IsVisible="{Binding HasReport}">
+      <StackPanel>
+        <Border Classes="report-heading">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="report-company" Text="{Binding CompanyName}" IsVisible="{Binding HasCompanyName}" />
+            <TextBlock Classes="report-title" Text="ESTADO DE RESULTADOS" />
+            <TextBlock Classes="report-period" Text="{Binding RangeSummaryLabel}" />
+            <TextBlock Classes="report-period" Text="Expresado en dólares de los Estados Unidos" />
+          </StackPanel>
+        </Border>
+
+        <views:StatementTable Rows="{Binding Rows}" ShowSubtotals="{Binding HasGroups}" LedgerCommand="{Binding OpenLedgerCommand}" />
+
+        <!-- Firmas -->
+        <Grid ColumnDefinitions="*,*" Margin="20,56,20,24">
+          <Border Classes="signature-line" HorizontalAlignment="Center">
+            <TextBlock Classes="report-period" Text="GERENTE" />
+          </Border>
+          <Border Grid.Column="1" Classes="signature-line" HorizontalAlignment="Center">
+            <TextBlock Classes="report-period" Text="CONTADOR" />
+          </Border>
         </Grid>
-        <TextBlock Classes="muted small" TextWrapping="Wrap"
-                   Text="Calculado desde el balance de comprobación agrupando por tipo contable (Ingresos: Haber − Debe; Gastos: Debe − Haber), sin clasificar por nombres ni códigos fijos y conservando cuentas inactivas con histórico." />
       </StackPanel>
-    </Border>
-
-    <controls:EmptyState IsVisible="{Binding IsEmpty}" Title="Sin ingresos ni gastos en el período"
-                         Message="No existen movimientos de resultados contabilizados dentro del rango seleccionado." />
-
-    <Border Classes="card" IsVisible="{Binding HasReport}">
-      <StackPanel Spacing="12">
-        <DockPanel>
-          <TextBlock DockPanel.Dock="Right" Classes="muted" Text="{Binding RangeSummaryLabel}" />
-          <TextBlock Classes="h2" Text="Ingresos" />
-        </DockPanel>
-        <ItemsControl ItemsSource="{Binding IncomeLines}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="acc:FinancialStatementLineItem">
-              <Grid ColumnDefinitions="*,160,130,Auto" ColumnSpacing="8" Margin="0,2">
-                <TextBlock Text="{Binding AccountLabel}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                <TextBlock Grid.Column="1" Classes="muted small" Text="{Binding NatureNote}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="2" Text="{Binding AmountLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
-                <Button Grid.Column="3" Content="Ver mayor" CommandParameter="{Binding}"
-                        IsVisible="{Binding $parent[UserControl].((vm:IncomeStatementViewModel)DataContext).CanOpenLedger}"
-                        Command="{Binding $parent[UserControl].((vm:IncomeStatementViewModel)DataContext).OpenLedgerCommand}" />
-              </Grid>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <DockPanel>
-          <TextBlock DockPanel.Dock="Right" Classes="h2" Text="{Binding Statement.TotalIncomeLabel}" />
-          <TextBlock Classes="h2" Text="Total ingresos" />
-        </DockPanel>
-      </StackPanel>
-    </Border>
-
-    <Border Classes="card" IsVisible="{Binding HasReport}">
-      <StackPanel Spacing="12">
-        <TextBlock Classes="h2" Text="Costos y gastos" />
-        <ItemsControl ItemsSource="{Binding ExpenseLines}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="acc:FinancialStatementLineItem">
-              <Grid ColumnDefinitions="*,160,130,Auto" ColumnSpacing="8" Margin="0,2">
-                <TextBlock Text="{Binding AccountLabel}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                <TextBlock Grid.Column="1" Classes="muted small" Text="{Binding NatureNote}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="2" Text="{Binding AmountLabel}" VerticalAlignment="Center" HorizontalAlignment="Right" />
-                <Button Grid.Column="3" Content="Ver mayor" CommandParameter="{Binding}"
-                        IsVisible="{Binding $parent[UserControl].((vm:IncomeStatementViewModel)DataContext).CanOpenLedger}"
-                        Command="{Binding $parent[UserControl].((vm:IncomeStatementViewModel)DataContext).OpenLedgerCommand}" />
-              </Grid>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <DockPanel>
-          <TextBlock DockPanel.Dock="Right" Classes="h2" Text="{Binding Statement.TotalExpensesLabel}" />
-          <TextBlock Classes="h2" Text="Total gastos" />
-        </DockPanel>
-      </StackPanel>
-    </Border>
-
-    <Border Classes="card" IsVisible="{Binding HasReport}">
-      <DockPanel>
-        <TextBlock DockPanel.Dock="Right" Classes="h1" Text="{Binding Statement.NetIncomeLabel}" />
-        <TextBlock Classes="h2" Text="{Binding Statement.ResultTitle}" VerticalAlignment="Center" />
-      </DockPanel>
     </Border>
   </StackPanel>
 </UserControl>

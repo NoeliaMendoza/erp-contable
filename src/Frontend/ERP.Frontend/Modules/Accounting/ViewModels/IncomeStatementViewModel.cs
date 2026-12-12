@@ -1,7 +1,7 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ERP.Frontend.Modules.Reporting;
 using ERP.Frontend.Shared.Mvvm;
 
 namespace ERP.Frontend.Modules.Accounting.ViewModels;
@@ -17,6 +17,8 @@ public sealed partial class IncomeStatementViewModel : ViewModelBase
     private readonly Action<Guid, DateOnly, DateOnly>? _openLedger;
     private readonly Action? _goBack;
     private readonly TimeProvider _time;
+    private readonly AccountingApi? _chartApi;
+    private IReadOnlyDictionary<Guid, AccountItem>? _chart;
 
     public IncomeStatementViewModel(
         FinancialStatementsApi api,
@@ -24,9 +26,13 @@ public sealed partial class IncomeStatementViewModel : ViewModelBase
         DateOnly? initialFrom = null,
         DateOnly? initialTo = null,
         Action? goBack = null,
-        TimeProvider? time = null)
+        TimeProvider? time = null,
+        string? companyName = null,
+        AccountingApi? chartApi = null)
     {
         _api = api;
+        _chartApi = chartApi;
+        CompanyName = companyName ?? string.Empty;
         _openLedger = openLedger;
         _goBack = goBack;
         _time = time ?? TimeProvider.System;
@@ -48,6 +54,25 @@ public sealed partial class IncomeStatementViewModel : ViewModelBase
 
     public bool CanGoBack => _goBack is not null;
 
+    public string CompanyName { get; }
+
+    public bool HasCompanyName => CompanyName.Length > 0;
+
+    /// <summary>Filas del estado tal como se imprime, con los grupos del plan de cuentas.</summary>
+    public ObservableCollection<StatementRow> Rows { get; } = [];
+
+    [ObservableProperty]
+    public partial bool HasGroups { get; set; }
+
+    [ObservableProperty]
+    public partial string? SuccessMessage { get; set; }
+
+    public bool IsLoss => Statement?.IsLoss ?? false;
+
+    /// <summary>Hoja de Excel del estado de resultados consultado.</summary>
+    public ReportingExportFile? CreateExcelExport() =>
+        Statement is null ? null : AccountingBookExports.IncomeStatement(CompanyName, Statement, Rows, HasGroups);
+
     public ObservableCollection<FinancialStatementLineItem> IncomeLines { get; } = [];
 
     public ObservableCollection<FinancialStatementLineItem> ExpenseLines { get; } = [];
@@ -63,6 +88,7 @@ public sealed partial class IncomeStatementViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasReport))]
+    [NotifyPropertyChangedFor(nameof(IsLoss))]
     public partial IncomeStatementItem? Statement { get; set; }
 
     [ObservableProperty]
@@ -98,6 +124,7 @@ public sealed partial class IncomeStatementViewModel : ViewModelBase
         await RunAsync(async () =>
         {
             var result = await _api.GetIncomeStatementAsync(from, to);
+            _chart ??= await StatementLayout.LoadChartAsync(_chartApi);
             Statement = result;
             IncomeLines.Clear();
             foreach (var line in result.IncomeLines)
@@ -111,7 +138,14 @@ public sealed partial class IncomeStatementViewModel : ViewModelBase
                 ExpenseLines.Add(line);
             }
 
-            RangeSummaryLabel = $"Del {result.From.ToString("dd/MM/yyyy", CultureInfo.CurrentCulture)} al {result.To.ToString("dd/MM/yyyy", CultureInfo.CurrentCulture)}";
+            Rows.Clear();
+            foreach (var row in StatementLayout.IncomeStatement(result, _chart))
+            {
+                Rows.Add(row);
+            }
+
+            HasGroups = StatementLayout.HasGroups(Rows);
+            RangeSummaryLabel = AccountingBookExports.RangeText(result.From, result.To);
         });
 
         OnPropertyChanged(nameof(HasReport));

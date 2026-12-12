@@ -337,7 +337,7 @@ public sealed class AccountingBooksFrontendTests
 
             Assert.True(balance.HasGroups);
             Assert.Equal(2, chartPages);
-            var groups = balance.Rows.Where(r => r.Kind == BalanceSheetRowKind.Group).Select(r => r.Name).ToList();
+            var groups = balance.Rows.Where(r => r.Kind == StatementRowKind.Group).Select(r => r.Name).ToList();
             Assert.Equal(["Activo corriente", "Activo no corriente", "Otras cuentas", "Pasivo corriente", "Capital"], groups);
             var current = balance.Rows.Single(r => r.Name == "Total activo corriente");
             Assert.Equal(13694.55m + 80799.70m, current.Subtotal);
@@ -353,7 +353,7 @@ public sealed class AccountingBooksFrontendTests
             var result = balance.Rows.Single(r => r.Name == "Utilidad del ejercicio");
             Assert.Null(result.Partial);
             Assert.Equal(3960.25m, result.Subtotal);
-            Assert.Equal("Capital social", balance.Rows.First(r => r.Kind == BalanceSheetRowKind.Line && r.Code == "3.1.1").Name);
+            Assert.Equal("Capital social", balance.Rows.First(r => r.Kind == StatementRowKind.Line && r.Code == "3.1.1").Name);
             Assert.True(balance.Rows.Single(r => r.Name == "TOTAL ACTIVO").IsDoubleRuled);
             Assert.True(balance.Rows.Single(r => r.Name == "TOTAL PASIVO").IsSectionTotal);
             Assert.True(balance.Rows.Single(r => r.Name == "PASIVO").IsHeading);
@@ -389,8 +389,114 @@ public sealed class AccountingBooksFrontendTests
         Assert.True(balance.HasReport);
         Assert.Null(balance.ErrorMessage);
         Assert.False(balance.HasGroups);
-        Assert.DoesNotContain(balance.Rows, r => r.Kind == BalanceSheetRowKind.Group);
+        Assert.DoesNotContain(balance.Rows, r => r.Kind == StatementRowKind.Group);
         Assert.DoesNotContain("Subtotal USD", SheetText(balance.CreateExcelExport()!), StringComparison.Ordinal);
+    }
+
+    // Estado de resultados
+
+    private static IncomeStatementItem Results(decimal income, decimal expenses)
+    {
+        IReadOnlyList<FinancialStatementLineItem> incomeLines =
+        [
+            Line("4.1.01", "Ventas de mercaderías", "Income", income - 45m),
+            Line("4.2.1", "Intereses ganados", "Income", 45m),
+        ];
+        IReadOnlyList<FinancialStatementLineItem> expenseLines =
+        [
+            Line("5.1.01", "Costo de ventas", "Expense", expenses - 150m),
+            Line("5.2.1", "Publicidad", "Expense", 150m),
+        ];
+        var net = income - expenses;
+        return new IncomeStatementItem(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31), incomeLines, expenseLines,
+            income, expenses, net, net > 0m, net < 0m);
+    }
+
+    private static readonly AccountItem[] ResultsChart =
+    [
+        Account("4", "Ingresos", null),
+        Account("4.1", "Ingresos operacionales", "4"),
+        Account("4.1.01", "Ventas de mercaderías", "4.1"),
+        Account("4.2", "Otros ingresos", "4"),
+        Account("4.2.1", "Intereses ganados", "4.2"),
+        Account("5", "Costos y gastos", null),
+        Account("5.1", "Costo de ventas", "5"),
+        Account("5.1.01", "Costo de ventas", "5.1"),
+        Account("5.2", "Gastos de venta", "5"),
+        Account("5.2.1", "Publicidad", "5.2"),
+    ];
+
+    [Theory]
+    [InlineData(1000, 400, "UTILIDAD DEL EJERCICIO", false)]
+    [InlineData(400, 1000, "PÉRDIDA DEL EJERCICIO", true)]
+    [InlineData(500, 500, "RESULTADO DEL EJERCICIO", false)]
+    public async Task Estado_de_resultados_agrupa_ingresos_y_gastos_y_cierra_con_el_resultado(
+        int income, int expenses, string resultTitle, bool loss)
+    {
+        await HeadlessUi.RunAsync(async () =>
+        {
+            var statement = Results(income, expenses);
+            var api = Api(request => request.RequestUri!.AbsolutePath == "/api/v1/accounts"
+                ? Json(new PagedResult<AccountItem>(ResultsChart, ResultsChart.Length, 1, 100))
+                : Json(statement));
+            var opened = new List<(Guid, DateOnly, DateOnly)>();
+            var results = new IncomeStatementViewModel(new FinancialStatementsApi(api), (id, from, to) => opened.Add((id, from, to)),
+                time: Clock, companyName: Company, chartApi: new AccountingApi(api));
+            var view = new IncomeStatementView { DataContext = results };
+            var window = HeadlessUi.Show(view, 1366, 1400);
+            await HeadlessUi.WaitUntilAsync(() => results.HasReport && !results.IsBusy);
+            HeadlessUi.Render(window);
+
+            Assert.True(results.HasGroups);
+            Assert.True(results.HasCompanyName);
+            Assert.Equal(loss, results.IsLoss);
+            Assert.Equal("Del 01/12/2026 al 31/12/2026", results.RangeSummaryLabel);
+            Assert.Equal(
+                ["Ingresos operacionales", "Otros ingresos", "Costo de ventas", "Gastos de venta"],
+                results.Rows.Where(r => r.Kind == StatementRowKind.Group).Select(r => r.Name));
+            var final = results.Rows[^1];
+            Assert.Equal(resultTitle, final.Name);
+            Assert.Equal(income - expenses, final.Total);
+            Assert.Equal(income, results.Rows.Single(r => r.Name == "TOTAL INGRESOS").Total);
+
+            var advertising = results.Rows.Single(r => r.Name == "Publicidad");
+            results.OpenLedgerCommand.Execute(advertising.Line);
+            Assert.Equal((IdOf("5.2.1"), new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31)), opened.Single());
+
+            var file = results.CreateExcelExport()!;
+            Assert.Equal("estado-de-resultados-20261201-20261231.xlsx", file.FileName);
+            var sheet = SheetText(file);
+            Assert.Contains("ESTADO DE RESULTADOS", sheet, StringComparison.Ordinal);
+            Assert.Contains("Total gastos de venta", sheet, StringComparison.Ordinal);
+            Assert.Contains(resultTitle, sheet, StringComparison.Ordinal);
+
+            var original = AccountingReportSaver.Save;
+            try
+            {
+                AccountingReportSaver.Save = (_, f) => Task.FromResult<string?>(f.FileName);
+                await ExportAsync(view);
+                Assert.Equal("Estado de resultados guardado en estado-de-resultados-20261201-20261231.xlsx.", results.SuccessMessage);
+                view.DataContext = null;
+                await ExportAsync(view);
+            }
+            finally
+            {
+                AccountingReportSaver.Save = original;
+            }
+
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public void Estado_de_resultados_sin_consulta_no_descarga()
+    {
+        var results = new IncomeStatementViewModel(
+            new FinancialStatementsApi(Api(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError))), time: Clock);
+
+        Assert.Null(results.CreateExcelExport());
+        Assert.False(results.HasCompanyName);
+        Assert.False(results.IsLoss);
     }
 
     private static async Task ExportAsync(UserControl view)

@@ -79,7 +79,8 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
     {
         IncomeStatementViewModel? vm = null;
         vm = new(new FinancialStatementsApi(api),
-            openLedger: (accountId, from, to) => OpenAccountingLedger(accountId, from, to, vm!));
+            openLedger: (accountId, from, to) => OpenAccountingLedger(accountId, from, to, vm!),
+            companyName: session.TenantName, chartApi: ChartApi());
         return vm;
     }
 
@@ -90,9 +91,12 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
             openLedger: (accountId, from, to) => OpenAccountingLedger(accountId, from, to, vm!),
             openIncomeStatement: (from, to) => OpenAccountingIncomeStatement(from, to, vm!),
             companyName: session.TenantName,
-            chartApi: session.Can("accounting.accounts.read") ? new AccountingApi(api) : null);
+            chartApi: ChartApi());
         return vm;
     }
+
+    /// <summary>Plan de cuentas para agrupar los estados financieros, solo si el usuario puede leerlo.</summary>
+    private AccountingApi? ChartApi() => session.Can("accounting.accounts.read") ? new AccountingApi(api) : null;
 
     private void OpenAccountingLedger(Guid accountId, DateOnly from, DateOnly to, ViewModelBase backToPage) =>
         OpenShellPage?.Invoke(new GeneralLedgerViewModel(
@@ -108,7 +112,8 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
             openLedger: (accountId, ledgerFrom, ledgerTo) => OpenAccountingLedger(accountId, ledgerFrom, ledgerTo, vm!),
             initialFrom: from,
             initialTo: to,
-            goBack: () => OpenShellPage?.Invoke(backToPage));
+            goBack: () => OpenShellPage?.Invoke(backToPage),
+            companyName: session.TenantName, chartApi: ChartApi());
         OpenShellPage?.Invoke(vm);
     }
 

@@ -64,19 +64,29 @@ public static class AccountingBookExports
     }
 
     public static ReportingExportFile BalanceSheet(
-        string? company, BalanceSheetItem statement, IEnumerable<BalanceSheetRow> layout, bool grouped)
+        string? company, BalanceSheetItem statement, IEnumerable<StatementRow> layout, bool grouped) =>
+        Statement(company, "BALANCE GENERAL", CutOffText(statement.AsOfDate), layout, grouped,
+            $"balance-general-{statement.AsOfDate:yyyyMMdd}.xlsx", "Balance general");
+
+    public static ReportingExportFile IncomeStatement(
+        string? company, IncomeStatementItem statement, IEnumerable<StatementRow> layout, bool grouped) =>
+        Statement(company, "ESTADO DE RESULTADOS", RangeText(statement.From, statement.To), layout, grouped,
+            $"estado-de-resultados-{statement.From:yyyyMMdd}-{statement.To:yyyyMMdd}.xlsx", "Estado de resultados");
+
+    private static ReportingExportFile Statement(
+        string? company, string title, string period, IEnumerable<StatementRow> layout, bool grouped, string fileName, string sheetName)
     {
-        var rows = Heading(company, "BALANCE GENERAL", CutOffText(statement.AsOfDate));
+        var rows = Heading(company, title, period);
         rows.Add(grouped
             ? ["Código", "Cuenta", "Parcial USD", "Subtotal USD", "Total USD"]
             : ["Código", "Cuenta", "Parcial USD", "Total USD"]);
         foreach (var row in layout)
         {
-            var name = row.Indented && row.Kind == BalanceSheetRowKind.Line ? "    " + row.Name : row.Name;
+            var name = row.Indented && row.Kind == StatementRowKind.Line ? "    " + row.Name : row.Name;
             rows.Add(grouped
                 ? [row.Code, name, row.Partial, row.Subtotal, row.Total]
                 : [row.Code, name, row.Partial, row.Total]);
-            if (row.Kind is BalanceSheetRowKind.SectionTotal or BalanceSheetRowKind.GrandTotal)
+            if (row.Kind is StatementRowKind.SectionTotal or StatementRowKind.GrandTotal)
             {
                 rows.Add([]);
             }
@@ -84,7 +94,7 @@ public static class AccountingBookExports
 
         rows.Add([]);
         rows.Add([null, "GERENTE", null, "CONTADOR"]);
-        return ExcelReportWriter.CreateSheet($"balance-general-{statement.AsOfDate:yyyyMMdd}.xlsx", "Balance general", rows);
+        return ExcelReportWriter.CreateSheet(fileName, sheetName, rows);
     }
 
     private static List<IReadOnlyList<object?>> Heading(string? company, string title, string period)
