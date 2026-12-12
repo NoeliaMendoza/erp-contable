@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Carga datos de demostracion para revisar Orvix con la API y PostgreSQL locales en ejecucion.
 #>
@@ -62,58 +62,244 @@ if ('purchases' -notin (Invoke-DemoApi 'tenant/current').enabledFeatures) {
     throw 'La API debe estar conectada a la base PostgreSQL local.'
 }
 
-# Plan de cuentas con grupos para que el balance general separe activo corriente, pasivo corriente, etc.
-# Los grupos no admiten asientos; cada cuenta de la demo cuelga del grupo que le corresponde.
-$accountGroups = @(
-    @{ code = 'DEMO-1'; name = 'Activo'; kind = 'Asset'; normalBalance = 'Debit'; parent = $null }
-    @{ code = 'DEMO-11'; name = 'Activo corriente'; kind = 'Asset'; normalBalance = 'Debit'; parent = 'DEMO-1' }
-    @{ code = 'DEMO-2'; name = 'Pasivo'; kind = 'Liability'; normalBalance = 'Credit'; parent = $null }
-    @{ code = 'DEMO-21'; name = 'Pasivo corriente'; kind = 'Liability'; normalBalance = 'Credit'; parent = 'DEMO-2' }
-    @{ code = 'DEMO-4'; name = 'Ingresos'; kind = 'Income'; normalBalance = 'Credit'; parent = $null }
-    @{ code = 'DEMO-41'; name = 'Ingresos operacionales'; kind = 'Income'; normalBalance = 'Credit'; parent = 'DEMO-4' }
-    @{ code = 'DEMO-5'; name = 'Costos y gastos'; kind = 'Expense'; normalBalance = 'Debit'; parent = $null }
-    @{ code = 'DEMO-51'; name = 'Costo de ventas'; kind = 'Expense'; normalBalance = 'Debit'; parent = 'DEMO-5' }
-)
-$groupIds = @{}
-foreach ($group in $accountGroups) {
-    $parentId = if ($group.parent) { $groupIds[$group.parent] } else { $null }
-    $row = Get-OrCreateDemoRow 'accounts' 'code' @{
-        code = $group.code; name = $group.name; kind = $group.kind; normalBalance = $group.normalBalance
-        parentId = $parentId; allowsPosting = $false
+# Plan de cuentas básico de una empresa comercial ecuatoriana: 1 Activo, 1.1 Activo corriente, 1.1.1 Caja...
+# Cada línea es código|nombre|código anterior de la demo|naturaleza cuando no es la del tipo.
+# Las cuentas con subcuentas son de grupo (sin asientos); las demás reciben movimientos.
+# Las cuentas transitorias (6) y de orden (7) no se cargan: el sistema solo maneja activo, pasivo,
+# patrimonio, ingresos y gastos.
+$chartLines = @'
+1|Activo|DEMO-1
+1.1|Activo corriente|DEMO-11
+1.1.1|Caja
+1.1.2|Caja chica
+1.1.3|Bancos
+1.1.3.1|Banco de Loja cta. cte.
+1.1.3.2|Banco del Pichincha cta. cte.
+1.1.3.3|Banco de Machala cta. ahorros
+1.1.3.4|Banco Andino cta. cte. (demo)|DEMO-1101
+1.1.4|Inversiones financieras temporales
+1.1.5|Mercaderías|DEMO-1103
+1.1.6|Clientes|DEMO-1102
+1.1.7|Cuentas por cobrar
+1.1.8|Documentos por cobrar
+1.1.9|(-) Provisión cuentas incobrables||Credit
+1.1.10|Anticipo de sueldos
+1.1.11|IVA compras
+1.1.12|Anticipo IVA retenido
+1.1.12.1|Anticipo IVA retenido 30 %
+1.1.12.2|Anticipo IVA retenido 70 %
+1.1.12.3|Anticipo IVA retenido 100 %
+1.1.13|Anticipo retención en la fuente
+1.1.13.1|Anticipo retención en la fuente 1 %
+1.1.13.2|Anticipo retención en la fuente 5 %
+1.1.13.3|Anticipo retención en la fuente 8 %
+1.1.14|Crédito tributario
+1.1.15|Anticipo a proveedores
+1.1.16|Inventario de suministros de oficina
+1.1.17|Arriendos pagados por anticipado
+1.1.18|Publicidad pagada por anticipado
+1.2|Propiedades, planta y equipo
+1.2.1|Terrenos
+1.2.2|Edificios
+1.2.3|(-) Depreciación acumulada de edificios||Credit
+1.2.4|Muebles de oficina
+1.2.5|(-) Depreciación acumulada de muebles de oficina||Credit
+1.2.6|Equipos de oficina
+1.2.7|(-) Depreciación acumulada de equipos de oficina||Credit
+1.2.8|Equipos de computación
+1.2.9|(-) Depreciación acumulada de equipos de computación||Credit
+1.2.10|Vehículos
+1.2.11|(-) Depreciación acumulada de vehículos||Credit
+1.3|Otros activos
+1.3.1|Gastos de organización y constitución
+1.3.2|(-) Amortización acumulada de gastos de organización y constitución||Credit
+1.3.3|Mejoras en locales arrendados
+1.3.4|(-) Amortización acumulada de mejoras en locales arrendados||Credit
+2|Pasivo|DEMO-2
+2.1|Pasivo corriente|DEMO-21
+2.1.1|Sueldos por pagar
+2.1.2|Aporte individual al IESS por pagar
+2.1.3|Aporte patronal al IESS por pagar
+2.1.4|Retenciones judiciales
+2.1.5|IVA ventas|DEMO-2102
+2.1.6|IVA retenido por pagar
+2.1.6.1|IVA retenido por pagar 30 %
+2.1.6.2|IVA retenido por pagar 70 %
+2.1.6.3|IVA retenido por pagar 100 %
+2.1.7|Retención en la fuente por pagar
+2.1.7.1|Retención en la fuente por pagar 1 %
+2.1.7.2|Retención en la fuente por pagar 5 %
+2.1.7.3|Retención en la fuente por pagar 8 %
+2.1.7.4|Retención en la fuente por pagar 0,1 %
+2.1.8|ICE por pagar
+2.1.9|Proveedores|DEMO-2101
+2.1.10|Cuentas por pagar
+2.1.11|Documentos por pagar
+2.1.12|Anticipo de clientes
+2.1.13|Préstamos bancarios por pagar
+2.1.14|Provisiones sociales por pagar
+2.1.14.1|Decimotercer sueldo por pagar
+2.1.14.2|Decimocuarto sueldo por pagar
+2.1.14.3|Fondos de reserva por pagar
+2.1.14.4|Vacaciones por pagar
+2.1.15|Utilidad a trabajadores por pagar
+2.1.16|Impuesto a la renta por pagar
+2.2|Pasivo a largo plazo
+2.2.1|Cuentas por pagar largo plazo
+2.2.2|Documentos por pagar largo plazo
+2.2.3|Préstamos bancarios por pagar largo plazo
+2.2.4|Hipotecas por pagar
+2.3|Otros pasivos
+2.3.1|Arriendos cobrados por anticipado
+2.3.2|Seguros cobrados por anticipado
+2.3.3|Intereses cobrados por anticipado
+3|Patrimonio
+3.1|Capital
+3.1.1|Capital social
+3.1.2|Aportes de socios para futuras capitalizaciones
+3.2|Reservas
+3.2.1|Reserva legal
+3.2.2|Reserva estatutaria
+3.2.3|Reserva facultativa
+3.3|Superávit
+3.3.1|Donaciones de capital
+3.4|Resultados
+3.4.1|Utilidad no distribuida de ejercicios anteriores
+3.4.2|Pérdida acumulada de ejercicios anteriores||Debit
+3.4.3|Utilidad del ejercicio
+3.4.4|Pérdida del ejercicio||Debit
+4|Ingresos|DEMO-4
+4.1|Ingresos operacionales|DEMO-41
+4.1.1|Ventas|DEMO-4101
+4.1.2|Servicios prestados
+4.1.3|Utilidad bruta en ventas
+4.1.4|Descuento en compras
+4.1.5|Devolución en compras
+4.2|Ingresos no operacionales
+4.2.1|Intereses ganados
+4.2.2|Comisiones ganadas
+4.2.3|Arriendos ganados
+4.2.4|Utilidad en venta de activos fijos
+4.2.5|Donaciones recibidas
+5|Costos y gastos|DEMO-5
+5.1|Gastos administrativos
+5.1.1|Sueldos
+5.1.2|Bonificación por responsabilidad
+5.1.3|Horas extras
+5.1.4|Aporte patronal al IESS
+5.1.5|Decimotercer sueldo
+5.1.6|Decimocuarto sueldo
+5.1.7|Fondos de reserva
+5.1.8|Vacaciones
+5.1.9|Honorarios profesionales
+5.1.10|Arriendos pagados
+5.1.11|Seguros pagados
+5.1.12|Servicios básicos
+5.1.12.1|Agua potable
+5.1.12.2|Luz eléctrica
+5.1.12.3|Teléfono
+5.1.13|Combustible
+5.1.14|Suministros de oficina
+5.1.15|Materiales de aseo y limpieza
+5.1.16|Viáticos y subsistencias
+5.1.17|Transporte y movilización
+5.1.18|Mantenimiento y reparación de activos fijos
+5.1.19|Pérdida en venta de activos fijos
+5.1.20|Cuentas incobrables
+5.1.21|Depreciación de edificios
+5.1.22|Depreciación de muebles de oficina
+5.1.23|Depreciación de equipos de oficina
+5.1.24|Depreciación de equipos de computación
+5.1.25|Depreciación de vehículos
+5.1.26|Depreciación de maquinaria
+5.1.27|Amortización de marcas
+5.1.28|Amortización de patentes
+5.1.29|Amortización de franquicias
+5.1.30|Amortización de crédito mercantil
+5.1.31|Amortización de derechos de autor
+5.1.32|Amortización de gastos de organización y constitución
+5.1.33|Amortización de mejoras a locales arrendados
+5.2|Gastos de venta
+5.2.1|Comisiones en ventas
+5.2.2|Publicidad
+5.3|Gastos financieros
+5.3.1|Intereses pagados
+5.3.2|Comisiones bancarias
+5.3.3|Servicios bancarios
+5.4|Costo de mercaderías vendidas|DEMO-51
+5.4.1|Costo de ventas|DEMO-5101
+5.4.2|Compras
+5.4.3|Transporte en compras
+5.4.4|Descuento en ventas
+5.4.5|Devolución en ventas
+5.4.6|Pérdida bruta en ventas
+'@ -split "`r?`n" | Where-Object { $_ }
+
+$kinds = @{ '1' = 'Asset'; '2' = 'Liability'; '3' = 'Equity'; '4' = 'Income'; '5' = 'Expense' }
+$balances = @{ Asset = 'Debit'; Liability = 'Credit'; Equity = 'Credit'; Income = 'Credit'; Expense = 'Debit' }
+$chart = foreach ($line in $chartLines) {
+    $code, $name, $legacy, $balance = $line.Split('|')
+    $kind = $kinds[$code.Split('.')[0]]
+    $parent = if ($code.Contains('.')) { $code.Substring(0, $code.LastIndexOf('.')) } else { $null }
+    [pscustomobject]@{
+        code = $code; name = $name; legacy = $legacy; kind = $kind; parent = $parent
+        normalBalance = if ($balance) { $balance } else { $balances[$kind] }
+        allowsPosting = -not ($chartLines | Where-Object { $_.StartsWith("$code.") })
     }
-    $groupIds[$group.code] = $row.id
 }
 
-$postingAccounts = @(
-    @{ function = 'Cash'; code = 'DEMO-1101'; name = 'Caja y bancos demo'; kind = 'Asset'; normalBalance = 'Debit'; group = 'DEMO-11' }
-    @{ function = 'AccountsReceivable'; code = 'DEMO-1102'; name = 'Cuentas por cobrar demo'; kind = 'Asset'; normalBalance = 'Debit'; group = 'DEMO-11' }
-    @{ function = 'Inventory'; code = 'DEMO-1103'; name = 'Mercaderia demo'; kind = 'Asset'; normalBalance = 'Debit'; group = 'DEMO-11' }
-    @{ function = 'AccountsPayable'; code = 'DEMO-2101'; name = 'Cuentas por pagar demo'; kind = 'Liability'; normalBalance = 'Credit'; group = 'DEMO-21' }
-    @{ function = 'VatPayable'; code = 'DEMO-2102'; name = 'IVA por pagar demo'; kind = 'Liability'; normalBalance = 'Credit'; group = 'DEMO-21' }
-    @{ function = 'Revenue'; code = 'DEMO-4101'; name = 'Ventas demo'; kind = 'Income'; normalBalance = 'Credit'; group = 'DEMO-41' }
-    @{ function = 'CostOfGoodsSold'; code = 'DEMO-5101'; name = 'Costo de ventas demo'; kind = 'Expense'; normalBalance = 'Debit'; group = 'DEMO-51' }
-)
-$currentMappings = Invoke-DemoApi 'accounting/posting-accounts'
-foreach ($account in $postingAccounts) {
-    $mapping = $currentMappings | Where-Object function -eq $account.function
-    if ($mapping.accountId) { continue }
-    $row = Get-OrCreateDemoRow 'accounts' 'code' @{
+# Cuentas existentes de la empresa, por código (el API devuelve hasta 100 por página).
+$existing = @{}
+$page = 1
+do {
+    $result = Invoke-DemoApi "accounts?page=$page&pageSize=100"
+    foreach ($row in $result.items) { $existing[$row.code] = $row }
+    $page++
+} while ($result.items.Count -gt 0 -and ($page - 1) * 100 -lt $result.totalCount)
+
+$accountIds = @{}
+$recoded = @{}
+foreach ($account in $chart) {
+    $parentId = if ($account.parent) { $accountIds[$account.parent] } else { $null }
+    $row = $existing[$account.code]
+    $legacyRow = if ($account.legacy) { $existing[$account.legacy] } else { $null }
+    $data = @{
         code = $account.code; name = $account.name; kind = $account.kind; normalBalance = $account.normalBalance
-        parentId = $groupIds[$account.group]; allowsPosting = $true
+        parentId = $parentId; allowsPosting = $account.allowsPosting
     }
-    Invoke-DemoApi "accounting/posting-accounts/$($account.function)" 'Put' @{ accountCode = $row.code } | Out-Null
+    if (-not $row -and $legacyRow) {
+        # Cuenta de una versión anterior de la demo: se recodifica y conserva sus asientos.
+        $row = Invoke-DemoApi "accounts/$($legacyRow.id)" 'Put' $data
+        $recoded[$account.legacy] = $account.code
+    }
+    elseif (-not $row) {
+        $row = Invoke-DemoApi 'accounts' 'Post' $data
+    }
+    elseif ($row.parentId -ne $parentId) {
+        $data.name = $row.name
+        $row = Invoke-DemoApi "accounts/$($row.id)" 'Put' $data
+    }
+    $accountIds[$account.code] = $row.id
 }
 
-# Las cuentas de la demo creadas antes de existir los grupos se mueven a su grupo; las de otros planes no se tocan.
-foreach ($account in $postingAccounts) {
-    $search = [uri]::EscapeDataString($account.code)
-    $row = (Invoke-DemoApi "accounts?search=$search").items | Where-Object code -eq $account.code
-    $groupId = $groupIds[$account.group]
-    if (-not $row -or $row.parentId -eq $groupId) { continue }
-    Invoke-DemoApi "accounts/$($row.id)" 'Put' @{
-        code = $row.code; name = $row.name; kind = $row.kind; normalBalance = $row.normalBalance
-        parentId = $groupId; allowsPosting = $row.allowsPosting
-    } | Out-Null
+# Cuentas que usa Contabilidad para registrar ventas y compras; solo se asignan si faltan.
+$postingAccounts = @{
+    Cash = '1.1.3.4'; AccountsReceivable = '1.1.6'; Inventory = '1.1.5'; VatPurchases = '1.1.11'
+    AccountsPayable = '2.1.9'; VatPayable = '2.1.5'; Revenue = '4.1.1'; CostOfGoodsSold = '5.4.1'
+}
+$currentMappings = Invoke-DemoApi 'accounting/posting-accounts'
+foreach ($function in $postingAccounts.Keys) {
+    $mapping = $currentMappings | Where-Object function -eq $function
+    if ($mapping.accountId) { continue }
+    Invoke-DemoApi "accounting/posting-accounts/$function" 'Put' @{ accountCode = $postingAccounts[$function] } | Out-Null
+}
+
+# La cuenta bancaria de Compras guarda el código de su cuenta contable: se sigue a la recodificación.
+foreach ($legacy in $recoded.Keys) {
+    $updateBank = "UPDATE purchases.bank_accounts SET ledger_account_code = '$($recoded[$legacy])' " +
+        "WHERE tenant_id = '$tenantId' AND ledger_account_code = '$legacy';"
+    $updateBank | docker @compose exec -T postgres sh -c $psql | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudo actualizar la cuenta contable del banco de la demo.' }
 }
 
 $bankName = 'Banco Andino (demo)'
