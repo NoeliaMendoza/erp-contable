@@ -168,6 +168,14 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
             new SaleDetailViewModel(new SalesApi(api), sale.Id, () => OpenShellPage?.Invoke(sales), "Volver a Ventas"));
         return sales;
     }
+    public ReceivablesViewModel SalesReceivables()
+    {
+        var page = new ReceivablesViewModel(new SalesApi(api), session, new(realtime, session.TenantId, "sales"));
+        page.OpenSale = saleId => OpenShellPage?.Invoke(
+            new SaleDetailViewModel(new SalesApi(api), saleId, () => OpenShellPage?.Invoke(page), "Volver a Cartera"));
+        return page;
+    }
+
     public CustomersViewModel Customers() => new(new SalesApi(api), session, new InventoryApi(api));
     public SuppliersViewModel PurchaseSuppliers() => new(new PurchasesApi(api), session);
     public PurchasesViewModel Purchases() => new(new PurchasesApi(api), new InventoryApi(api), session);

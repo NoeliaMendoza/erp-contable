@@ -144,8 +144,31 @@ public sealed record SaleResponse(Guid Id, string Number, string CustomerName, G
 public sealed record ReceivableItem(Guid SaleId, string Number, DateOnly SaleDate, DateOnly DueDate,
     decimal Amount, int DaysOverdue, string Status)
 {
+    private static readonly CultureInfo Ecuador = CultureInfo.GetCultureInfo("es-EC");
+
     public string Display => $"{Number}, vence {DueDate:dd/MM/yyyy}, {Status}: USD {Amount:N2}";
+
+    public bool IsOverdue => DaysOverdue > 0;
+
+    public string SaleDateLabel => SaleDate.ToString("dd/MM/yyyy", Ecuador);
+
+    public string DueDateLabel => DueDate.ToString("dd/MM/yyyy", Ecuador);
+
+    public string DaysLabel => DaysOverdue == 0 ? "Al día" : $"{DaysOverdue} día(s)";
+
+    public string AmountLabel => Amount.ToString("N2", Ecuador);
 }
+
+/// <summary>Cuenta bancaria activa en la que se deposita un cobro.</summary>
+public sealed record CollectionBankAccount(Guid Id, string Name, string LastFour, bool IsActive)
+{
+    public string Label => $"{Name}, terminada en {LastFour}";
+}
+
+public sealed record RegisterSaleCollection(Guid IdempotencyKey, DateOnly Date, decimal Amount, Guid BankAccountId, string Reference);
+
+public sealed record SaleCollectionResult(Guid Id, Guid SaleId, DateOnly Date, decimal Amount, decimal BalanceAfter,
+    Guid BankAccountId, string Reference, Guid JournalEntryId);
 
 public sealed record ReceivablesAging(decimal Current, decimal Days1To30, decimal Days31To60,
     decimal Days61To90, decimal Over90);
@@ -381,6 +404,13 @@ public sealed class SalesApi(ErpApiClient api)
             query += "&to=" + to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         return api.GetAsync<PagedResult<SaleResponse>>(query, ct);
     }
+
+    public Task<SaleCollectionResult> RegisterCollectionAsync(Guid saleId, RegisterSaleCollection request, CancellationToken ct = default) =>
+        api.SendJsonAsync<SaleCollectionResult>(HttpMethod.Post, $"api/v1/sales/{saleId:D}/collections", request, ct);
+
+    /// <summary>Cuentas bancarias activas de la empresa (las mismas de Tesorería).</summary>
+    public Task<List<CollectionBankAccount>> ListCollectionBanksAsync(CancellationToken ct = default) =>
+        api.GetAsync<List<CollectionBankAccount>>("api/v1/purchase-bank-accounts", ct);
 
     public Task<CustomerStatement> GetCustomerStatementAsync(Guid customerId, CancellationToken ct = default) =>
         api.GetAsync<CustomerStatement>($"api/v1/sales/customers/{customerId:D}/statement", ct);

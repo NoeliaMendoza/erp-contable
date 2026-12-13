@@ -123,6 +123,11 @@ public sealed partial class ShellViewModel : ViewModelBase
             {
                 AddEntry(sales, "Ventas", Icon.Cart, pages.Sales);
             }
+
+            if (session.Can("sales.receivables.read") && session.Can("sales.invoices.read") && session.Can("sales.customers.read"))
+            {
+                AddEntry(sales, "Cartera", Icon.Money, pages.SalesReceivables);
+            }
         }
 
         var purchases = AddGroup("Compras", Icon.ShoppingBag);

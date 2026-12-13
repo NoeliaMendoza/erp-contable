@@ -366,6 +366,21 @@ foreach ($example in $examples) {
     Invoke-DemoApi 'sales/confirm' 'Post' $sale | Out-Null
 }
 
+# Venta a credito ya vencida para la pantalla Cartera (facturas vencidas y antiguedad de saldos).
+$overdueCustomer = (Invoke-DemoApi 'customers?search=Academia%20Aurora').items | Select-Object -First 1
+$overdueProduct = (Invoke-DemoApi 'products?search=DEMO-MARCADOR').items | Where-Object sku -eq 'DEMO-MARCADOR' | Select-Object -First 1
+if ($overdueCustomer -and $overdueProduct) {
+    $customerSales = (Invoke-DemoApi "sales?customerId=$($overdueCustomer.id)&pageSize=100").items
+    if (-not ($customerSales | Where-Object { $_.isCredit -and $_.dueDate -and ([datetime]$_.dueDate) -lt $today })) {
+        Invoke-DemoApi 'sales/confirm' 'Post' @{
+            customerId = $overdueCustomer.id; warehouseId = $warehouse.id
+            saleDate = $today.AddDays(-40).ToString('yyyy-MM-dd'); dueDate = $today.AddDays(-10).ToString('yyyy-MM-dd')
+            idempotencyKey = 'orvix:visual-demo:sale:overdue-marcador'; isCredit = $true
+            lines = @(@{ productId = $overdueProduct.id; quantity = 4 })
+        } | Out-Null
+    }
+}
+
 # Articulos con trazabilidad para la pantalla Lotes y series: una compra con dos lotes, uno por vencer,
 # y una compra con tres series; cada uno con una venta que consume parte del ingreso.
 $tracedSupplier = Get-OrCreateDemoRow 'suppliers' 'identificationNumber' @{
