@@ -92,6 +92,7 @@ public sealed partial class ShellViewModel : ViewModelBase
             {
                 AddEntry(inventory, "Existencias", Icon.Document, pages.InventoryStock);
                 AddEntry(inventory, "Lotes y series", Icon.BarcodeScanner, pages.InventoryTraceability);
+                AddEntry(inventory, "Bodegas", Icon.Building, pages.InventoryWarehouses);
             }
 
             if (session.Can("inventory.pricelists.read"))

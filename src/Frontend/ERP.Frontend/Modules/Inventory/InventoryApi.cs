@@ -266,7 +266,18 @@ public sealed record ChangeStatus(bool IsActive);
 public sealed record WarehouseItem(Guid Id, string Code, string Name, bool IsDefault, bool IsActive)
 {
     public string Display => IsDefault ? $"{Name} (principal)" : IsActive ? Name : $"{Name} (inactiva)";
+
+    public string Status => IsActive ? "Activa" : "Inactiva";
+
+    public string ToggleLabel => IsActive ? "Desactivar" : "Activar";
+
+    /// <summary>La bodega principal no se puede desactivar (la API lo rechaza).</summary>
+    public bool CanToggle => !IsDefault || !IsActive;
 }
+
+public sealed record CreateWarehouse(string Code, string Name);
+
+public sealed record RenameWarehouse(string Name);
 
 public sealed record StockItem(
     Guid ProductId,
@@ -630,6 +641,15 @@ public sealed class InventoryApi(ErpApiClient api)
 
     public Task<List<WarehouseItem>> ListWarehousesAsync(CancellationToken ct = default) =>
         api.GetAsync<List<WarehouseItem>>("api/v1/warehouses", ct);
+
+    public Task<WarehouseItem> CreateWarehouseAsync(CreateWarehouse request, CancellationToken ct = default) =>
+        api.SendJsonAsync<WarehouseItem>(HttpMethod.Post, "api/v1/warehouses", request, ct);
+
+    public Task<WarehouseItem> RenameWarehouseAsync(Guid id, RenameWarehouse request, CancellationToken ct = default) =>
+        api.SendJsonAsync<WarehouseItem>(HttpMethod.Put, $"api/v1/warehouses/{id:D}", request, ct);
+
+    public Task<WarehouseItem> SetWarehouseStatusAsync(Guid id, bool isActive, CancellationToken ct = default) =>
+        api.SendJsonAsync<WarehouseItem>(HttpMethod.Patch, $"api/v1/warehouses/{id:D}/status", new ChangeStatus(isActive), ct);
 
     public Task<PagedResult<PhysicalCountItem>> GetPhysicalCountsAsync(
         Guid warehouseId,

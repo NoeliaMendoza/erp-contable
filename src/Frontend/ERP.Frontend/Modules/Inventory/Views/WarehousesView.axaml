@@ -1,0 +1,143 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ERP.Frontend.Modules.Inventory.ViewModels"
+             xmlns:inv="using:ERP.Frontend.Modules.Inventory"
+             xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             xmlns:icons="using:FluentIcons.Avalonia"
+             x:Class="ERP.Frontend.Modules.Inventory.Views.WarehousesView"
+             x:DataType="vm:WarehousesViewModel">
+  <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+    <TextBlock Classes="page-lead"
+               Text="Lugares donde se guarda la mercadería. Cada compra, venta y ajuste mueve existencias en una bodega." />
+
+    <controls:FeedbackBar IsBusy="{Binding IsBusy}"
+                          ErrorMessage="{Binding ErrorMessage}"
+                          SuccessMessage="{Binding SuccessMessage}"
+                          RetryCommand="{Binding LoadCommand}" />
+
+    <TextBlock Classes="section-caption" Text="{Binding Live.ConnectionWarning}"
+               IsVisible="{Binding Live.ConnectionWarning, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+    <controls:ConfirmationDialog IsVisible="{Binding PendingToggle, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                 Title="Cambiar estado"
+                                 Message="{Binding PendingToggle.Code, StringFormat='¿Cambiar el estado de la bodega {0}?'}"
+                                 IsBusy="{Binding IsBusy}"
+                                 ErrorMessage="{Binding ErrorMessage}"
+                                 ConfirmCommand="{Binding ConfirmToggleCommand}"
+                                 CancelCommand="{Binding CancelToggleCommand}" />
+
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSection}">
+      <!-- ═════ Listado ═════ -->
+      <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+          <controls:SearchBox SearchText="{Binding Search, Mode=TwoWay}" PlaceholderText="Buscar por código o nombre"
+                              ClearCommand="{Binding ClearSearchCommand}" />
+          <CheckBox Grid.Column="1" Content="Incluir inactivas" IsChecked="{Binding IncludeInactive}" VerticalAlignment="Center" />
+        </Grid>
+
+        <Border Classes="data-table">
+          <StackPanel>
+            <Border Classes="table-head">
+              <Grid ColumnDefinitions="130,*,110,110,200" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                <TextBlock Text="Código" />
+                <TextBlock Grid.Column="1" Text="Nombre" />
+                <TextBlock Grid.Column="2" Text="Tipo" />
+                <TextBlock Grid.Column="3" Text="Estado" />
+                <TextBlock Grid.Column="4" Text="Acciones" TextAlignment="Right" IsVisible="{Binding CanWrite}" />
+              </Grid>
+            </Border>
+            <StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" Margin="24,36"
+                        Spacing="{StaticResource ErpSpacingSmall}">
+              <icons:FluentIcon Icon="Building" Classes="empty-glyph" />
+              <TextBlock Classes="section-title" Text="No hay bodegas para mostrar" TextAlignment="Center" />
+              <TextBlock Classes="section-caption" TextAlignment="Center"
+                         Text="Cambie la búsqueda o marque «Incluir inactivas»." />
+            </StackPanel>
+            <ItemsControl ItemsSource="{Binding WarehousesPage.Items}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="inv:WarehouseItem">
+                  <Border Classes="table-row">
+                    <Grid ColumnDefinitions="130,*,110,110,200" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                      <TextBlock Classes="cell-code" Text="{Binding Code}" ToolTip.Tip="{Binding Code}" />
+                      <TextBlock Grid.Column="1" Classes="cell" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" />
+                      <TextBlock Grid.Column="2" Classes="cell" Text="Principal" IsVisible="{Binding IsDefault}" />
+                      <TextBlock Grid.Column="2" Classes="cell" Text="Secundaria" IsVisible="{Binding !IsDefault}" />
+                      <Border Grid.Column="3" Classes="status-pill" Classes.positive="{Binding IsActive}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <Ellipse />
+                          <TextBlock Text="{Binding Status}" />
+                        </StackPanel>
+                      </Border>
+                      <StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="2"
+                                  VerticalAlignment="Center"
+                                  IsVisible="{Binding $parent[UserControl].((vm:WarehousesViewModel)DataContext).CanWrite}">
+                        <Button Classes="row-action" CommandParameter="{Binding}" ToolTip.Tip="Editar bodega"
+                                AutomationProperties.Name="Editar bodega"
+                                Command="{Binding $parent[UserControl].((vm:WarehousesViewModel)DataContext).EditCommand}">
+                          <StackPanel Classes="button-content" Spacing="6">
+                            <icons:FluentIcon Icon="Edit" />
+                            <TextBlock Text="Editar" />
+                          </StackPanel>
+                        </Button>
+                        <Button Classes="row-action neutral" Content="{Binding ToggleLabel}" CommandParameter="{Binding}"
+                                IsVisible="{Binding CanToggle}"
+                                Command="{Binding $parent[UserControl].((vm:WarehousesViewModel)DataContext).AskToggleCommand}" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <DockPanel>
+          <controls:PaginationBar DockPanel.Dock="Right" CurrentPage="{Binding WarehousesPage.Page}" TotalPages="{Binding WarehousesPage.TotalPages}"
+                                  CanGoPrevious="{Binding WarehousesPage.CanGoPrevious}" CanGoNext="{Binding WarehousesPage.CanGoNext}"
+                                  PreviousCommand="{Binding WarehousesPage.PreviousCommand}" NextCommand="{Binding WarehousesPage.NextCommand}" />
+          <TextBlock Classes="count-caption" Text="{Binding CountLabel}" IsVisible="{Binding !IsEmpty}" />
+        </DockPanel>
+      </StackPanel>
+
+      <!-- ═════ Formulario lateral ═════ -->
+      <Border Grid.Column="1" Classes="form-card" Width="{StaticResource ErpSideFormWidth}" VerticalAlignment="Top"
+              IsVisible="{Binding CanWrite}">
+        <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section-title" Text="{Binding FormTitle}" />
+            <TextBlock Classes="section-caption" Text="Complete los datos y guarde. Puede editar una existente desde la lista." />
+          </StackPanel>
+          <controls:FormField Label="Código" ErrorMessage="{Binding CodeError}">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding Code}" PlaceholderText="Ej.: NORTE" IsEnabled="{Binding CanEditCode}"
+                       AutomationProperties.Name="Código de bodega" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Label="Nombre" ErrorMessage="{Binding NameError}">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding Name}" PlaceholderText="Ej.: Bodega norte" AutomationProperties.Name="Nombre de bodega" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <Border Classes="hint-box">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource ErpSpacingSmall}">
+              <icons:FluentIcon Icon="Info" VerticalAlignment="Top" Margin="0,1,0,0" />
+              <TextBlock Grid.Column="1"
+                         Text="El código se guarda en mayúsculas, es único y no cambia después. La bodega principal no se puede desactivar." />
+            </Grid>
+          </Border>
+          <Border Classes="form-footer">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="{StaticResource ErpSpacingSmall}">
+              <Button Classes="secondary" Content="Cancelar" Command="{Binding NewWarehouseCommand}" IsVisible="{Binding IsEditing}" />
+              <Button Classes="primary" Command="{Binding SaveCommand}" IsDefault="True">
+                <StackPanel Classes="button-content">
+                  <icons:FluentIcon Icon="Save" />
+                  <TextBlock Text="Guardar" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </StackPanel>
+</UserControl>

@@ -310,6 +310,10 @@ if (-not $bank) {
 }
 
 $warehouse = Invoke-DemoApi 'warehouses' | Where-Object isDefault | Select-Object -First 1
+# Segunda bodega para la pantalla Bodegas y los filtros por bodega.
+if (-not (Invoke-DemoApi 'warehouses' | Where-Object code -eq 'NORTE')) {
+    Invoke-DemoApi 'warehouses' 'Post' @{ code = 'NORTE'; name = 'Bodega norte (demo)' } | Out-Null
+}
 $unit = (Invoke-DemoApi 'units?search=UND').items | Where-Object code -eq 'UND' | Select-Object -First 1
 if (-not $warehouse -or -not $unit) { throw 'Falta la bodega principal o la unidad UND. Ejecute primero el arranque local.' }
 
