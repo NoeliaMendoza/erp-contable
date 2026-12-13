@@ -13,7 +13,8 @@ public sealed record ReportingExportData(
     IReadOnlyList<SalesReportItem> Sales,
     IReadOnlyList<StockItem> LowStock,
     IReadOnlyList<JournalEntryReportItem> Journal,
-    IReadOnlyList<LedgerReportItem> Ledger);
+    IReadOnlyList<LedgerReportItem> Ledger,
+    string? CompanyName = null);
 
 public sealed record ReportingExportFile(string FileName, byte[] Content);
 
@@ -97,18 +98,32 @@ public static class ExcelReportWriter
         var rows = new List<IReadOnlyList<ExportCell>>
         {
             Cells("Reporte Orvix", $"Periodo: {data.From:dd/MM/yyyy} - {data.To:dd/MM/yyyy}"),
-            Array.Empty<ExportCell>(),
-            Cells("Ventas por fecha", "Numero", "Cliente", "Estado", "Total USD"),
         };
+
+        // La empresa activa identifica el archivo cuando se comparte fuera de Orvix.
+        if (!string.IsNullOrWhiteSpace(data.CompanyName))
+        {
+            rows.Add(Cells("Empresa", data.CompanyName));
+        }
+
+        rows.AddRange(
+        [
+            Array.Empty<ExportCell>(),
+            // Cada sección lleva su título en una fila propia; los encabezados quedan alineados con los datos.
+            Cells("Ventas por fecha"),
+            Cells("Fecha", "Numero", "Cliente", "Estado", "Total USD"),
+        ]);
 
         rows.AddRange(data.Sales.Select(s =>
             Cells(s.SaleDateLabel, s.Number, s.CustomerName, s.StatusLabel, Number(s.Total))));
         rows.Add(Array.Empty<ExportCell>());
-        rows.Add(Cells("Existencias bajo minimo", "SKU", "Articulo", "Existencia", "Minimo", "Valor USD"));
+        rows.Add(Cells("Existencias bajo minimo"));
+        rows.Add(Cells("SKU", "Articulo", "Existencia", "Minimo", "Valor USD"));
         rows.AddRange(data.LowStock.Select(item =>
             Cells(item.Sku, item.Name, item.QuantityLabel, item.MinimumLabel, Number(item.TotalValue))));
         rows.Add(Array.Empty<ExportCell>());
-        rows.Add(Cells("Libro diario", "Fecha", "Descripcion", "Origen", "Estado", "Debe USD", "Haber USD"));
+        rows.Add(Cells("Libro diario"));
+        rows.Add(Cells("Fecha", "Descripcion", "Origen", "Estado", "Debe USD", "Haber USD"));
         foreach (var entry in data.Journal)
         {
             rows.Add(Cells(entry.DateLabel, entry.Description, entry.SourceLabel, entry.StatusLabel,
@@ -116,7 +131,8 @@ public static class ExcelReportWriter
         }
 
         rows.Add(Array.Empty<ExportCell>());
-        rows.Add(Cells("Libro mayor", "Cuenta", "Debe USD", "Haber USD", "Saldo USD"));
+        rows.Add(Cells("Libro mayor"));
+        rows.Add(Cells("Codigo", "Cuenta", "Debe USD", "Haber USD", "Saldo USD"));
         rows.AddRange(data.Ledger.Select(item =>
             Cells(item.AccountCode, item.AccountName, Number(item.Debit), Number(item.Credit),
                 Number(decimal.Abs(item.Debit - item.Credit)))));

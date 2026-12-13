@@ -48,7 +48,8 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
 
     public ReportingDashboardViewModel ReportingDashboard() =>
         new(new SalesApi(api), new InventoryApi(api), new JournalReportApi(api),
-            new InventoryLiveRefresh(realtime, session.TenantId, "sales", "purchases", "inventory"));
+            new InventoryLiveRefresh(realtime, session.TenantId, "sales", "purchases", "inventory"),
+            companyName: session.TenantName);
 
     public AtsPreviewViewModel AtsPreview() => new(new AtsApi(api));
 
