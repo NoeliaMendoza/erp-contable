@@ -64,7 +64,13 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
     // Contabilidad (Romero)
     public AccountsViewModel AccountingAccounts() => new(new AccountingApi(api), session);
 
-    public JournalViewModel AccountingJournal() => new(new JournalApi(api));
+    public JournalViewModel AccountingJournal()
+    {
+        JournalViewModel? page = null;
+        page = new JournalViewModel(new JournalApi(api), new GeneralLedgerApi(api), session, saleId => OpenShellPage?.Invoke(
+            new SaleDetailViewModel(new SalesApi(api), saleId, () => OpenShellPage?.Invoke(page!), "Volver a Libro diario")));
+        return page;
+    }
 
     public GeneralLedgerViewModel AccountingGeneralLedger() =>
         new(new GeneralLedgerApi(api), new JournalApi(api), new AccountingApi(api), session,

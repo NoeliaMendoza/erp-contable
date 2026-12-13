@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ERP.Frontend.Modules.Reporting;
 using ERP.Frontend.Shared.Mvvm;
+using ERP.Frontend.Shared.Session;
 
 namespace ERP.Frontend.Modules.Accounting.ViewModels;
 
@@ -14,12 +15,30 @@ public sealed partial class JournalViewModel : ViewModelBase
 {
     private const int PageSize = 20;
     private readonly JournalApi _api;
+    private readonly GeneralLedgerApi? _sources;
+    private readonly bool _canReadSales;
+    private readonly bool _canReadPurchases;
 
-    public JournalViewModel(JournalApi api)
+    public JournalViewModel(JournalApi api, GeneralLedgerApi? sources = null, SessionState? session = null,
+        Action<Guid>? openSale = null)
     {
         _api = api;
+        OpenSale = openSale;
+        _sources = sources;
+        _canReadSales = session?.Can("sales.invoices.read") ?? false;
+        _canReadPurchases = sources is not null && (session?.Can("purchases.documents.read") ?? false);
         _ = LoadCommand.ExecuteAsync(null);
     }
+
+    /// <summary>Abre el detalle de la venta que originó un asiento (lo asigna el shell para volver al libro).</summary>
+    public Action<Guid>? OpenSale { get; }
+
+    /// <summary>Resumen del documento de origen consultado desde una partida (compra o asiento original).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSource))]
+    public partial JournalSourceSummary? Source { get; private set; }
+
+    public bool HasSource => Source is not null;
 
     public ObservableCollection<JournalEntryItem> Entries { get; } = [];
 
@@ -141,7 +160,7 @@ public sealed partial class JournalViewModel : ViewModelBase
                 var entry = result.Items[i];
                 Entries.Add(entry);
                 // El servidor entrega del más reciente al más antiguo: la partida 1 es la más antigua del rango.
-                BookEntries.Add(new JournalBookEntry(result.TotalCount - (firstIndex + i), entry));
+                BookEntries.Add(new JournalBookEntry(result.TotalCount - (firstIndex + i), entry, SourceActionFor(entry)));
             }
 
             TotalCount = result.TotalCount;
@@ -199,10 +218,84 @@ public sealed partial class JournalViewModel : ViewModelBase
     }
 
     private static DateOnly? AsDate(DateTime? value) => value is { } date ? DateOnly.FromDateTime(date) : null;
+
+    /// <summary>Texto del botón que lleva al documento de origen, o null si no hay a dónde ir o falta el permiso.</summary>
+    private string? SourceActionFor(JournalEntryItem entry) => (entry.SourceModule, entry.SourceDocumentType) switch
+    {
+        ("sales", "sale") when _canReadSales && OpenSale is not null => "Ver venta",
+        ("purchases", "receipt") when _canReadPurchases => "Ver compra",
+        (_, "reversal" or "partial-reversal") => "Ver asiento original",
+        _ => null,
+    };
+
+    [RelayCommand]
+    private async Task OpenSourceAsync(JournalBookEntry? book)
+    {
+        if (book is null || IsBusy)
+        {
+            return;
+        }
+
+        var entry = book.Entry;
+        Source = null;
+        switch (entry.SourceDocumentType)
+        {
+            case "sale" when entry.SourceModule == "sales" && OpenSale is not null:
+                OpenSale(entry.SourceDocumentId);
+                return;
+            case "receipt" when entry.SourceModule == "purchases" && _sources is not null:
+                await RunAsync(async () =>
+                {
+                    var purchase = await _sources.GetPurchaseSourceAsync(entry.SourceDocumentId);
+                    Source = new JournalSourceSummary($"Compra {purchase.Number}", book.NumberLabel,
+                    [
+                        ("Proveedor", purchase.SupplierName),
+                        ("Fecha", purchase.PurchaseDate.ToString("dd/MM/yyyy", AccountingClock.EcuadorCulture)),
+                        ("Estado", purchase.Status switch
+                        {
+                            "Confirmed" => "Confirmada",
+                            "Draft" => "Borrador",
+                            "Cancelled" => "Anulada",
+                            _ => purchase.Status,
+                        }),
+                        ("Total", $"USD {purchase.TotalCost.ToString("N2", AccountingClock.EcuadorCulture)}"),
+                    ]);
+                });
+                return;
+            case "reversal" or "partial-reversal":
+                await RunAsync(async () =>
+                {
+                    var original = await _api.GetAsync(entry.SourceDocumentId);
+                    Source = new JournalSourceSummary("Asiento original", book.NumberLabel,
+                    [
+                        ("Fecha", original.DateLabel),
+                        ("Detalle", original.Description),
+                        ("Origen", original.OriginLabel),
+                        ("Total", $"USD {original.TotalDebit.ToString("N2", AccountingClock.EcuadorCulture)}"),
+                    ]);
+                });
+                return;
+        }
+    }
+
+    [RelayCommand]
+    private void CloseSource() => Source = null;
 }
 
-/// <summary>Un asiento con su número correlativo de partida dentro del rango consultado.</summary>
-public sealed record JournalBookEntry(int Number, JournalEntryItem Entry)
+/// <summary>Resumen de solo lectura del documento que originó una partida.</summary>
+public sealed record JournalSourceSummary(string Title, string FromLabel, IReadOnlyList<(string Label, string Value)> Fields)
 {
+    public string Caption => $"Origen de la {FromLabel.ToLowerInvariant()}";
+
+    public IReadOnlyList<JournalSourceField> Rows => Fields.Select(f => new JournalSourceField(f.Label, f.Value)).ToList();
+}
+
+public sealed record JournalSourceField(string Label, string Value);
+
+/// <summary>Un asiento con su número correlativo de partida dentro del rango consultado.</summary>
+public sealed record JournalBookEntry(int Number, JournalEntryItem Entry, string? SourceAction = null)
+{
+    public bool HasSourceAction => SourceAction is not null;
+
     public string NumberLabel => $"Partida {Number}";
 }

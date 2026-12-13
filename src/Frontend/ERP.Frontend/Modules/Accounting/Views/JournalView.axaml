@@ -51,6 +51,39 @@
                  Text="Amplíe el rango de fechas. Las partidas se generan al confirmar compras, ventas y otros documentos." />
     </StackPanel>
 
+    <!-- Documento de origen consultado desde una partida -->
+    <Border x:Name="SourcePanel" Classes="form-card" IsVisible="{Binding HasSource}">
+      <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section-title" Text="{Binding Source.Title, FallbackValue=''}" />
+            <TextBlock Classes="section-caption" Text="{Binding Source.Caption, FallbackValue=''}" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="icon-button" Command="{Binding CloseSourceCommand}" VerticalAlignment="Top"
+                  ToolTip.Tip="Cerrar" AutomationProperties.Name="Cerrar documento de origen">
+            <icons:FluentIcon Icon="Dismiss" />
+          </Button>
+        </Grid>
+        <ItemsControl ItemsSource="{Binding Source.Rows, FallbackValue={x:Null}}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <UniformGrid Columns="4" ColumnSpacing="{StaticResource ErpSpacingSmall}" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:JournalSourceField">
+              <Border Classes="period-submetric">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="operations-metric-label" Text="{Binding Label}" />
+                  <TextBlock Classes="cell-primary" Text="{Binding Value}" TextWrapping="Wrap" ToolTip.Tip="{Binding Value}" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
+
     <!-- Libro diario -->
     <Border Classes="data-table" IsVisible="{Binding !IsEmpty}">
       <StackPanel>
@@ -80,6 +113,10 @@
                     </Border>
                     <Border Grid.Column="1" Classes="book-cell ruled">
                       <DockPanel>
+                        <Button DockPanel.Dock="Right" Classes="row-action neutral" VerticalAlignment="Center" Margin="6,0,0,0"
+                                Content="{Binding SourceAction}" IsVisible="{Binding HasSourceAction}" CommandParameter="{Binding}"
+                                AutomationProperties.Name="{Binding SourceAction, StringFormat='{}{0} de la partida'}"
+                                Command="{Binding $parent[UserControl].((vm:JournalViewModel)DataContext).OpenSourceCommand}" />
                         <Border DockPanel.Dock="Right" Classes="status-pill warning" VerticalAlignment="Center"
                                 IsVisible="{Binding Entry.IsReversed}">
                           <StackPanel Orientation="Horizontal" Spacing="5">
