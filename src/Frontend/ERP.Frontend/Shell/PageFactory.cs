@@ -148,6 +148,15 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
     public StockViewModel InventoryStock() => new(InventoryData(), session.Can("inventory.movements.register"),
         live: new(realtime, session.TenantId));
 
+    public TraceabilityViewModel InventoryTraceability()
+    {
+        var page = new TraceabilityViewModel(InventoryData(), session, session.TenantId is { } tenantId ? api.ForTenant(tenantId) : api,
+            new(realtime, session.TenantId));
+        page.OpenSale = saleId => OpenShellPage?.Invoke(
+            new SaleDetailViewModel(new SalesApi(api), saleId, () => OpenShellPage?.Invoke(page), "Volver a Lotes y series"));
+        return page;
+    }
+
     private InventoryApi InventoryData() => new(session.TenantId is { } tenantId ? api.ForTenant(tenantId) : api);
 
     public SalesViewModel Sales()

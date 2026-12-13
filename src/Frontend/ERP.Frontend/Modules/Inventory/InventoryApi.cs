@@ -462,6 +462,90 @@ public sealed record Kardex(
     decimal AverageCost,
     PagedResult<KardexEntry> Entries);
 
+/// <summary>Saldo de un lote en una bodega, con su vencimiento y valor.</summary>
+public sealed record StockLotItem(
+    Guid Id,
+    Guid WarehouseId,
+    Guid ProductId,
+    string LotCode,
+    DateOnly ExpirationDate,
+    decimal QuantityOnHand,
+    bool IsExpired,
+    decimal ReceiptUnitCost,
+    decimal WarehouseAverageCost,
+    decimal TotalValue)
+{
+    /// <summary>Días antes del vencimiento en los que el lote se marca «Por vencer».</summary>
+    public const int ExpiringSoonDays = 30;
+
+    public DateOnly AsOfDate { get; init; } = DateOnly.FromDateTime(DateTime.Today);
+
+    public bool IsExpiringSoon => !IsExpired && ExpirationDate <= AsOfDate.AddDays(ExpiringSoonDays);
+
+    public bool IsCurrent => !IsExpired && !IsExpiringSoon;
+
+    public string StatusLabel => IsExpired ? "Vencido" : IsExpiringSoon ? "Por vencer" : "Vigente";
+
+    public string ExpirationLabel => ExpirationDate.ToString("dd/MM/yyyy", InventoryFormats.Ecuador);
+
+    public string QuantityLabel => QuantityOnHand.ToString("#,##0.####", InventoryFormats.Ecuador);
+
+    public string CostLabel => ReceiptUnitCost.ToString("N4", InventoryFormats.Ecuador);
+
+    public string ValueLabel => TotalValue.ToString("N2", InventoryFormats.Ecuador);
+}
+
+public sealed record ProductLots(
+    Guid ProductId,
+    string Sku,
+    string Name,
+    string UnitCode,
+    string TrackingMode,
+    WarehouseItem Warehouse,
+    DateOnly AsOfDate,
+    decimal WarehouseAverageCost,
+    IReadOnlyList<StockLotItem> Lots);
+
+/// <summary>Serie registrada de un artículo, con su bodega y estado.</summary>
+public sealed record ProductSerialItem(
+    Guid Id,
+    Guid ProductId,
+    Guid WarehouseId,
+    string WarehouseCode,
+    string WarehouseName,
+    string SerialNumber,
+    string Status,
+    decimal ReceiptUnitCost,
+    decimal WarehouseAverageCost)
+{
+    public bool IsAvailable => Status == "Available";
+
+    public string StatusLabel => Status switch
+    {
+        "Available" => "Disponible",
+        "Sold" => "Vendida",
+        "ReturnedToSupplier" => "Devuelta al proveedor",
+        _ => Status,
+    };
+
+    public string CostLabel => ReceiptUnitCost.ToString("N4", InventoryFormats.Ecuador);
+}
+
+public sealed record ProductSerials(
+    Guid ProductId,
+    string Sku,
+    string Name,
+    string UnitCode,
+    string TrackingMode,
+    WarehouseItem? Warehouse,
+    IReadOnlyList<ProductSerialItem> Serials);
+
+/// <summary>Formato es-EC para montos y cantidades de Inventario.</summary>
+internal static class InventoryFormats
+{
+    public static readonly System.Globalization.CultureInfo Ecuador = System.Globalization.CultureInfo.GetCultureInfo("es-EC");
+}
+
 /// <summary>Cliente del catálogo de Inventario. Usa el cliente HTTP común (sesión, empresa y errores).</summary>
 public sealed class InventoryApi(ErpApiClient api)
 {
@@ -603,6 +687,21 @@ public sealed class InventoryApi(ErpApiClient api)
         }
 
         return api.GetAsync<Kardex>(query, ct);
+    }
+
+    public Task<ProductLots> GetLotsAsync(Guid productId, Guid? warehouseId, bool onlyAvailable, CancellationToken ct = default) =>
+        api.GetAsync<ProductLots>(
+            $"api/v1/products/{productId:D}/lots?onlyAvailable={(onlyAvailable ? "true" : "false")}{WarehouseQuery(warehouseId)}", ct);
+
+    public Task<ProductSerials> GetSerialsAsync(Guid productId, Guid? warehouseId, string? status, CancellationToken ct = default)
+    {
+        var query = $"api/v1/products/{productId:D}/serials?{WarehouseQuery(warehouseId).TrimStart('&')}";
+        if (!string.IsNullOrEmpty(status))
+        {
+            query += $"&status={Uri.EscapeDataString(status)}";
+        }
+
+        return api.GetAsync<ProductSerials>(query, ct);
     }
 
     public Task<AvailableSerials> GetAvailableSerialsAsync(Guid productId, Guid warehouseId) =>

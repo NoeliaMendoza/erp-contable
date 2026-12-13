@@ -1,0 +1,247 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ERP.Frontend.Modules.Inventory.ViewModels"
+             xmlns:inv="using:ERP.Frontend.Modules.Inventory"
+             xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             xmlns:icons="using:FluentIcons.Avalonia"
+             x:Class="ERP.Frontend.Modules.Inventory.Views.TraceabilityView"
+             x:DataType="vm:TraceabilityViewModel">
+  <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+    <TextBlock Classes="page-lead"
+               Text="Saldos por lote y por serie, vencimientos y el recorrido de cada uno por compras, ventas, devoluciones y ajustes." />
+
+    <controls:FeedbackBar IsBusy="{Binding IsBusy}"
+                          ErrorMessage="{Binding ErrorMessage}"
+                          RetryCommand="{Binding LoadCommand}" />
+
+    <TextBlock Classes="section-caption" Text="{Binding Live.ConnectionWarning}"
+               IsVisible="{Binding Live.ConnectionWarning, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSection}">
+      <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+        <!-- Sin artículos con trazabilidad -->
+        <Border Classes="data-table" IsVisible="{Binding ShowNoProducts}">
+          <StackPanel HorizontalAlignment="Center" Margin="24,36" Spacing="{StaticResource ErpSpacingSmall}">
+            <icons:FluentIcon Icon="BoxMultiple" Classes="empty-glyph" />
+            <TextBlock Classes="section-title" Text="No hay artículos con lote o serie" TextAlignment="Center" />
+            <TextBlock Classes="section-caption" TextAlignment="Center"
+                       Text="Active el control por lote o por serie en la ficha del producto para verlo aquí." />
+          </StackPanel>
+        </Border>
+
+        <!-- ═════ Lotes ═════ -->
+        <StackPanel Spacing="{StaticResource ErpSpacingMedium}" IsVisible="{Binding IsLotProduct}">
+          <Border Classes="data-table">
+            <StackPanel>
+              <Border Classes="table-head">
+                <Grid ColumnDefinitions="*,100,110,95,95,105,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                  <TextBlock Text="Lote" />
+                  <TextBlock Grid.Column="1" Text="Vence" />
+                  <TextBlock Grid.Column="2" Text="Estado" />
+                  <TextBlock Grid.Column="3" Text="Existencia" TextAlignment="Right" />
+                  <TextBlock Grid.Column="4" Text="Costo" TextAlignment="Right" />
+                  <TextBlock Grid.Column="5" Text="Valor USD" TextAlignment="Right" />
+                  <TextBlock Grid.Column="6" Text="Acciones" Width="120" TextAlignment="Right" />
+                </Grid>
+              </Border>
+              <StackPanel IsVisible="{Binding ShowLotsEmpty}" HorizontalAlignment="Center" Margin="24,36"
+                          Spacing="{StaticResource ErpSpacingSmall}">
+                <icons:FluentIcon Icon="BoxMultiple" Classes="empty-glyph" />
+                <TextBlock Classes="section-title" Text="Sin lotes en esta bodega" TextAlignment="Center" />
+                <TextBlock Classes="section-caption" TextAlignment="Center"
+                           Text="Pruebe con otra bodega o quite «Solo con existencia» para ver los lotes agotados." />
+              </StackPanel>
+              <ItemsControl ItemsSource="{Binding LotsPage.Items}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="inv:StockLotItem">
+                    <Border Classes="table-row">
+                      <Grid ColumnDefinitions="*,100,110,95,95,105,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                        <TextBlock Classes="cell-code" Text="{Binding LotCode}" ToolTip.Tip="{Binding LotCode}" />
+                        <TextBlock Grid.Column="1" Classes="cell" Text="{Binding ExpirationLabel}" />
+                        <Border Grid.Column="2" Classes="status-pill" Classes.positive="{Binding IsCurrent}"
+                                Classes.warning="{Binding !IsCurrent}">
+                          <StackPanel Orientation="Horizontal" Spacing="5">
+                            <Ellipse />
+                            <TextBlock Text="{Binding StatusLabel}" />
+                          </StackPanel>
+                        </Border>
+                        <TextBlock Grid.Column="3" Classes="cell" Text="{Binding QuantityLabel}" TextAlignment="Right" />
+                        <TextBlock Grid.Column="4" Classes="cell" Text="{Binding CostLabel}" TextAlignment="Right" />
+                        <TextBlock Grid.Column="5" Classes="cell" Text="{Binding ValueLabel}" TextAlignment="Right" />
+                        <Button Grid.Column="6" Width="120" HorizontalAlignment="Right" Classes="row-action"
+                                CommandParameter="{Binding}" AutomationProperties.Name="Ver recorrido del lote"
+                                Command="{Binding $parent[UserControl].((vm:TraceabilityViewModel)DataContext).TraceLotCommand}">
+                          <StackPanel Classes="button-content" Spacing="6">
+                            <icons:FluentIcon Icon="History" />
+                            <TextBlock Text="Recorrido" />
+                          </StackPanel>
+                        </Button>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+          <DockPanel>
+            <controls:PaginationBar DockPanel.Dock="Right" CurrentPage="{Binding LotsPage.Page}" TotalPages="{Binding LotsPage.TotalPages}"
+                                    CanGoPrevious="{Binding LotsPage.CanGoPrevious}" CanGoNext="{Binding LotsPage.CanGoNext}"
+                                    PreviousCommand="{Binding LotsPage.PreviousCommand}" NextCommand="{Binding LotsPage.NextCommand}" />
+            <TextBlock Classes="count-caption" Text="{Binding LotsSummary}" />
+          </DockPanel>
+        </StackPanel>
+
+        <!-- ═════ Series ═════ -->
+        <StackPanel Spacing="{StaticResource ErpSpacingMedium}" IsVisible="{Binding IsSerialProduct}">
+          <Border Classes="data-table">
+            <StackPanel>
+              <Border Classes="table-head">
+                <Grid ColumnDefinitions="*,*,150,100,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                  <TextBlock Text="Serie" />
+                  <TextBlock Grid.Column="1" Text="Bodega" />
+                  <TextBlock Grid.Column="2" Text="Estado" />
+                  <TextBlock Grid.Column="3" Text="Costo" TextAlignment="Right" />
+                  <TextBlock Grid.Column="4" Text="Acciones" Width="120" TextAlignment="Right" />
+                </Grid>
+              </Border>
+              <StackPanel IsVisible="{Binding ShowSerialsEmpty}" HorizontalAlignment="Center" Margin="24,36"
+                          Spacing="{StaticResource ErpSpacingSmall}">
+                <icons:FluentIcon Icon="BoxMultiple" Classes="empty-glyph" />
+                <TextBlock Classes="section-title" Text="Sin series registradas" TextAlignment="Center" />
+                <TextBlock Classes="section-caption" TextAlignment="Center"
+                           Text="Pruebe con otra bodega o quite «Solo con existencia» para ver las vendidas." />
+              </StackPanel>
+              <ItemsControl ItemsSource="{Binding SerialsPage.Items}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="inv:ProductSerialItem">
+                    <Border Classes="table-row">
+                      <Grid ColumnDefinitions="*,*,150,100,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                        <TextBlock Classes="cell-code" Text="{Binding SerialNumber}" ToolTip.Tip="{Binding SerialNumber}" />
+                        <TextBlock Grid.Column="1" Classes="cell" Text="{Binding WarehouseName}" ToolTip.Tip="{Binding WarehouseName}" />
+                        <Border Grid.Column="2" Classes="status-pill" Classes.positive="{Binding IsAvailable}">
+                          <StackPanel Orientation="Horizontal" Spacing="5">
+                            <Ellipse />
+                            <TextBlock Text="{Binding StatusLabel}" />
+                          </StackPanel>
+                        </Border>
+                        <TextBlock Grid.Column="3" Classes="cell" Text="{Binding CostLabel}" TextAlignment="Right" />
+                        <Button Grid.Column="4" Width="120" HorizontalAlignment="Right" Classes="row-action"
+                                CommandParameter="{Binding}" AutomationProperties.Name="Ver recorrido de la serie"
+                                Command="{Binding $parent[UserControl].((vm:TraceabilityViewModel)DataContext).TraceSerialCommand}">
+                          <StackPanel Classes="button-content" Spacing="6">
+                            <icons:FluentIcon Icon="History" />
+                            <TextBlock Text="Recorrido" />
+                          </StackPanel>
+                        </Button>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+          <DockPanel>
+            <controls:PaginationBar DockPanel.Dock="Right" CurrentPage="{Binding SerialsPage.Page}" TotalPages="{Binding SerialsPage.TotalPages}"
+                                    CanGoPrevious="{Binding SerialsPage.CanGoPrevious}" CanGoNext="{Binding SerialsPage.CanGoNext}"
+                                    PreviousCommand="{Binding SerialsPage.PreviousCommand}" NextCommand="{Binding SerialsPage.NextCommand}" />
+            <TextBlock Classes="count-caption" Text="{Binding SerialsSummary}" />
+          </DockPanel>
+        </StackPanel>
+
+        <!-- ═════ Recorrido ═════ -->
+        <StackPanel Spacing="{StaticResource ErpSpacingMedium}" IsVisible="{Binding HasTrace}">
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Classes="secondary" Content="Cerrar recorrido" Command="{Binding CloseTraceCommand}" />
+            <TextBlock Classes="section-title" Text="{Binding TraceTitle}" VerticalAlignment="Center" />
+          </DockPanel>
+          <Border Classes="hint-box" IsVisible="{Binding HasSourceDetail}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource ErpSpacingSmall}">
+              <icons:FluentIcon Icon="Info" VerticalAlignment="Top" Margin="0,1,0,0" />
+              <TextBlock Grid.Column="1" Text="{Binding SourceDetail}" />
+            </Grid>
+          </Border>
+          <Border Classes="data-table">
+            <StackPanel>
+              <Border Classes="table-head">
+                <Grid ColumnDefinitions="100,*,95,95,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                  <TextBlock Text="Fecha" />
+                  <TextBlock Grid.Column="1" Text="Origen" />
+                  <TextBlock Grid.Column="2" Text="Entrada" TextAlignment="Right" />
+                  <TextBlock Grid.Column="3" Text="Salida" TextAlignment="Right" />
+                  <TextBlock Grid.Column="4" Text="Documento" Width="140" TextAlignment="Right" />
+                </Grid>
+              </Border>
+              <StackPanel IsVisible="{Binding ShowMovementsEmpty}" HorizontalAlignment="Center" Margin="24,24"
+                          Spacing="{StaticResource ErpSpacingSmall}">
+                <TextBlock Classes="section-caption" TextAlignment="Center" Text="No se encontraron movimientos en esta bodega." />
+              </StackPanel>
+              <ItemsControl ItemsSource="{Binding MovementsPage.Items}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:TraceMovement">
+                    <Border Classes="table-row">
+                      <Grid ColumnDefinitions="100,*,95,95,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                        <TextBlock Classes="cell" Text="{Binding DateLabel}" />
+                        <TextBlock Grid.Column="1" Classes="cell" Text="{Binding SourceLabel}" />
+                        <TextBlock Grid.Column="2" Classes="cell" Text="{Binding InLabel}" TextAlignment="Right" />
+                        <TextBlock Grid.Column="3" Classes="cell" Text="{Binding OutLabel}" TextAlignment="Right" />
+                        <Button Grid.Column="4" Width="140" HorizontalAlignment="Right" Classes="row-action neutral"
+                                Content="{Binding OpenLabel}" CommandParameter="{Binding}"
+                                Command="{Binding $parent[UserControl].((vm:TraceabilityViewModel)DataContext).OpenSourceCommand}" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+          <controls:PaginationBar HorizontalAlignment="Right" CurrentPage="{Binding MovementsPage.Page}" TotalPages="{Binding MovementsPage.TotalPages}"
+                                  CanGoPrevious="{Binding MovementsPage.CanGoPrevious}" CanGoNext="{Binding MovementsPage.CanGoNext}"
+                                  PreviousCommand="{Binding MovementsPage.PreviousCommand}" NextCommand="{Binding MovementsPage.NextCommand}" />
+        </StackPanel>
+      </StackPanel>
+
+      <!-- ═════ Consulta ═════ -->
+      <Border Grid.Column="1" Classes="form-card" Width="{StaticResource ErpSideFormWidth}" VerticalAlignment="Top"
+              IsVisible="{Binding HasProducts}">
+        <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section-title" Text="Consulta" />
+            <TextBlock Classes="section-caption" Text="{Binding ModeLabel}" />
+          </StackPanel>
+          <controls:FormField Label="Artículo">
+            <controls:FormField.FieldContent>
+              <ComboBox ItemsSource="{Binding Products}" SelectedItem="{Binding SelectedProduct}" HorizontalAlignment="Stretch"
+                        AutomationProperties.Name="Artículo">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="inv:ProductItem">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Label="Bodega">
+            <controls:FormField.FieldContent>
+              <ComboBox ItemsSource="{Binding Warehouses}" SelectedItem="{Binding SelectedWarehouse}" HorizontalAlignment="Stretch"
+                        AutomationProperties.Name="Bodega">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="inv:WarehouseItem">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <CheckBox Content="Solo con existencia" IsChecked="{Binding OnlyAvailable}" />
+          <Border Classes="hint-box" IsVisible="{Binding IsLotProduct}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource ErpSpacingSmall}">
+              <icons:FluentIcon Icon="Info" VerticalAlignment="Top" Margin="0,1,0,0" />
+              <TextBlock Grid.Column="1"
+                         Text="Un lote se marca «Por vencer» cuando le quedan 30 días o menos. Los vencidos no se despachan." />
+            </Grid>
+          </Border>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </StackPanel>
+</UserControl>
