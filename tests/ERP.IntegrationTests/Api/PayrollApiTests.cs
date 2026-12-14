@@ -105,10 +105,8 @@ public sealed class PayrollApiTests(PostgresFixture db) : IAsyncLifetime
             : await admin.PutAsJsonAsync($"/api/v1/payroll/concepts/{baseSalary.Id}", saveBase, Ct);
         Assert.True(conceptResult.IsSuccessStatusCode, await conceptResult.Content.ReadAsStringAsync(Ct));
 
-        var year = Random.Shared.Next(2050, 2085);
+        var year = await OpenFreePeriodAsync(admin, 3);
         var employee = await CreateEmployeeAsync(admin, year, "Empleado idempotente");
-        var periodResponse = await admin.PostAsJsonAsync("/api/v1/accounting/periods", new { year, month = 3 }, Ct);
-        Assert.Equal(HttpStatusCode.Created, periodResponse.StatusCode);
         var runResponse = await admin.PostAsJsonAsync("/api/v1/payroll/runs/generate",
             new GeneratePayrollRunRequest(year, 3, new DateOnly(year, 3, 31)), Ct);
         Assert.Equal(HttpStatusCode.OK, runResponse.StatusCode);
@@ -125,10 +123,8 @@ public sealed class PayrollApiTests(PostgresFixture db) : IAsyncLifetime
         var retry = (await retryResponse.Content.ReadFromJsonAsync<PayrollRunResponse>(cancellationToken: Ct))!;
         Assert.Equal(posted.JournalEntryId, retry.JournalEntryId);
 
-        var closedYear = year + 1;
-        var closedPeriodResponse = await admin.PostAsJsonAsync("/api/v1/accounting/periods", new { year = closedYear, month = 4 }, Ct);
-        Assert.Equal(HttpStatusCode.Created, closedPeriodResponse.StatusCode);
-        var closedPeriod = (await closedPeriodResponse.Content.ReadFromJsonAsync<AccountingPeriodResponse>(cancellationToken: Ct))!;
+        var closedPeriod = await CreateFreePeriodAsync(admin, 4);
+        var closedYear = closedPeriod.StartDate.Year;
         var close = await admin.PostAsJsonAsync($"/api/v1/accounting/periods/{closedPeriod.Id}/close", new { reason = "Prueba de nómina" }, Ct);
         Assert.Equal(HttpStatusCode.OK, close.StatusCode);
 
@@ -328,15 +324,19 @@ public sealed class PayrollApiTests(PostgresFixture db) : IAsyncLifetime
     }
 
     /// <summary>Abre el período <paramref name="month"/> de un año libre; reintenta si otra prueba ya lo creó.</summary>
-    private async Task<int> OpenFreePeriodAsync(HttpClient client, int month)
+    private async Task<int> OpenFreePeriodAsync(HttpClient client, int month) =>
+        (await CreateFreePeriodAsync(client, month)).StartDate.Year;
+
+    /// <summary>Crea el período <paramref name="month"/> de un año libre y lo devuelve; reintenta si otra prueba ya lo creó.</summary>
+    private async Task<AccountingPeriodResponse> CreateFreePeriodAsync(HttpClient client, int month)
     {
         for (var attempt = 0; attempt < 50; attempt++)
         {
-            var year = Random.Shared.Next(2087, 2101);
+            var year = Random.Shared.Next(2050, 2101);
             using var response = await client.PostAsJsonAsync("/api/v1/accounting/periods", new { year, month }, Ct);
             if (response.StatusCode == HttpStatusCode.Created)
             {
-                return year;
+                return (await response.Content.ReadFromJsonAsync<AccountingPeriodResponse>(cancellationToken: Ct))!;
             }
 
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
