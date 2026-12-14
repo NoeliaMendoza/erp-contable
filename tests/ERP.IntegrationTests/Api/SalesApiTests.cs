@@ -908,9 +908,7 @@ public sealed class SalesApiTests(PostgresFixture db)
         var customer = await CreateCustomerAsync(andina);
         var issuer = await GetDefaultIssuerAsync(andina);
         var idempotencyKey = $"sales-rollback:{Guid.NewGuid():D}";
-        // BudgetApiTests conserva abierto 2098 en la base compartida; usa un año exclusivo
-        // para que esta prueba siga verificando "período inexistente" en toda la solución.
-        var request = new ConfirmSaleRequest(customer.Id, new DateOnly(2079, 12, 1),
+        var request = new ConfirmSaleRequest(customer.Id, await FindMissingAccountingPeriodDateAsync(api),
             idempotencyKey, warehouse.Id, [new SaleLineRequest(product.Id, 2m)],
             issuer.EstablishmentId, issuer.EmissionPointId, SimulateElectronicInvoice: true);
 
@@ -944,6 +942,29 @@ public sealed class SalesApiTests(PostgresFixture db)
             token => accounting.JournalEntries.CountAsync(entry => entry.IdempotencyKey == idempotencyKey, token), Ct));
         var sequencesAfter = await sales.InTenantTransactionAsync(token => sequences.ToListAsync(token), Ct);
         Assert.Equal(sequencesBefore, sequencesAfter);
+    }
+
+    private async Task<DateOnly> FindMissingAccountingPeriodDateAsync(ErpApiFactory api)
+    {
+        await using var scope = api.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantSession>()
+            .ConfirmTenant(DevelopmentSeeder.TenantAndinaId, []);
+        var accounting = scope.ServiceProvider.GetRequiredService<AccountingDbContext>();
+        return await accounting.InTenantTransactionAsync(async token =>
+        {
+            for (var attempt = 0; attempt < 100; attempt++)
+            {
+                var candidate = new DateOnly(Random.Shared.Next(2050, 2100), Random.Shared.Next(1, 13), 1);
+                var exists = await accounting.AccountingPeriods.AnyAsync(period =>
+                    period.StartDate <= candidate && period.EndDate >= candidate, token);
+                if (!exists)
+                {
+                    return candidate;
+                }
+            }
+
+            throw new InvalidOperationException("No se encontró una fecha sin período contable para la prueba.");
+        }, Ct);
     }
 
     [Fact]

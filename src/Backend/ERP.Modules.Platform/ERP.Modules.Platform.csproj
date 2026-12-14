@@ -8,6 +8,7 @@
     <ProjectReference Include="..\ERP.BuildingBlocks\ERP.BuildingBlocks.csproj" />
     <ProjectReference Include="..\ERP.Infrastructure\ERP.Infrastructure.csproj" />
     <ProjectReference Include="..\ERP.Modules.Platform.Contracts\ERP.Modules.Platform.Contracts.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Accounting.Contracts\ERP.Modules.Accounting.Contracts.csproj" />
     <ProjectReference Include="..\ERP.Tributario\ERP.Tributario.csproj" />
   </ItemGroup>
   <ItemGroup>

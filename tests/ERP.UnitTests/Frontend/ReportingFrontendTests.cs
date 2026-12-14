@@ -259,6 +259,62 @@ public sealed class ReportingFrontendTests
     }
 
     [Fact]
+    public void ExcelReportWriter_alinea_los_encabezados_con_los_datos_de_cada_seccion()
+    {
+        var data = new ReportingExportData(
+            new DateOnly(2026, 1, 1),
+            new DateOnly(2026, 1, 31),
+            [new SalesReportItem(SaleId, "V-001", "Cliente", new DateOnly(2026, 1, 2), "Confirmed", 10m, 1.2m, 11.2m)],
+            [new StockItem(ProductId, "SKU-001", "Producto", "UND", true, 2m, 0m, 2m, 3m, 6m, 5m, true)],
+            [JournalEntry("2026-01-02", [JournalLine("101", "Caja", 11.2m, 0m)])],
+            [new LedgerReportItem("101", "Caja", 11.2m, 0m)],
+            CompanyName: "Comercial Andina Demo S.A.");
+
+        var cells = ReadCells(ExcelReportWriter.Create(data));
+
+        // El archivo identifica la empresa activa para comprobar que no mezcla datos de otra empresa.
+        Assert.Equal("Empresa", cells[("A", 2)]);
+        Assert.Equal("Comercial Andina Demo S.A.", cells[("B", 2)]);
+
+        // Cada encabezado debe quedar en la misma columna que su valor en la fila siguiente.
+        AssertHeaderAbove(cells, "Numero", "V-001");
+        AssertHeaderAbove(cells, "SKU", "SKU-001");
+        AssertHeaderAbove(cells, "Debe USD", "11.20", afterHeader: "Descripcion");
+        AssertHeaderAbove(cells, "Codigo", "101");
+        Assert.Contains(cells, c => c.Value == "Libro diario" && c.Key.Column == "A");
+    }
+
+    private static Dictionary<(string Column, int Row), string> ReadCells(ReportingExportFile file)
+    {
+        using var archive = new ZipArchive(new MemoryStream(file.Content), ZipArchiveMode.Read);
+        using var stream = archive.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+        var ns = System.Xml.Linq.XNamespace.Get("http://schemas.openxmlformats.org/spreadsheetml/2006/main");
+        return System.Xml.Linq.XDocument.Load(stream).Descendants(ns + "c").ToDictionary(
+            c =>
+            {
+                var reference = (string)c.Attribute("r")!;
+                var split = reference.AsSpan().IndexOfAnyInRange('0', '9');
+                return (reference[..split], int.Parse(reference[split..], System.Globalization.CultureInfo.InvariantCulture));
+            },
+            c => c.Value);
+    }
+
+    private static int RowOf(Dictionary<(string Column, int Row), string> cells, string value) =>
+        cells.First(c => c.Value == value).Key.Row;
+
+    private static void AssertHeaderAbove(
+        Dictionary<(string Column, int Row), string> cells, string header, string value, string? afterHeader = null)
+    {
+        var headerCell = cells
+            .Where(c => c.Value == header && (afterHeader is null || c.Key.Row == RowOf(cells, afterHeader)))
+            .Select(c => c.Key)
+            .First();
+        Assert.True(cells.TryGetValue((headerCell.Column, headerCell.Row + 1), out var below),
+            $"No hay dato debajo de «{header}».");
+        Assert.Equal(value, below);
+    }
+
+    [Fact]
     public async Task Dashboard_carga_consultas_del_servidor_y_pagina_ventas()
     {
         var requests = new List<string>();

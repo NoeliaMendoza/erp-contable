@@ -293,6 +293,481 @@ namespace ERP.Modules.Platform.Data.Migrations
                     b.ToTable("membership_roles", "platform");
                 });
 
+            modelBuilder.Entity("ERP.Modules.Platform.Models.PayrollConcept", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("CreditAccountCode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("credit_account_code");
+
+                    b.Property<string>("DebitAccountCode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("debit_account_code");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_payroll_concepts");
+
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_payroll_concepts_tenant_id_id");
+
+                    b.HasIndex("TenantId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_payroll_concepts_tenant_id_code");
+
+                    b.ToTable("payroll_concepts", "platform");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Platform.Models.PayrollEmployee", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("full_name");
+
+                    b.Property<DateOnly>("HireDate")
+                        .HasColumnType("date")
+                        .HasColumnName("hire_date");
+
+                    b.Property<string>("Identification")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("identification");
+
+                    b.Property<decimal>("MonthlySalary")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("monthly_salary");
+
+                    b.Property<string>("Position")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("position");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateOnly?>("TerminationDate")
+                        .HasColumnType("date")
+                        .HasColumnName("termination_date");
+
+                    b.HasKey("Id")
+                        .HasName("pk_payroll_employees");
+
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_payroll_employees_tenant_id_id");
+
+                    b.HasIndex("TenantId", "Identification")
+                        .IsUnique()
+                        .HasDatabaseName("ix_payroll_employees_tenant_id_identification");
+
+                    b.ToTable("payroll_employees", "platform");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Platform.Models.PayrollLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<decimal>("BasisAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("basis_amount");
+
+                    b.Property<string>("ConceptCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("concept_code");
+
+                    b.Property<Guid?>("ConceptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("concept_id");
+
+                    b.Property<string>("CreditAccountCode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("credit_account_code");
+
+                    b.Property<string>("DebitAccountCode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("debit_account_code");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("description");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employee_id");
+
+                    b.Property<string>("EmployeeIdentification")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("employee_identification");
+
+                    b.Property<string>("EmployeeName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("employee_name");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid?>("NoveltyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("novelty_id");
+
+                    b.Property<Guid?>("ParameterVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parameter_version_id");
+
+                    b.Property<Guid>("PayrollRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payroll_run_id");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("quantity");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_payroll_lines");
+
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_payroll_lines_tenant_id_id");
+
+                    b.HasIndex("TenantId", "ConceptId")
+                        .HasDatabaseName("ix_payroll_lines_tenant_id_concept_id");
+
+                    b.HasIndex("TenantId", "EmployeeId")
+                        .HasDatabaseName("ix_payroll_lines_tenant_id_employee_id");
+
+                    b.HasIndex("TenantId", "NoveltyId")
+                        .HasDatabaseName("ix_payroll_lines_tenant_id_novelty_id");
+
+                    b.HasIndex("TenantId", "ParameterVersionId")
+                        .HasDatabaseName("ix_payroll_lines_tenant_id_parameter_version_id");
+
+                    b.HasIndex("TenantId", "PayrollRunId", "EmployeeId")
+                        .HasDatabaseName("ix_payroll_lines_tenant_id_payroll_run_id_employee_id");
+
+                    b.ToTable("payroll_lines", "platform");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Platform.Models.PayrollNovelty", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal?>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("ConceptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("concept_id");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employee_id");
+
+                    b.Property<bool>("IsConsumed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_consumed");
+
+                    b.Property<int>("Month")
+                        .HasColumnType("integer")
+                        .HasColumnName("month");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("quantity");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at_utc");
+
+                    b.Property<Guid?>("RecordedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recorded_by");
+
+                    b.Property<string>("SupportReference")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("support_reference");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("integer")
+                        .HasColumnName("year");
+
+                    b.HasKey("Id")
+                        .HasName("pk_payroll_novelties");
+
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_payroll_novelties_tenant_id_id");
+
+                    b.HasIndex("TenantId", "ConceptId")
+                        .HasDatabaseName("ix_payroll_novelties_tenant_id_concept_id");
+
+                    b.HasIndex("TenantId", "EmployeeId")
+                        .HasDatabaseName("ix_payroll_novelties_tenant_id_employee_id");
+
+                    b.HasIndex("TenantId", "Year", "Month", "EmployeeId")
+                        .HasDatabaseName("ix_payroll_novelties_tenant_id_year_month_employee_id");
+
+                    b.ToTable("payroll_novelties", "platform");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Platform.Models.PayrollParameterVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal?>("CapAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("cap_amount");
+
+                    b.Property<Guid>("ConceptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("concept_id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_from");
+
+                    b.Property<DateOnly?>("EffectiveTo")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_to");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("mode");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("source");
+
+                    b.Property<DateOnly>("SourceDate")
+                        .HasColumnType("date")
+                        .HasColumnName("source_date");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<decimal>("Value")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("value");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_payroll_parameter_versions");
+
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_payroll_parameter_versions_tenant_id_id");
+
+                    b.HasIndex("TenantId", "ConceptId", "EffectiveFrom")
+                        .HasDatabaseName("ix_payroll_parameter_versions_tenant_id_concept_id_effective_f");
+
+                    b.HasIndex("TenantId", "ConceptId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ix_payroll_parameter_versions_tenant_id_concept_id_version");
+
+                    b.ToTable("payroll_parameter_versions", "platform");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Platform.Models.PayrollRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("AccountingDate")
+                        .HasColumnType("date")
+                        .HasColumnName("accounting_date");
+
+                    b.Property<Guid?>("CorrectsRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("corrects_run_id");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid?>("JournalEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("journal_entry_id");
+
+                    b.Property<int>("Month")
+                        .HasColumnType("integer")
+                        .HasColumnName("month");
+
+                    b.Property<DateTimeOffset?>("PostedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("posted_at_utc");
+
+                    b.Property<Guid?>("PostedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("posted_by");
+
+                    b.Property<Guid?>("ReversalJournalEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reversal_journal_entry_id");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("integer")
+                        .HasColumnName("year");
+
+                    b.HasKey("Id")
+                        .HasName("pk_payroll_runs");
+
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_payroll_runs_tenant_id_id");
+
+                    b.HasIndex("TenantId", "CorrectsRunId")
+                        .HasDatabaseName("ix_payroll_runs_tenant_id_corrects_run_id");
+
+                    b.HasIndex("TenantId", "Year", "Month", "Revision")
+                        .IsUnique()
+                        .HasDatabaseName("ix_payroll_runs_tenant_id_year_month_revision");
+
+                    b.HasIndex("TenantId", "Year", "Month", "Status")
+                        .HasDatabaseName("ix_payroll_runs_tenant_id_year_month_status");
+
+                    b.ToTable("payroll_runs", "platform");
+                });
+
             modelBuilder.Entity("ERP.Modules.Platform.Models.PlatformAuditEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -616,6 +1091,113 @@ namespace ERP.Modules.Platform.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_membership_roles_roles_tenant_id_role_id");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Platform.Models.PayrollConcept", b =>
+                {
+                    b.HasOne("ERP.Modules.Platform.Models.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_payroll_concepts_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Platform.Models.PayrollEmployee", b =>
+                {
+                    b.HasOne("ERP.Modules.Platform.Models.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_payroll_employees_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Platform.Models.PayrollLine", b =>
+                {
+                    b.HasOne("ERP.Modules.Platform.Models.PayrollConcept", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ConceptId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_payroll_lines_payroll_concepts_tenant_id_concept_id");
+
+                    b.HasOne("ERP.Modules.Platform.Models.PayrollEmployee", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "EmployeeId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_payroll_lines_payroll_employees_tenant_id_employee_id");
+
+                    b.HasOne("ERP.Modules.Platform.Models.PayrollNovelty", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "NoveltyId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_payroll_lines_payroll_novelties_tenant_id_novelty_id");
+
+                    b.HasOne("ERP.Modules.Platform.Models.PayrollParameterVersion", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ParameterVersionId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_payroll_lines_payroll_parameter_versions_tenant_id_paramete");
+
+                    b.HasOne("ERP.Modules.Platform.Models.PayrollRun", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PayrollRunId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_payroll_lines_payroll_runs_tenant_id_payroll_run_id");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Platform.Models.PayrollNovelty", b =>
+                {
+                    b.HasOne("ERP.Modules.Platform.Models.PayrollConcept", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ConceptId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_payroll_novelties_payroll_concepts_tenant_id_concept_id");
+
+                    b.HasOne("ERP.Modules.Platform.Models.PayrollEmployee", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "EmployeeId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_payroll_novelties_payroll_employees_tenant_id_employee_id");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Platform.Models.PayrollParameterVersion", b =>
+                {
+                    b.HasOne("ERP.Modules.Platform.Models.PayrollConcept", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ConceptId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_payroll_parameter_versions_payroll_concepts_tenant_id_conce");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Platform.Models.PayrollRun", b =>
+                {
+                    b.HasOne("ERP.Modules.Platform.Models.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_payroll_runs_tenants_tenant_id");
+
+                    b.HasOne("ERP.Modules.Platform.Models.PayrollRun", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CorrectsRunId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_payroll_runs_payroll_runs_tenant_id_corrects_run_id");
                 });
 
             modelBuilder.Entity("ERP.Modules.Platform.Models.PlatformAuditEntry", b =>

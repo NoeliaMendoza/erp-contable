@@ -1164,6 +1164,16 @@ y se resuelven antes de validar nuevamente período, cuentas o receta activa. Ca
 
 `GET /api/v1/reporting/ats/preview` incluye estas retenciones en el mes de su fecha, con `kind = saleWithholding` y `originDocumentId` igual al identificador de la venta. El registro tiene alcance tributario para el ATS.
 
+## Nómina (PAY-01, #70)
+
+Platform expone `/api/v1/payroll` para empleados, conceptos, parámetros versionados, novedades, roles y obligaciones. El tenant siempre procede de `ITenantContext`; los identificadores personales y valores salariales requieren permisos específicos `payroll.*`. Las entidades tenant-scoped tienen `tenant_id`, claves compuestas y RLS.
+
+Los conceptos y cuentas son configuración de cada empresa; deben coincidir con el plan de cuentas que valida Contabilidad. No se precargan tasas laborales. Cada versión de parámetro requiere modo, valor, vigencia, fuente y fecha de la fuente. El primer alcance no presenta planillas al IESS ni calcula impuesto a la renta. Para evitar asumir una norma no acordada, los empleados con ingreso o salida parcial del mes bloquean la generación hasta acordar una regla de prorrateo.
+
+Ejemplo de flujo: registrar un empleado (`POST /employees`), crear el concepto `BASE_SALARY` con sus códigos de cuenta (`POST /concepts`), registrar novedades soportadas (`POST /novelties`) y generar el borrador (`POST /runs/generate`). Consultar el desglose en la respuesta o `GET /runs/{id}`. El cálculo no crea asientos. Solo tras revisión explícita, llamar `POST /runs/{id}/post`; el caso de uso inicia una transacción compartida Platform/Accounting y delega el asiento a `IAccountingPostingService`. Las claves de idempotencia son estables por rol. Si hay que rectificar un asiento ya publicado, crear una revisión enlazada con `POST /runs/{id}/corrections` indicando la nueva fecha contable y los importes corregidos por línea, revisar el nuevo borrador y contabilizarlo; el asiento original se revierte con `ReverseAsync` en la misma transacción. Un período cerrado o cuentas inválidas impiden el commit y no dejan cambios parciales.
+
+`GET /obligations` presenta importes contabilizados pendientes de pago por empleado y período; Tesorería no forma parte de este alcance ni se registra aquí la liquidación bancaria.
+
 ## Trazabilidad de lotes y series (INV-06, #68)
 
 El catálogo expone `TrackingMode` con los valores `None`, `Lot` y `Serial`. Las migraciones asignan

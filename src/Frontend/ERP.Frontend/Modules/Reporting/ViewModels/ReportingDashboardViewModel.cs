@@ -23,6 +23,7 @@ public sealed partial class ReportingDashboardViewModel : ViewModelBase
     private readonly SalesApi _sales;
     private readonly InventoryApi _inventory;
     private readonly JournalReportApi? _journal;
+    private readonly string? _companyName;
 
     private static DateTimeOffset Today => new(DateTime.Today);
 
@@ -31,12 +32,14 @@ public sealed partial class ReportingDashboardViewModel : ViewModelBase
     {
     }
 
-    public ReportingDashboardViewModel(SalesApi sales, InventoryApi inventory, JournalReportApi? journal, InventoryLiveRefresh? live = null)
+    public ReportingDashboardViewModel(SalesApi sales, InventoryApi inventory, JournalReportApi? journal,
+        InventoryLiveRefresh? live = null, string? companyName = null)
     {
         Live = live ?? new();
         _sales = sales;
         _inventory = inventory;
         _journal = journal;
+        _companyName = companyName;
         _ = LoadAsync();
     }
 
@@ -390,7 +393,7 @@ public sealed partial class ReportingDashboardViewModel : ViewModelBase
             }
 
             var ledger = LedgerReportCalculator.FromEntries(journal);
-            file = ExcelReportWriter.Create(new ReportingExportData(from.Value, to.Value, sales, stock, journal, ledger));
+            file = ExcelReportWriter.Create(new ReportingExportData(from.Value, to.Value, sales, stock, journal, ledger, _companyName));
             SuccessMessage = "Reporte Excel preparado para guardar.";
         });
 
