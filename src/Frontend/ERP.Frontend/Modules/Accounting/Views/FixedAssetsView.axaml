@@ -13,61 +13,67 @@
     <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
                           SuccessMessage="{Binding SuccessMessage}" RetryCommand="{Binding LoadCommand}" />
 
-    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSection}">
+    <Grid controls:ResponsiveSplit.IsEnabled="True" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSection}">
       <!-- ═════ Auxiliar de activos ═════ -->
       <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
         <Border Classes="data-table">
           <StackPanel>
-            <Border Classes="table-head">
-              <Grid ColumnDefinitions="90,*,95,100,100,110,115,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
-                <TextBlock Text="Código" />
-                <TextBlock Grid.Column="1" Text="Descripción" />
-                <TextBlock Grid.Column="2" Text="Adquisición" />
-                <TextBlock Grid.Column="3" Text="Costo" TextAlignment="Right" />
-                <TextBlock Grid.Column="4" Text="Depreciado" TextAlignment="Right" />
-                <TextBlock Grid.Column="5" Text="Valor en libros" TextAlignment="Right" />
-                <TextBlock Grid.Column="6" Text="Estado" />
-                <TextBlock Grid.Column="7" Width="110" Text="Acciones" TextAlignment="Right" IsVisible="{Binding CanWrite}" />
-              </Grid>
-            </Border>
-            <StackPanel IsVisible="{Binding !Assets.Count}" HorizontalAlignment="Center" Margin="24,36"
-                        Spacing="{StaticResource ErpSpacingSmall}">
-              <icons:FluentIcon Icon="Building" Classes="empty-glyph" />
-              <TextBlock Classes="section-title" Text="No hay activos registrados" TextAlignment="Center" />
-              <TextBlock Classes="section-caption" TextAlignment="Center"
-                         Text="Registre el primero con el formulario, por ejemplo un equipo de cómputo." />
-            </StackPanel>
-            <ItemsControl ItemsSource="{Binding AssetsPage.Items}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="acc:FixedAssetItem">
-                  <Border Classes="table-row">
-                    <Grid ColumnDefinitions="90,*,95,100,100,110,115,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
-                      <TextBlock Classes="cell-code" Text="{Binding Code}" ToolTip.Tip="{Binding Code}" VerticalAlignment="Center" />
-                      <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock Classes="cell" Text="{Binding Description}" ToolTip.Tip="{Binding Description}" />
-                        <TextBlock Classes="section-caption" Text="{Binding LifeLabel}" />
-                      </StackPanel>
-                      <TextBlock Grid.Column="2" Classes="cell" Text="{Binding AcquisitionDate, StringFormat='{}{0:dd/MM/yyyy}'}" />
-                      <TextBlock Grid.Column="3" Classes="cell" TextAlignment="Right" Text="{Binding AcquisitionCost, StringFormat='{}{0:N2}'}" />
-                      <TextBlock Grid.Column="4" Classes="cell" TextAlignment="Right" Text="{Binding DepreciationPosted, StringFormat='{}{0:N2}'}" />
-                      <TextBlock Grid.Column="5" Classes="cell" TextAlignment="Right" Text="{Binding BookValue, StringFormat='{}{0:N2}'}" />
-                      <Border Grid.Column="6" Classes="status-pill" Classes.positive="{Binding IsInUse}">
-                        <StackPanel Orientation="Horizontal" Spacing="5">
-                          <Ellipse />
-                          <TextBlock Text="{Binding StatusLabel}" />
-                        </StackPanel>
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+              <controls:TableViewport MinContentWidth="1060">
+                <StackPanel>
+                <Border Classes="table-head">
+                  <Grid ColumnDefinitions="90,*,95,100,100,110,115,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                    <TextBlock Text="Código" />
+                    <TextBlock Grid.Column="1" Text="Descripción" />
+                    <TextBlock Grid.Column="2" Text="Adquisición" />
+                    <TextBlock Grid.Column="3" Text="Costo" TextAlignment="Right" />
+                    <TextBlock Grid.Column="4" Text="Depreciado" TextAlignment="Right" />
+                    <TextBlock Grid.Column="5" Text="Valor en libros" TextAlignment="Right" />
+                    <TextBlock Grid.Column="6" Text="Estado" />
+                    <TextBlock Grid.Column="7" Width="110" Text="Acciones" TextAlignment="Right" IsVisible="{Binding CanWrite}" />
+                  </Grid>
+                </Border>
+                <StackPanel IsVisible="{Binding !Assets.Count}" HorizontalAlignment="Center" Margin="24,36"
+                            Spacing="{StaticResource ErpSpacingSmall}">
+                  <icons:FluentIcon Icon="Building" Classes="empty-glyph" />
+                  <TextBlock Classes="section-title" Text="No hay activos registrados" TextAlignment="Center" />
+                  <TextBlock Classes="section-caption" TextAlignment="Center"
+                             Text="Registre el primero con el formulario, por ejemplo un equipo de cómputo." />
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding AssetsPage.Items}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="acc:FixedAssetItem">
+                      <Border Classes="table-row">
+                        <Grid ColumnDefinitions="90,*,95,100,100,110,115,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                          <TextBlock Classes="cell-code" Text="{Binding Code}" ToolTip.Tip="{Binding Code}" VerticalAlignment="Center" />
+                          <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Classes="cell" Text="{Binding Description}" ToolTip.Tip="{Binding Description}" />
+                            <TextBlock Classes="section-caption" Text="{Binding LifeLabel}" />
+                          </StackPanel>
+                          <TextBlock Grid.Column="2" Classes="cell" Text="{Binding AcquisitionDate, StringFormat='{}{0:dd/MM/yyyy}'}" />
+                          <TextBlock Grid.Column="3" Classes="cell" TextAlignment="Right" Text="{Binding AcquisitionCost, StringFormat='{}{0:N2}'}" />
+                          <TextBlock Grid.Column="4" Classes="cell" TextAlignment="Right" Text="{Binding DepreciationPosted, StringFormat='{}{0:N2}'}" />
+                          <TextBlock Grid.Column="5" Classes="cell" TextAlignment="Right" Text="{Binding BookValue, StringFormat='{}{0:N2}'}" />
+                          <Border Grid.Column="6" Classes="status-pill" Classes.positive="{Binding IsInUse}">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                              <Ellipse />
+                              <TextBlock Text="{Binding StatusLabel}" />
+                            </StackPanel>
+                          </Border>
+                          <StackPanel Grid.Column="7" Width="110" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                      IsVisible="{Binding $parent[UserControl].((vm:FixedAssetsViewModel)DataContext).CanWrite}">
+                            <Button Classes="row-action neutral" Content="Dar de baja" CommandParameter="{Binding}" IsVisible="{Binding IsInUse}"
+                                    ToolTip.Tip="Registrar la venta o baja del activo"
+                                    Command="{Binding $parent[UserControl].((vm:FixedAssetsViewModel)DataContext).SelectAssetCommand}" />
+                          </StackPanel>
+                        </Grid>
                       </Border>
-                      <StackPanel Grid.Column="7" Width="110" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                  IsVisible="{Binding $parent[UserControl].((vm:FixedAssetsViewModel)DataContext).CanWrite}">
-                        <Button Classes="row-action neutral" Content="Dar de baja" CommandParameter="{Binding}" IsVisible="{Binding IsInUse}"
-                                ToolTip.Tip="Registrar la venta o baja del activo"
-                                Command="{Binding $parent[UserControl].((vm:FixedAssetsViewModel)DataContext).SelectAssetCommand}" />
-                      </StackPanel>
-                    </Grid>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                </StackPanel>
+              </controls:TableViewport>
+            </ScrollViewer>
           </StackPanel>
         </Border>
 

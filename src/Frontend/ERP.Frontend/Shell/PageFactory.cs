@@ -65,7 +65,13 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
     // Contabilidad (Romero)
     public AccountsViewModel AccountingAccounts() => new(new AccountingApi(api), session);
 
-    public JournalViewModel AccountingJournal() => new(new JournalApi(api));
+    public JournalViewModel AccountingJournal()
+    {
+        JournalViewModel? page = null;
+        page = new JournalViewModel(new JournalApi(api), new GeneralLedgerApi(api), session, saleId => OpenShellPage?.Invoke(
+            new SaleDetailViewModel(new SalesApi(api), saleId, () => OpenShellPage?.Invoke(page!), "Volver a Libro diario")));
+        return page;
+    }
 
     public GeneralLedgerViewModel AccountingGeneralLedger() =>
         new(new GeneralLedgerApi(api), new JournalApi(api), new AccountingApi(api), session,
@@ -149,6 +155,17 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
     public StockViewModel InventoryStock() => new(InventoryData(), session.Can("inventory.movements.register"),
         live: new(realtime, session.TenantId));
 
+    public WarehousesViewModel InventoryWarehouses() => new(InventoryData(), session, new(realtime, session.TenantId));
+
+    public TraceabilityViewModel InventoryTraceability()
+    {
+        var page = new TraceabilityViewModel(InventoryData(), session, session.TenantId is { } tenantId ? api.ForTenant(tenantId) : api,
+            new(realtime, session.TenantId));
+        page.OpenSale = saleId => OpenShellPage?.Invoke(
+            new SaleDetailViewModel(new SalesApi(api), saleId, () => OpenShellPage?.Invoke(page), "Volver a Lotes y series"));
+        return page;
+    }
+
     private InventoryApi InventoryData() => new(session.TenantId is { } tenantId ? api.ForTenant(tenantId) : api);
 
     public SalesViewModel Sales()
@@ -158,6 +175,14 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
             new SaleDetailViewModel(new SalesApi(api), sale.Id, () => OpenShellPage?.Invoke(sales), "Volver a Ventas"));
         return sales;
     }
+    public ReceivablesViewModel SalesReceivables()
+    {
+        var page = new ReceivablesViewModel(new SalesApi(api), session, new(realtime, session.TenantId, "sales"));
+        page.OpenSale = saleId => OpenShellPage?.Invoke(
+            new SaleDetailViewModel(new SalesApi(api), saleId, () => OpenShellPage?.Invoke(page), "Volver a Cartera"));
+        return page;
+    }
+
     public CustomersViewModel Customers() => new(new SalesApi(api), session, new InventoryApi(api));
     public SuppliersViewModel PurchaseSuppliers() => new(new PurchasesApi(api), session);
     public PurchasesViewModel Purchases() => new(new PurchasesApi(api), new InventoryApi(api), session);

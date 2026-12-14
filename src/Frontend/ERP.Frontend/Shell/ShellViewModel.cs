@@ -91,6 +91,8 @@ public sealed partial class ShellViewModel : ViewModelBase
             if (session.Can("inventory.kardex.read"))
             {
                 AddEntry(inventory, "Existencias", Icon.Document, pages.InventoryStock);
+                AddEntry(inventory, "Lotes y series", Icon.BarcodeScanner, pages.InventoryTraceability);
+                AddEntry(inventory, "Bodegas", Icon.Building, pages.InventoryWarehouses);
             }
 
             if (session.Can("inventory.pricelists.read"))
@@ -120,6 +122,11 @@ public sealed partial class ShellViewModel : ViewModelBase
             if (session.Can("sales.invoices.issue") || session.Can("sales.invoices.read"))
             {
                 AddEntry(sales, "Ventas", Icon.Cart, pages.Sales);
+            }
+
+            if (session.Can("sales.receivables.read") && session.Can("sales.invoices.read") && session.Can("sales.customers.read"))
+            {
+                AddEntry(sales, "Cartera", Icon.Money, pages.SalesReceivables);
             }
         }
 

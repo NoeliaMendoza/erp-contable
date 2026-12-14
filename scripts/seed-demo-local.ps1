@@ -310,6 +310,10 @@ if (-not $bank) {
 }
 
 $warehouse = Invoke-DemoApi 'warehouses' | Where-Object isDefault | Select-Object -First 1
+# Segunda bodega para la pantalla Bodegas y los filtros por bodega.
+if (-not (Invoke-DemoApi 'warehouses' | Where-Object code -eq 'NORTE')) {
+    Invoke-DemoApi 'warehouses' 'Post' @{ code = 'NORTE'; name = 'Bodega norte (demo)' } | Out-Null
+}
 $unit = (Invoke-DemoApi 'units?search=UND').items | Where-Object code -eq 'UND' | Select-Object -First 1
 if (-not $warehouse -or -not $unit) { throw 'Falta la bodega principal o la unidad UND. Ejecute primero el arranque local.' }
 
@@ -360,6 +364,75 @@ foreach ($example in $examples) {
     }
     if ($example.credit) { $sale.dueDate = $today.AddDays(15).ToString('yyyy-MM-dd') }
     Invoke-DemoApi 'sales/confirm' 'Post' $sale | Out-Null
+}
+
+# Venta a credito ya vencida para la pantalla Cartera (facturas vencidas y antiguedad de saldos).
+$overdueCustomer = (Invoke-DemoApi 'customers?search=Academia%20Aurora').items | Select-Object -First 1
+$overdueProduct = (Invoke-DemoApi 'products?search=DEMO-MARCADOR').items | Where-Object sku -eq 'DEMO-MARCADOR' | Select-Object -First 1
+if ($overdueCustomer -and $overdueProduct) {
+    $customerSales = (Invoke-DemoApi "sales?customerId=$($overdueCustomer.id)&pageSize=100").items
+    if (-not ($customerSales | Where-Object { $_.isCredit -and $_.dueDate -and ([datetime]$_.dueDate) -lt $today })) {
+        Invoke-DemoApi 'sales/confirm' 'Post' @{
+            customerId = $overdueCustomer.id; warehouseId = $warehouse.id
+            saleDate = $today.AddDays(-40).ToString('yyyy-MM-dd'); dueDate = $today.AddDays(-10).ToString('yyyy-MM-dd')
+            idempotencyKey = 'orvix:visual-demo:sale:overdue-marcador'; isCredit = $true
+            lines = @(@{ productId = $overdueProduct.id; quantity = 4 })
+        } | Out-Null
+    }
+}
+
+# Articulos con trazabilidad para la pantalla Lotes y series: una compra con dos lotes, uno por vencer,
+# y una compra con tres series; cada uno con una venta que consume parte del ingreso.
+$tracedSupplier = Get-OrCreateDemoRow 'suppliers' 'identificationNumber' @{
+    identificationType = '06'; identificationNumber = 'ORVIXPDEMO05'; name = 'Lacteos y Tecnologia (demo)'
+    email = 'proveedor5@example.invalid'
+}
+$tracedCustomer = Get-OrCreateDemoRow 'customers' 'identificationNumber' @{
+    identificationType = '06'; identificationNumber = 'ORVIXCDEMO01'; name = 'Libreria Horizonte (demo)'
+    email = 'cliente1@example.invalid'
+}
+$tracedExamples = @(
+    @{ sku = 'DEMO-YOGUR'; item = 'Yogur natural 1 L'; mode = 'Lot'; price = 3.20; cost = 1.85; sold = 4
+       lots = @(@{ lotCode = 'YN-2612A'; quantity = 10; expirationDate = $today.AddDays(12).ToString('yyyy-MM-dd') },
+                @{ lotCode = 'YN-2701B'; quantity = 14; expirationDate = $today.AddDays(70).ToString('yyyy-MM-dd') }) }
+    @{ sku = 'DEMO-LAPTOP'; item = 'Laptop 14 pulgadas'; mode = 'Serial'; price = 780.00; cost = 560.00; sold = 1
+       serials = @('LT14-0001', 'LT14-0002', 'LT14-0003') }
+)
+foreach ($traced in $tracedExamples) {
+    $product = Get-OrCreateDemoRow 'products' 'sku' @{
+        sku = $traced.sku; name = $traced.item; kind = 'Product'; unitId = $unit.id; price = $traced.price
+        cost = $traced.cost; vatTreatment = 'Standard'; trackingMode = $traced.mode
+    }
+    $search = [uri]::EscapeDataString($tracedSupplier.name)
+    $purchase = (Invoke-DemoApi "purchases?search=$search").items | Where-Object { $_.lines.productId -contains $product.id } |
+        Select-Object -First 1
+    if (-not $purchase) {
+        $line = @{ productId = $product.id; unitCost = $traced.cost }
+        if ($traced.mode -eq 'Lot') {
+            $line.lots = $traced.lots
+            $line.quantity = ($traced.lots | Measure-Object -Property quantity -Sum).Sum
+        }
+        else {
+            $line.serialNumbers = $traced.serials
+            $line.quantity = $traced.serials.Count
+        }
+        $purchase = Invoke-DemoApi 'purchases' 'Post' @{
+            supplierId = $tracedSupplier.id; warehouseId = $warehouse.id; purchaseDate = $monthStart.ToString('yyyy-MM-dd')
+            dueDate = $today.AddDays(30).ToString('yyyy-MM-dd'); lines = @($line)
+        }
+    }
+    if ($purchase.status -eq 'Draft') {
+        Invoke-DemoApi "purchases/$($purchase.id)/confirm" 'Post' | Out-Null
+    }
+    $sales = (Invoke-DemoApi "sales?customerId=$($tracedCustomer.id)").items
+    if ($sales | Where-Object { $_.lines.sku -contains $traced.sku }) { continue }
+    $saleLine = @{ productId = $product.id; quantity = $traced.sold }
+    if ($traced.mode -eq 'Lot') { $saleLine.lots = @(@{ lotCode = $traced.lots[0].lotCode; quantity = $traced.sold }) }
+    else { $saleLine.serialNumbers = @($traced.serials[0]) }
+    Invoke-DemoApi 'sales/confirm' 'Post' @{
+        customerId = $tracedCustomer.id; warehouseId = $warehouse.id; saleDate = $today.ToString('yyyy-MM-dd')
+        idempotencyKey = "orvix:visual-demo:sale:$($traced.sku)"; isCredit = $false; lines = @($saleLine)
+    } | Out-Null
 }
 
 Write-Host 'Datos ficticios disponibles en Comercial Andina Demo S.A. Vuelva a iniciar sesion para actualizar el menu.'

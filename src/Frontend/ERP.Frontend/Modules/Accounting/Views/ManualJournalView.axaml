@@ -39,7 +39,7 @@
       </Grid>
     </Border>
 
-    <Grid ColumnDefinitions="*,320" ColumnSpacing="{StaticResource ErpSpacingSection}" IsEnabled="{Binding !IsBusy}">
+    <Grid controls:ResponsiveSplit.MinPrimaryWidth="640" ColumnDefinitions="*,320" ColumnSpacing="{StaticResource ErpSpacingSection}" IsEnabled="{Binding !IsBusy}">
       <!-- ═════ Datos y líneas ═════ -->
       <Border Classes="form-card">
         <StackPanel Spacing="{StaticResource ErpSpacingLarge}">

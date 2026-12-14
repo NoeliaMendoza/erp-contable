@@ -54,7 +54,7 @@
                             <Button Classes="nav-item module-entry" Classes.selected="{Binding IsSelected}"
                                     Command="{Binding NavigateCommand}" HorizontalAlignment="Stretch"
                                     HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding Title}">
-                              <TextBlock Classes="nav-item-text" Text="{Binding Title}"
+                              <TextBlock Classes="nav-item-text" Text="{Binding Title}" TextWrapping="Wrap" MaxLines="2"
                                          TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
                             </Button>
                           </DataTemplate>

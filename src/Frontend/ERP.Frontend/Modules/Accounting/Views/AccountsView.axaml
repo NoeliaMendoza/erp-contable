@@ -19,7 +19,7 @@
                                  IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
                                  ConfirmCommand="{Binding ConfirmToggleCommand}" CancelCommand="{Binding CancelToggleCommand}" />
 
-    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSection}">
+    <Grid controls:ResponsiveSplit.IsEnabled="True" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSection}">
       <!-- ═════ Listado ═════ -->
       <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
@@ -30,59 +30,65 @@
 
         <Border Classes="data-table">
           <StackPanel>
-            <Border Classes="table-head">
-              <Grid ColumnDefinitions="110,*,90,80,95,100,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
-                <TextBlock Text="Código" />
-                <TextBlock Grid.Column="1" Text="Nombre" />
-                <TextBlock Grid.Column="2" Text="Tipo" />
-                <TextBlock Grid.Column="3" Text="Naturaleza" />
-                <TextBlock Grid.Column="4" Text="Uso" />
-                <TextBlock Grid.Column="5" Text="Estado" />
-                <TextBlock Grid.Column="6" Width="180" Text="Acciones" TextAlignment="Right" IsVisible="{Binding CanWrite}" />
-              </Grid>
-            </Border>
-            <StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" Margin="24,36"
-                        Spacing="{StaticResource ErpSpacingSmall}">
-              <icons:FluentIcon Icon="BookOpen" Classes="empty-glyph" />
-              <TextBlock Classes="section-title" Text="No hay cuentas para mostrar" TextAlignment="Center" />
-              <TextBlock Classes="section-caption" TextAlignment="Center"
-                         Text="Cambie la búsqueda o cree la primera cuenta, por ejemplo Activo y después Caja como cuenta hija." />
-            </StackPanel>
-            <ItemsControl ItemsSource="{Binding Accounts}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="acc:AccountItem">
-                  <Border Classes="table-row" Classes.group-row="{Binding !AllowsPosting}">
-                    <Grid ColumnDefinitions="110,*,90,80,95,100,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
-                      <TextBlock Classes="cell-code" Text="{Binding Code}" ToolTip.Tip="{Binding Code}" VerticalAlignment="Center" />
-                      <TextBlock Grid.Column="1" Classes="cell" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" />
-                      <TextBlock Grid.Column="2" Classes="cell" Text="{Binding KindLabel}" />
-                      <TextBlock Grid.Column="3" Classes="cell" Text="{Binding BalanceLabel}" />
-                      <TextBlock Grid.Column="4" Classes="cell" Text="{Binding UsageLabel}" />
-                      <Border Grid.Column="5" Classes="status-pill" Classes.positive="{Binding IsActive}">
-                        <StackPanel Orientation="Horizontal" Spacing="5">
-                          <Ellipse />
-                          <TextBlock Text="{Binding Status}" />
-                        </StackPanel>
-                      </Border>
-                      <StackPanel Grid.Column="6" Width="180" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="2"
-                                  VerticalAlignment="Center"
-                                  IsVisible="{Binding $parent[UserControl].((vm:AccountsViewModel)DataContext).CanWrite}">
-                        <Button Classes="row-action" CommandParameter="{Binding}" ToolTip.Tip="Editar cuenta"
-                                AutomationProperties.Name="Editar cuenta"
-                                Command="{Binding $parent[UserControl].((vm:AccountsViewModel)DataContext).EditCommand}">
-                          <StackPanel Classes="button-content" Spacing="6">
-                            <icons:FluentIcon Icon="Edit" />
-                            <TextBlock Text="Editar" />
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+              <controls:TableViewport MinContentWidth="960">
+                <StackPanel>
+                <Border Classes="table-head">
+                  <Grid ColumnDefinitions="110,*,90,80,95,100,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                    <TextBlock Text="Código" />
+                    <TextBlock Grid.Column="1" Text="Nombre" />
+                    <TextBlock Grid.Column="2" Text="Tipo" />
+                    <TextBlock Grid.Column="3" Text="Naturaleza" />
+                    <TextBlock Grid.Column="4" Text="Uso" />
+                    <TextBlock Grid.Column="5" Text="Estado" />
+                    <TextBlock Grid.Column="6" Width="180" Text="Acciones" TextAlignment="Right" IsVisible="{Binding CanWrite}" />
+                  </Grid>
+                </Border>
+                <StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" Margin="24,36"
+                            Spacing="{StaticResource ErpSpacingSmall}">
+                  <icons:FluentIcon Icon="BookOpen" Classes="empty-glyph" />
+                  <TextBlock Classes="section-title" Text="No hay cuentas para mostrar" TextAlignment="Center" />
+                  <TextBlock Classes="section-caption" TextAlignment="Center"
+                             Text="Cambie la búsqueda o cree la primera cuenta, por ejemplo Activo y después Caja como cuenta hija." />
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding Accounts}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="acc:AccountItem">
+                      <Border Classes="table-row" Classes.group-row="{Binding !AllowsPosting}">
+                        <Grid ColumnDefinitions="110,*,90,80,95,100,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                          <TextBlock Classes="cell-code" Text="{Binding Code}" ToolTip.Tip="{Binding Code}" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="1" Classes="cell" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" />
+                          <TextBlock Grid.Column="2" Classes="cell" Text="{Binding KindLabel}" />
+                          <TextBlock Grid.Column="3" Classes="cell" Text="{Binding BalanceLabel}" />
+                          <TextBlock Grid.Column="4" Classes="cell" Text="{Binding UsageLabel}" />
+                          <Border Grid.Column="5" Classes="status-pill" Classes.positive="{Binding IsActive}">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                              <Ellipse />
+                              <TextBlock Text="{Binding Status}" />
+                            </StackPanel>
+                          </Border>
+                          <StackPanel Grid.Column="6" Width="180" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="2"
+                                      VerticalAlignment="Center"
+                                      IsVisible="{Binding $parent[UserControl].((vm:AccountsViewModel)DataContext).CanWrite}">
+                            <Button Classes="row-action" CommandParameter="{Binding}" ToolTip.Tip="Editar cuenta"
+                                    AutomationProperties.Name="Editar cuenta"
+                                    Command="{Binding $parent[UserControl].((vm:AccountsViewModel)DataContext).EditCommand}">
+                              <StackPanel Classes="button-content" Spacing="6">
+                                <icons:FluentIcon Icon="Edit" />
+                                <TextBlock Text="Editar" />
+                              </StackPanel>
+                            </Button>
+                            <Button Classes="row-action neutral" Content="{Binding ToggleLabel}" CommandParameter="{Binding}"
+                                    Command="{Binding $parent[UserControl].((vm:AccountsViewModel)DataContext).AskToggleCommand}" />
                           </StackPanel>
-                        </Button>
-                        <Button Classes="row-action neutral" Content="{Binding ToggleLabel}" CommandParameter="{Binding}"
-                                Command="{Binding $parent[UserControl].((vm:AccountsViewModel)DataContext).AskToggleCommand}" />
-                      </StackPanel>
-                    </Grid>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                </StackPanel>
+              </controls:TableViewport>
+            </ScrollViewer>
           </StackPanel>
         </Border>
 

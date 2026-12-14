@@ -63,7 +63,7 @@
     </Border>
 
     <!-- ═════ Nueva venta ═════ -->
-    <Grid ColumnDefinitions="*,340" ColumnSpacing="{StaticResource ErpSpacingSection}" IsVisible="{Binding !IsListOnly}"
+    <Grid controls:ResponsiveSplit.MinPrimaryWidth="620" ColumnDefinitions="*,340" ColumnSpacing="{StaticResource ErpSpacingSection}" IsVisible="{Binding !IsListOnly}"
           IsEnabled="{Binding CanCreateSalesOrProformas}">
       <Border Classes="form-card">
         <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
@@ -726,15 +726,17 @@
           </StackPanel>
         </Border>
 
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <controls:TableViewport MinContentWidth="1080">
+          <StackPanel>
         <Border Classes="table-head" BorderThickness="0,1,0,1" IsVisible="{Binding Sales.Count}">
-          <Grid ColumnDefinitions="190,100,*,170,130,110,270" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+          <Grid ColumnDefinitions="170,*,150,130,110,270" ColumnSpacing="{StaticResource ErpSpacingMedium}">
             <TextBlock Text="Número" />
-            <TextBlock Grid.Column="1" Text="Fecha" />
-            <TextBlock Grid.Column="2" Text="Cliente" />
-            <TextBlock Grid.Column="3" Text="Pago" />
-            <TextBlock Grid.Column="4" Text="Estado" />
-            <TextBlock Grid.Column="5" Text="Total (USD)" TextAlignment="Right" />
-            <TextBlock Grid.Column="6" Text="Acciones" TextAlignment="Right" />
+            <TextBlock Grid.Column="1" Text="Cliente" />
+            <TextBlock Grid.Column="2" Text="Pago" />
+            <TextBlock Grid.Column="3" Text="Estado" />
+            <TextBlock Grid.Column="4" Text="Total (USD)" TextAlignment="Right" />
+            <TextBlock Grid.Column="5" Text="Acciones" TextAlignment="Right" />
           </Grid>
         </Border>
         <StackPanel IsVisible="{Binding !Sales.Count}" HorizontalAlignment="Center" Margin="24,28" Spacing="4">
@@ -745,23 +747,25 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="sales:SaleResponse">
               <Border Classes="table-row">
-                <Grid ColumnDefinitions="190,100,*,170,130,110,270" ColumnSpacing="{StaticResource ErpSpacingMedium}">
-                  <TextBlock Classes="cell-code" Text="{Binding Number}" ToolTip.Tip="{Binding Number}" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="1" Classes="cell" Text="{Binding SaleDate, StringFormat='{}{0:dd/MM/yyyy}'}" VerticalAlignment="Center" />
-                  <StackPanel Grid.Column="2" Spacing="3" VerticalAlignment="Center">
-                    <TextBlock Classes="cell-primary" Text="{Binding CustomerName}" />
+                <Grid ColumnDefinitions="170,*,150,130,110,270" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                  <StackPanel Spacing="3" VerticalAlignment="Center">
+                    <TextBlock Classes="cell-code" Text="{Binding Number}" ToolTip.Tip="{Binding Number}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="cell-secondary" Text="{Binding SaleDate, StringFormat='{}{0:dd/MM/yyyy}'}" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                    <TextBlock Classes="cell-primary" Text="{Binding CustomerName}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding CustomerName}" />
                     <TextBlock Classes="cell-secondary" Text="{Binding LinesSummary}" ToolTip.Tip="{Binding LinesSummary}" />
                   </StackPanel>
-                  <TextBlock Grid.Column="3" Classes="cell" Text="{Binding PaymentLabel}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                  <Border Grid.Column="4" Classes="status-pill" Classes.positive="{Binding IsConfirmed}">
+                  <TextBlock Grid.Column="2" Classes="cell" Text="{Binding PaymentLabel}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                  <Border Grid.Column="3" Classes="status-pill" Classes.positive="{Binding IsConfirmed}">
                     <StackPanel Orientation="Horizontal" Spacing="5">
                       <Ellipse />
                       <TextBlock Text="{Binding StatusLabel}" />
                     </StackPanel>
                   </Border>
-                  <TextBlock Grid.Column="5" Classes="cell-number" FontWeight="SemiBold" VerticalAlignment="Center"
+                  <TextBlock Grid.Column="4" Classes="cell-number" FontWeight="SemiBold" VerticalAlignment="Center"
                              Text="{Binding Total, StringFormat='{}{0:N2}'}" />
-                  <StackPanel Grid.Column="6" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="2">
+                  <StackPanel Grid.Column="5" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="2">
                     <Button Classes="row-action" CommandParameter="{Binding}" ToolTip.Tip="Ver comprobante y líneas"
                             AutomationProperties.Name="{Binding Number, StringFormat='Ver venta {0}'}"
                             IsVisible="{Binding $parent[UserControl].((vm:SalesViewModel)DataContext).CanOpenSaleDetail}"
@@ -788,6 +792,9 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
+          </StackPanel>
+          </controls:TableViewport>
+        </ScrollViewer>
         <DockPanel Margin="20,12" IsVisible="{Binding Sales.Count}">
           <controls:PaginationBar DockPanel.Dock="Right" CurrentPage="{Binding SalesPage}" TotalPages="{Binding SalesTotalPages}"
                                   CanGoPrevious="{Binding CanGoPrevious}" CanGoNext="{Binding CanGoNext}"
