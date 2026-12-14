@@ -210,7 +210,7 @@
     </Border>
 
     <!-- ═════ Saldos y documentos ═════ -->
-    <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource ErpSpacingSection}">
+    <Grid controls:ResponsiveSplit.MinPrimaryWidth="600" ColumnDefinitions="*,*" ColumnSpacing="{StaticResource ErpSpacingSection}">
       <Border Classes="data-table" VerticalAlignment="Top">
         <StackPanel>
           <StackPanel Classes="table-title">

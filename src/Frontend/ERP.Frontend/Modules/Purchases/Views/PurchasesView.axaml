@@ -41,7 +41,7 @@
     <ui:DocumentCorrectionView DataContext="{Binding Corrections}" />
 
     <!-- ═════ Registrar compra ═════ -->
-    <Grid ColumnDefinitions="*,340" ColumnSpacing="{StaticResource ErpSpacingSection}"
+    <Grid controls:ResponsiveSplit.MinPrimaryWidth="620" ColumnDefinitions="*,340" ColumnSpacing="{StaticResource ErpSpacingSection}"
           IsVisible="{Binding CanRegister}" IsEnabled="{Binding !IsBusy}">
       <Border Classes="form-card">
         <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
@@ -357,15 +357,17 @@
                               IsVisible="{Binding CanRead}" />
         </StackPanel>
 
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <controls:TableViewport MinContentWidth="1100">
+          <StackPanel>
         <Border Classes="table-head" IsVisible="{Binding !!Purchases.Count}">
-          <Grid ColumnDefinitions="190,100,*,170,120,110,300" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+          <Grid ColumnDefinitions="170,*,150,120,110,300" ColumnSpacing="{StaticResource ErpSpacingMedium}">
             <TextBlock Text="Número" />
-            <TextBlock Grid.Column="1" Text="Fecha" />
-            <TextBlock Grid.Column="2" Text="Proveedor" />
-            <TextBlock Grid.Column="3" Text="Pago" />
-            <TextBlock Grid.Column="4" Text="Estado" />
-            <TextBlock Grid.Column="5" Text="Total (USD)" TextAlignment="Right" />
-            <TextBlock Grid.Column="6" Text="Acciones" TextAlignment="Right" />
+            <TextBlock Grid.Column="1" Text="Proveedor" />
+            <TextBlock Grid.Column="2" Text="Pago" />
+            <TextBlock Grid.Column="3" Text="Estado" />
+            <TextBlock Grid.Column="4" Text="Total (USD)" TextAlignment="Right" />
+            <TextBlock Grid.Column="5" Text="Acciones" TextAlignment="Right" />
           </Grid>
         </Border>
         <StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" Margin="24,28" Spacing="{StaticResource ErpSpacingSmall}">
@@ -377,23 +379,24 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="pur:PurchaseItem">
               <Border Classes="table-row">
-                <Grid ColumnDefinitions="190,100,*,170,120,110,300" ColumnSpacing="{StaticResource ErpSpacingMedium}">
-                  <TextBlock Classes="cell-code" Text="{Binding Number}" ToolTip.Tip="{Binding Number}"
-                             TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="1" Classes="cell" Text="{Binding PurchaseDate, StringFormat='{}{0:dd/MM/yyyy}'}" VerticalAlignment="Center" />
-                  <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="3">
-                    <TextBlock Classes="cell-primary" Text="{Binding SupplierName}" TextTrimming="CharacterEllipsis" />
+                <Grid ColumnDefinitions="170,*,150,120,110,300" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                  <StackPanel Spacing="3" VerticalAlignment="Center">
+                    <TextBlock Classes="cell-code" Text="{Binding Number}" ToolTip.Tip="{Binding Number}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="cell-secondary" Text="{Binding PurchaseDate, StringFormat='{}{0:dd/MM/yyyy}'}" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                    <TextBlock Classes="cell-primary" Text="{Binding SupplierName}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SupplierName}" />
                     <TextBlock Classes="cell-secondary" Text="{Binding LinesSummary}" TextTrimming="CharacterEllipsis" />
                   </StackPanel>
-                  <TextBlock Grid.Column="3" Classes="cell" Text="{Binding PaymentLabel}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                  <Border Grid.Column="4" Classes="status-pill" Classes.positive="{Binding IsConfirmed}" Classes.warning="{Binding IsDraft}">
+                  <TextBlock Grid.Column="2" Classes="cell" Text="{Binding PaymentLabel}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                  <Border Grid.Column="3" Classes="status-pill" Classes.positive="{Binding IsConfirmed}" Classes.warning="{Binding IsDraft}">
                     <StackPanel Orientation="Horizontal" Spacing="5">
                       <Ellipse />
                       <TextBlock Text="{Binding StatusLabel}" />
                     </StackPanel>
                   </Border>
-                  <TextBlock Grid.Column="5" Classes="cell-number" FontWeight="SemiBold" Text="{Binding TotalCost, StringFormat='{}{0:N2}'}" />
-                  <StackPanel Grid.Column="6" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="2">
+                  <TextBlock Grid.Column="4" Classes="cell-number" FontWeight="SemiBold" Text="{Binding TotalCost, StringFormat='{}{0:N2}'}" />
+                  <StackPanel Grid.Column="5" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="2">
                     <Button Classes="row-action neutral" CommandParameter="{Binding}"
                             AutomationProperties.Name="{Binding Number, StringFormat='Ver artículos de {0}'}"
                             Command="{Binding $parent[UserControl].((vm:PurchasesViewModel)DataContext).ViewPurchaseCommand}">
@@ -430,6 +433,9 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
+          </StackPanel>
+          </controls:TableViewport>
+        </ScrollViewer>
 
         <!-- Artículos de la compra elegida -->
         <Border Classes="detail-panel" IsVisible="{Binding ViewingPurchase, Converter={x:Static ObjectConverters.IsNotNull}}">

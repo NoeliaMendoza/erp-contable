@@ -19,7 +19,7 @@
                                  IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
                                  ConfirmCommand="{Binding ConfirmToggleCommand}" CancelCommand="{Binding CancelToggleCommand}" />
 
-    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSection}">
+    <Grid controls:ResponsiveSplit.IsEnabled="True" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSection}">
       <!-- ═════ Listado ═════ -->
       <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">

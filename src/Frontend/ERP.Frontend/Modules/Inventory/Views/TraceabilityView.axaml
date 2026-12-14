@@ -17,7 +17,7 @@
     <TextBlock Classes="section-caption" Text="{Binding Live.ConnectionWarning}"
                IsVisible="{Binding Live.ConnectionWarning, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
-    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSection}">
+    <Grid controls:ResponsiveSplit.IsEnabled="True" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSection}">
       <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
         <!-- Sin artículos con trazabilidad -->
         <Border Classes="data-table" IsVisible="{Binding ShowNoProducts}">

@@ -15,7 +15,8 @@
     <!-- Consulta -->
     <Border Classes="form-card" IsEnabled="{Binding !IsBusy}">
       <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
-        <Grid ColumnDefinitions="170,170,*,Auto,Auto,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}" controls:ResponsiveSplit.MinPrimaryWidth="520">
+          <Grid ColumnDefinitions="170,170,*" ColumnSpacing="{StaticResource ErpSpacingMedium}">
           <controls:FormField Label="Desde">
             <controls:FormField.FieldContent>
               <CalendarDatePicker SelectedDate="{Binding From}" HorizontalAlignment="Stretch"
@@ -34,20 +35,23 @@
                        AutomationProperties.Name="Filtro por cuenta" />
             </controls:FormField.FieldContent>
           </controls:FormField>
-          <Button Grid.Column="3" Classes="primary" VerticalAlignment="Bottom" Command="{Binding FilterCommand}" IsDefault="True">
-            <StackPanel Classes="button-content">
-              <icons:FluentIcon Icon="Search" />
-              <TextBlock Text="Consultar" />
-            </StackPanel>
-          </Button>
-          <Button Grid.Column="4" Classes="secondary" Content="Restablecer" VerticalAlignment="Bottom" Command="{Binding ClearFiltersCommand}" />
-          <Button Grid.Column="5" Classes="secondary" VerticalAlignment="Bottom" Click="ExportExcel" IsEnabled="{Binding HasLines}"
-                  ToolTip.Tip="Descarga el balance completo con todas sus cuentas.">
-            <StackPanel Classes="button-content">
-              <icons:FluentIcon Icon="ArrowDownload" />
-              <TextBlock Text="Descargar Excel" />
-            </StackPanel>
-          </Button>
+          </Grid>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource ErpSpacingMedium}" VerticalAlignment="Bottom">
+            <Button Classes="primary" Command="{Binding FilterCommand}" IsDefault="True">
+              <StackPanel Classes="button-content">
+                <icons:FluentIcon Icon="Search" />
+                <TextBlock Text="Consultar" />
+              </StackPanel>
+            </Button>
+            <Button Classes="secondary" Content="Restablecer" Command="{Binding ClearFiltersCommand}" />
+            <Button Classes="secondary" Click="ExportExcel" IsEnabled="{Binding HasLines}"
+                    ToolTip.Tip="Descarga el balance completo con todas sus cuentas.">
+              <StackPanel Classes="button-content">
+                <icons:FluentIcon Icon="ArrowDownload" />
+                <TextBlock Text="Descargar Excel" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
         </Grid>
         <CheckBox Content="Incluir cuentas sin saldo ni movimientos" IsChecked="{Binding IncludeZeroAccounts}" />
       </StackPanel>
