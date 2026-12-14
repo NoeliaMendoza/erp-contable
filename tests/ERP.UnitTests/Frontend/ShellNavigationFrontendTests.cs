@@ -19,13 +19,16 @@ public sealed class ShellNavigationFrontendTests
         "accounting.accounts.read", "accounting.budgets.read", "accounting.entries.post", "accounting.entries.read",
         "accounting.fixed-assets.read", "inventory.categories.read", "inventory.kardex.read", "inventory.movements.register",
         "inventory.pricelists.read", "inventory.products.read", "inventory.units.read", "platform.audit.read",
+        "inventory.production.read", "inventory.production.write", "inventory.production.complete", "inventory.production.cancel",
+        "payroll.employees.read", "payroll.concepts.read", "payroll.concepts.write", "payroll.novelties.read",
+        "payroll.novelties.write", "payroll.runs.read", "payroll.runs.generate", "payroll.runs.post", "payroll.obligations.read",
         "platform.branches.read", "platform.roles.manage", "platform.taxpayers.read", "platform.tenant.manage",
         "platform.users.manage", "purchases.documents.read", "purchases.documents.register", "purchases.suppliers.read",
         "reporting.dashboard.read", "reporting.tax.read", "sales.customers.read", "sales.invoices.issue",
         "sales.invoices.read", "treasury.banks.manage", "sales.proformas.read", "sales.receivables.read",
     ];
 
-    private static readonly string[] AllFeatures = ["inventory", "sales", "purchases", "accounting", "reporting", "treasury"];
+    private static readonly string[] AllFeatures = ["inventory", "sales", "purchases", "accounting", "reporting", "treasury", "payroll"];
 
     private sealed class Navigator : INavigator
     {
@@ -62,6 +65,9 @@ public sealed class ShellNavigationFrontendTests
         Assert.Contains(entries, entry => entry.Title == "Listas de precios");
         Assert.Contains(entries, entry => entry.Title == "Activos fijos");
         Assert.Contains(entries, entry => entry.Title == "Anexo ATS");
+        Assert.Contains(entries, entry => entry.Title == "Producción");
+        Assert.Contains(entries, entry => entry.Title == "Roles y novedades");
+        Assert.Contains(entries, entry => entry.Title == "Emisión electrónica SRI");
 
         foreach (var entry in entries)
         {

@@ -4,6 +4,8 @@ using ERP.Frontend.Modules.Accounting.ViewModels;
 using ERP.Frontend.Modules.Accounting.Views;
 using ERP.Frontend.Modules.Inventory.ViewModels;
 using ERP.Frontend.Modules.Inventory.Views;
+using ERP.Frontend.Modules.Payroll.ViewModels;
+using ERP.Frontend.Modules.Payroll.Views;
 using ERP.Frontend.Modules.Platform.ViewModels;
 using ERP.Frontend.Modules.Platform.Views;
 using ERP.Frontend.Modules.Purchases.ViewModels;
@@ -40,6 +42,9 @@ public sealed class ViewLocator : IDataTemplate
         [typeof(ComponentGalleryViewModel)] = () => new ComponentGalleryView(),
         [typeof(ReportingDashboardViewModel)] = () => new ReportingDashboardView(),
         [typeof(AtsPreviewViewModel)] = () => new AtsPreviewView(),
+        [typeof(PayrollViewModel)] = () => new PayrollView(),
+        [typeof(ProductionViewModel)] = () => new ProductionView(),
+        [typeof(SriIssuancePendingViewModel)] = () => new SriIssuancePendingView(),
         [typeof(ModulePlaceholderViewModel)] = () => new ModulePlaceholderView(),
 
         // Contabilidad (Romero)
