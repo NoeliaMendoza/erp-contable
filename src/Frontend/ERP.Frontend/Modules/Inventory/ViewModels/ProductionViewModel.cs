@@ -55,7 +55,10 @@ public sealed partial class ProductionViewModel : ViewModelBase
     [RelayCommand]
     private Task LoadAsync()
     {
-        if (IsBusy) return Task.CompletedTask;
+        if (IsBusy)
+        {
+            return Task.CompletedTask;
+        }
         return RunAsync(async () =>
         {
             var optionsTask = _api.OptionsAsync();
@@ -75,7 +78,10 @@ public sealed partial class ProductionViewModel : ViewModelBase
     private async Task SelectOrderAsync(ProductionOrderSummary? value)
     {
         Detail = null; Materials.Clear();
-        if (value is null || IsBusy) return;
+        if (value is null || IsBusy)
+        {
+            return;
+        }
         await RunAsync(async () =>
         {
             Detail = await _api.OrderAsync(value.Id);
@@ -90,7 +96,10 @@ public sealed partial class ProductionViewModel : ViewModelBase
     [RelayCommand]
     private async Task CreateAsync()
     {
-        if (!CanWrite || !ConfirmCreate || IsBusy || SelectedRecipe is null || SelectedWarehouse is null || Quantity <= 0) return;
+        if (!CanWrite || !ConfirmCreate || IsBusy || SelectedRecipe is null || SelectedWarehouse is null || Quantity <= 0)
+        {
+            return;
+        }
         ConfirmCreate = false;
         await RunAsync(async () =>
         {
@@ -101,13 +110,20 @@ public sealed partial class ProductionViewModel : ViewModelBase
             SelectedOrder = order.Order;
             SuccessMessage = $"Orden {order.Order.Id:D} creada como borrador.";
         });
-        if (ErrorMessage is null) await LoadCommand.ExecuteAsync(null);
+        if (ErrorMessage is null)
+        {
+            await LoadCommand.ExecuteAsync(null);
+            await SelectOrderAsync(SelectedOrder);
+        }
     }
 
     [RelayCommand]
     private async Task CompleteAsync()
     {
-        if (!CanComplete || !ConfirmComplete || IsBusy || Detail is null || ActualQuantity <= 0) return;
+        if (!CanComplete || !ConfirmComplete || IsBusy || Detail is null || ActualQuantity <= 0)
+        {
+            return;
+        }
         ConfirmComplete = false;
         await RunAsync(async () =>
         {
@@ -122,13 +138,19 @@ public sealed partial class ProductionViewModel : ViewModelBase
             _pendingCompleteId = null;
             SuccessMessage = "Producción confirmada; se generaron movimientos y asiento.";
         });
-        if (ErrorMessage is null) await LoadCommand.ExecuteAsync(null);
+        if (ErrorMessage is null)
+        {
+            await LoadCommand.ExecuteAsync(null);
+        }
     }
 
     [RelayCommand]
     private async Task CancelAsync()
     {
-        if (!CanCancel || !ConfirmCancel || IsBusy || Detail is null || string.IsNullOrWhiteSpace(CancellationReason)) return;
+        if (!CanCancel || !ConfirmCancel || IsBusy || Detail is null || string.IsNullOrWhiteSpace(CancellationReason))
+        {
+            return;
+        }
         ConfirmCancel = false;
         await RunAsync(async () =>
         {
@@ -137,7 +159,10 @@ public sealed partial class ProductionViewModel : ViewModelBase
             _pendingCancelId = null;
             SuccessMessage = "Orden cancelada con trazabilidad de reversos.";
         });
-        if (ErrorMessage is null) await LoadCommand.ExecuteAsync(null);
+        if (ErrorMessage is null)
+        {
+            await LoadCommand.ExecuteAsync(null);
+        }
     }
 }
 

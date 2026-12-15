@@ -62,7 +62,10 @@ public sealed partial class PayrollViewModel : ViewModelBase
     [RelayCommand]
     private Task LoadAsync()
     {
-        if (IsBusy) return Task.CompletedTask;
+        if (IsBusy)
+        {
+            return Task.CompletedTask;
+        }
         var year = Period.Year;
         var month = Period.Month;
         return RunAsync(async () =>
@@ -73,7 +76,10 @@ public sealed partial class PayrollViewModel : ViewModelBase
             var runs = CanReadRuns ? _api.RunsAsync(year, month) : Task.FromResult<IReadOnlyList<PayrollRun>>([]);
             var obligations = CanReadObligations ? _api.ObligationsAsync(year, month) : Task.FromResult<IReadOnlyList<PayrollObligation>>([]);
             await Task.WhenAll(employees, novelties, concepts, runs, obligations);
-            if (_session.TenantId is null || Period.Year != year || Period.Month != month) return;
+            if (_session.TenantId is null || Period.Year != year || Period.Month != month)
+            {
+                return;
+            }
             Replace(Employees, await employees); Replace(Novelties, await novelties);
             Replace(Concepts, (await concepts).Where(c => c.IsActive));
             Replace(Runs, await runs); Replace(Obligations, await obligations);
@@ -86,7 +92,10 @@ public sealed partial class PayrollViewModel : ViewModelBase
     [RelayCommand]
     private async Task GenerateAsync()
     {
-        if (!ConfirmGenerate || IsBusy || !CanGenerate) return;
+        if (!ConfirmGenerate || IsBusy || !CanGenerate)
+        {
+            return;
+        }
         ConfirmGenerate = false;
         await RunAsync(async () =>
         {
@@ -94,27 +103,39 @@ public sealed partial class PayrollViewModel : ViewModelBase
             SelectedRun = await _api.GenerateAsync(new(Period.Year, Period.Month, date));
             SuccessMessage = "Rol preliminar calculado. Revise sus líneas antes de contabilizar.";
         });
-        if (ErrorMessage is null) await LoadCommand.ExecuteAsync(null);
+        if (ErrorMessage is null)
+        {
+            await LoadCommand.ExecuteAsync(null);
+        }
     }
 
     [RelayCommand]
     private async Task PostAsync()
     {
-        if (!ConfirmPost || SelectedRun is null || IsBusy || !CanPost) return;
+        if (!ConfirmPost || SelectedRun is null || IsBusy || !CanPost)
+        {
+            return;
+        }
         ConfirmPost = false;
         await RunAsync(async () =>
         {
             SelectedRun = await _api.PostAsync(SelectedRun.Id);
             SuccessMessage = "Rol contabilizado.";
         });
-        if (ErrorMessage is null) await LoadCommand.ExecuteAsync(null);
+        if (ErrorMessage is null)
+        {
+            await LoadCommand.ExecuteAsync(null);
+        }
     }
 
     [RelayCommand]
     private async Task CreateNoveltyAsync()
     {
         if (!ConfirmNovelty || !CanWriteNovelty || IsBusy || SelectedEmployee is null || SelectedConcept is null
-            || NoveltyQuantity <= 0 || NoveltyAmount is < 0) return;
+            || NoveltyQuantity <= 0 || NoveltyAmount is < 0)
+        {
+            return;
+        }
         ConfirmNovelty = false;
         await RunAsync(async () =>
         {
@@ -123,14 +144,20 @@ public sealed partial class PayrollViewModel : ViewModelBase
             SuccessMessage = "Novedad registrada en el período.";
             NoveltyQuantity = 1; NoveltyAmount = null; SupportReference = null;
         });
-        if (ErrorMessage is null) await LoadCommand.ExecuteAsync(null);
+        if (ErrorMessage is null)
+        {
+            await LoadCommand.ExecuteAsync(null);
+        }
     }
 
     partial void OnPeriodChanged(DateTimeOffset value)
     {
         SelectedRun = null;
         Runs.Clear(); Novelties.Clear(); Obligations.Clear();
-        if (value.Month != 0) _ = LoadCommand.ExecuteAsync(null);
+        if (value.Month != 0)
+        {
+            _ = LoadCommand.ExecuteAsync(null);
+        }
     }
     private static void Replace<T>(ObservableCollection<T> target, IEnumerable<T> values)
     { target.Clear(); foreach (var value in values) target.Add(value); }
