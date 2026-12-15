@@ -85,7 +85,12 @@ public sealed partial class ShellViewModel : ViewModelBase
         {
             if (session.Can("inventory.products.read"))
             {
-                AddEntry(inventory, "Productos y servicios", Icon.Box, pages.InventoryProducts);
+                AddEntry(inventory, "Productos, kits y variantes", Icon.Box, pages.InventoryProducts);
+            }
+
+            if (session.Can("inventory.production.read"))
+            {
+                AddEntry(inventory, "Producción", Icon.BoxMultiple, pages.Production);
             }
 
             if (session.Can("inventory.kardex.read"))
@@ -114,6 +119,10 @@ public sealed partial class ShellViewModel : ViewModelBase
         var sales = AddGroup("Ventas", Icon.Cart);
         if (session.EnabledFeatures.Contains("sales"))
         {
+            if (session.Can("sales.invoices.read") || session.Can("sales.invoices.issue"))
+            {
+                AddEntry(sales, "Emisión electrónica SRI", Icon.Document, pages.SriIssuancePending);
+            }
             if (session.Can("sales.customers.read"))
             {
                 AddEntry(sales, "Clientes", Icon.People, pages.Customers);
@@ -193,6 +202,13 @@ public sealed partial class ShellViewModel : ViewModelBase
         if (session.EnabledFeatures.Contains("accounting") && session.Can("accounting.entries.read"))
         {
             AddEntry(accounting, "Períodos contables", Icon.Calendar, pages.AccountingPeriods);
+        }
+
+        var payroll = AddGroup("Nómina", Icon.People);
+        if (session.EnabledFeatures.Contains("payroll")
+            && (session.Can("payroll.employees.read") || session.Can("payroll.runs.read") || session.Can("payroll.runs.generate")))
+        {
+            AddEntry(payroll, "Roles y novedades", Icon.People, pages.Payroll);
         }
 
         var reporting = AddGroup("Reportes", Icon.ChartMultiple);

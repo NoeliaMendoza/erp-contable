@@ -2,6 +2,8 @@ using ERP.Frontend.Modules.Accounting;
 using ERP.Frontend.Modules.Accounting.ViewModels;
 using ERP.Frontend.Modules.Inventory;
 using ERP.Frontend.Modules.Inventory.ViewModels;
+using ERP.Frontend.Modules.Payroll;
+using ERP.Frontend.Modules.Payroll.ViewModels;
 using ERP.Frontend.Modules.Platform.ViewModels;
 using ERP.Frontend.Modules.Purchases;
 using ERP.Frontend.Modules.Purchases.ViewModels;
@@ -52,6 +54,14 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
             companyName: session.TenantName);
 
     public AtsPreviewViewModel AtsPreview() => new(new AtsApi(api));
+
+    public PayrollViewModel Payroll() => new(new PayrollApi(TenantApi()), session);
+
+    public ProductionViewModel Production() => new(new ProductionApi(TenantApi()), session);
+
+    public SriIssuancePendingViewModel SriIssuancePending() => new();
+
+    private ErpApiClient TenantApi() => session.TenantId is { } tenantId ? api.ForTenant(tenantId) : api;
 
     public BranchesViewModel Branches() => new(api, session, PlatformLive());
 
