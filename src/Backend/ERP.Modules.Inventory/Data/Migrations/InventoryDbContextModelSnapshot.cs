@@ -18,7 +18,7 @@ namespace ERP.Modules.Inventory.Data.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("inventory")
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -736,6 +736,104 @@ namespace ERP.Modules.Inventory.Data.Migrations
                             t.HasCheckConstraint("ck_product_kit_components_no_self", "kit_product_id <> component_product_id");
 
                             t.HasCheckConstraint("ck_product_kit_components_quantity", "quantity > 0");
+                        });
+                });
+
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.ProductPromotion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("CancelledAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelled_at_utc");
+
+                    b.Property<Guid?>("CancelledBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cancelled_by");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<decimal>("DiscountPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("discount_percent");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<Guid?>("LotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lot_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("reason");
+
+                    b.Property<decimal>("RegularPrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("regular_price");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("unit_price");
+
+                    b.Property<DateOnly>("ValidFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("valid_from");
+
+                    b.Property<DateOnly>("ValidTo")
+                        .HasColumnType("date")
+                        .HasColumnName("valid_to");
+
+                    b.HasKey("Id")
+                        .HasName("pk_product_promotions");
+
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_product_promotions_tenant_id_id");
+
+                    b.HasIndex("TenantId", "LotId")
+                        .HasDatabaseName("ix_product_promotions_tenant_id_lot_id");
+
+                    b.HasIndex("TenantId", "ProductId", "IsActive", "ValidFrom", "ValidTo")
+                        .HasDatabaseName("ix_product_promotions_tenant_id_product_id_is_active_valid_fro");
+
+                    b.ToTable("product_promotions", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_product_promotions_discount", "discount_percent >= 1 AND discount_percent <= 90");
+
+                            t.HasCheckConstraint("ck_product_promotions_name", "length(btrim(name)) > 0");
+
+                            t.HasCheckConstraint("ck_product_promotions_prices", "unit_price >= 0 AND regular_price > 0 AND unit_price < regular_price");
+
+                            t.HasCheckConstraint("ck_product_promotions_validity", "valid_from <= valid_to");
                         });
                 });
 
@@ -1652,6 +1750,24 @@ namespace ERP.Modules.Inventory.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_product_kit_components_products_tenant_id_kit_product_id");
+                });
+
+            modelBuilder.Entity("ERP.Modules.Inventory.Models.ProductPromotion", b =>
+                {
+                    b.HasOne("ERP.Modules.Inventory.Models.StockLotBalance", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "LotId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_product_promotions_stock_lot_balances_tenant_id_lot_id");
+
+                    b.HasOne("ERP.Modules.Inventory.Models.Product", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ProductId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_product_promotions_products_tenant_id_product_id");
                 });
 
             modelBuilder.Entity("ERP.Modules.Inventory.Models.ProductSerial", b =>

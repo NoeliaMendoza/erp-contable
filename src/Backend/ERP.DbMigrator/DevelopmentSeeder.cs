@@ -3,6 +3,7 @@ using ERP.Infrastructure.Persistence;
 using ERP.Infrastructure.Tenancy;
 using ERP.Modules.Accounting;
 using ERP.Modules.Accounting.Services;
+using ERP.Modules.Assistant;
 using ERP.Modules.Inventory;
 using ERP.Modules.Inventory.Contracts;
 using ERP.Modules.Inventory.Data;
@@ -129,6 +130,7 @@ public sealed class DevelopmentSeeder(DatabaseMigrator migrator, string? demoPas
         InventoryPermissions.CategoriesRead,
         InventoryPermissions.PriceListsRead,
         InventoryPermissions.KardexRead,
+        InventoryPermissions.LossPreventionRead,
         SalesPermissions.CustomersRead,
         PurchasesPermissions.SuppliersRead,
     ];
@@ -338,6 +340,7 @@ public sealed class DevelopmentSeeder(DatabaseMigrator migrator, string? demoPas
             new PurchasesPermissionProvider(),
             new InventoryPermissionProvider(),
             new ReportingPermissionProvider(),
+            new AssistantPermissionProvider(),
         ];
         return providers.SelectMany(p => p.GetPermissions()).Select(p => p.Code).Distinct();
     }

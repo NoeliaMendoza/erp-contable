@@ -21,6 +21,8 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     public DbSet<PriceList> PriceLists => Set<PriceList>();
     public DbSet<PriceListItem> PriceListItems => Set<PriceListItem>();
 
+    public DbSet<ProductPromotion> ProductPromotions => Set<ProductPromotion>();
+
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Warehouse> Warehouses => Set<Warehouse>();
 
@@ -184,6 +186,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
         ProductionMapping.Configure(modelBuilder);
         TraceabilityMapping.Configure(modelBuilder);
         CatalogExtensionsMapping.Configure(modelBuilder);
+        LossPreventionMapping.Configure(modelBuilder);
         base.OnModelCreating(modelBuilder);
     }
 }

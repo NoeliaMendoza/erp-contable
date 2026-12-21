@@ -264,7 +264,48 @@ public sealed class PriceListService(
             }
         }
 
+        await ApplyPromotionsAsync(results, productIds, ct);
         return results;
+    }
+
+    /// <summary>Código con que la venta registra que el precio vino de una oferta anti-pérdidas.</summary>
+    public const string PromotionPriceCode = "OFERTA";
+
+    /// <summary>
+    /// Una oferta anti-pérdidas vigente reemplaza el precio sugerido solo si es menor: nunca encarece una venta
+    /// ni pisa un precio de lista más conveniente para el cliente.
+    /// </summary>
+    private async Task ApplyPromotionsAsync(List<SuggestedPriceResult> results, Guid[] productIds, CancellationToken ct)
+    {
+        var minDate = results.Min(r => r.Date);
+        var maxDate = results.Max(r => r.Date);
+        var promotions = await db.ProductPromotions.AsNoTracking()
+            .Where(p => productIds.Contains(p.ProductId) && p.IsActive && p.ValidFrom <= maxDate && p.ValidTo >= minDate)
+            .ToListAsync(ct);
+        if (promotions.Count == 0)
+        {
+            return;
+        }
+
+        for (var i = 0; i < results.Count; i++)
+        {
+            var r = results[i];
+            var best = promotions
+                .Where(p => p.ProductId == r.ProductId && p.IsEffectiveOn(r.Date))
+                .OrderBy(p => p.UnitPrice)
+                .FirstOrDefault();
+            if (best is not null && best.UnitPrice < r.UnitPrice)
+            {
+                results[i] = r with
+                {
+                    UnitPrice = best.UnitPrice,
+                    AppliedPriceListId = null,
+                    AppliedPriceListCode = PromotionPriceCode,
+                    AppliedPriceListName = best.Name,
+                    AppliedMinQuantity = null,
+                };
+            }
+        }
     }
 
     private async Task<Dictionary<Guid, (string Sku, string Name, string UnitCode)>> ValidateTierProductsAsync(

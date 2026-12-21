@@ -34,6 +34,8 @@ public static class InventoryModule
         services.AddScoped<ProductionRecipeService>();
         services.AddScoped<ProductionOrderService>();
         services.AddScoped<PriceListService>();
+        services.AddScoped<LossPreventionService>();
+        services.AddScoped<ILossPreventionAdvisor>(sp => sp.GetRequiredService<LossPreventionService>());
         services.AddScoped<IProductCatalog, ProductCatalog>();
         services.AddScoped<IPriceListCatalog>(sp => sp.GetRequiredService<PriceListService>());
         services.AddScoped<InventoryStockService>();
@@ -68,6 +70,12 @@ public static class InventoryPermissions
 
     /// <summary>Bodegas, existencias y kardex (lectura).</summary>
     public const string KardexRead = "inventory.kardex.read";
+
+    /// <summary>Consultar el panel anti-pérdidas (vencimientos, mercadería quieta, fechas comerciales).</summary>
+    public const string LossPreventionRead = "inventory.losses.read";
+
+    /// <summary>Crear y terminar ofertas anti-pérdidas.</summary>
+    public const string PromotionsManage = "inventory.promotions.manage";
 }
 
 public sealed class InventoryPermissionProvider : IPermissionProvider
@@ -89,5 +97,7 @@ public sealed class InventoryPermissionProvider : IPermissionProvider
         new(InventoryPermissions.WarehousesManage, InventoryModule.Module, "Administrar bodegas"),
         new(InventoryPermissions.MovementsRegister, InventoryModule.Module, "Registrar movimientos de inventario"),
         new(InventoryPermissions.KardexRead, InventoryModule.Module, "Consultar kardex y existencias"),
+        new(InventoryPermissions.LossPreventionRead, InventoryModule.Module, "Consultar el asistente anti-pérdidas"),
+        new(InventoryPermissions.PromotionsManage, InventoryModule.Module, "Crear y terminar ofertas anti-pérdidas"),
     ];
 }
