@@ -45,6 +45,27 @@ public sealed class DevelopmentSeeder(DatabaseMigrator migrator, string? demoPas
     public const string AnaEmail = "ana.admin@demo.local";
     public const string BrunoEmail = "bruno.admin@demo.local";
     public const string CarlaEmail = "carla.contadora@demo.local";
+    /// <summary>
+    /// Empresa propia de cada integrante para la prueba integral final: la administra y la llena desde cero en todos los
+    /// módulos. Nombre y RUC (sociedad privada de Santo Domingo, dígito verificador válido) son una sugerencia: se
+    /// cambian en Configuración, Empresa.
+    /// </summary>
+    public static readonly TeamCompany[] TeamCompanies =
+    [
+        new(Guid.Parse("0195a000-0000-7000-8000-0000000c0001"), Guid.Parse("0195a000-0000-7000-8000-0000000d0001"),
+            "noelia.mendoza@orvix.local", "Noelia Mendoza", "Agroveterinaria El Tsáchila", "2394100210001"),
+        new(Guid.Parse("0195a000-0000-7000-8000-0000000c0002"), Guid.Parse("0195a000-0000-7000-8000-0000000d0002"),
+            "michael.casas@orvix.local", "Michael Casas", "Ferretería La Concordia", "2394113940001"),
+        new(Guid.Parse("0195a000-0000-7000-8000-0000000c0003"), Guid.Parse("0195a000-0000-7000-8000-0000000d0003"),
+            "lisseth.getial@orvix.local", "Lisseth Getial", "Distribuidora Colorados del Búa", "2394127674001"),
+        new(Guid.Parse("0195a000-0000-7000-8000-0000000c0004"), Guid.Parse("0195a000-0000-7000-8000-0000000d0004"),
+            "joel.romero@orvix.local", "Joel Romero", "Panadería Valle Hermoso", "2394141405001"),
+        new(Guid.Parse("0195a000-0000-7000-8000-0000000c0005"), Guid.Parse("0195a000-0000-7000-8000-0000000d0005"),
+            "nico@orvix.local", "Nico", "Servicios Contables Chigüilpe", "2394155139001"),
+        new(Guid.Parse("0195a000-0000-7000-8000-0000000c0006"), Guid.Parse("0195a000-0000-7000-8000-0000000d0006"),
+            "andy.laglaguano@orvix.local", "Andy Laglaguano", "Minimarket Bombolí", "2394168869001"),
+    ];
+
     public static readonly Guid MainWarehouseId = Guid.Parse("0195a000-0000-7000-8000-00000000f001");
 
     /// <summary>Documento ficticio del saldo inicial de demostración (no existe en Compras).</summary>
@@ -78,6 +99,22 @@ public sealed class DevelopmentSeeder(DatabaseMigrator migrator, string? demoPas
             KeepsAccounting: false,
             Admins: [BrunoId],
             ReadOnly: [CarlaId]), now, cancellationToken);
+
+        foreach (var team in TeamCompanies)
+        {
+            await SeedTenantAsync(new TenantSeed(
+                team.TenantId,
+                team.Company,
+                Features: ["platform", "payroll", AccountingModule.Module, SalesModule.Module, PurchasesModule.Module,
+                    InventoryModule.Module, ReportingModule.Module],
+                Branches: [("MATRIZ", "Matriz Santo Domingo", "Santo Domingo")],
+                Ruc: team.Ruc,
+                LegalName: team.Company.ToUpperInvariant() + " CIA. LTDA.",
+                KeepsAccounting: true,
+                Admins: [team.UserId],
+                ReadOnly: []), now, cancellationToken);
+            await SeedAccountingPeriodsAsync(team.TenantId, now.Year, cancellationToken);
+        }
 
         await SeedInventoryAsync(TenantAndinaId, now, cancellationToken);
         await SeedAccountingPeriodsAsync(TenantAndinaId, now.Year, cancellationToken);
@@ -199,6 +236,7 @@ public sealed class DevelopmentSeeder(DatabaseMigrator migrator, string? demoPas
             (AnaId, AnaEmail, "Ana Administradora (demo)"),
             (BrunoId, BrunoEmail, "Bruno Administrador (demo)"),
             (CarlaId, CarlaEmail, "Carla Contadora (demo)"),
+            .. TeamCompanies.Select(t => (t.UserId, t.Email, t.UserName)),
         ];
 
         foreach (var (id, email, name) in users)
@@ -231,7 +269,12 @@ public sealed class DevelopmentSeeder(DatabaseMigrator migrator, string? demoPas
         var hasher = new PasswordHasher<ErpIdentityUser>();
         await using var db = migrator.CreateAuthContext();
 
-        foreach (var (id, email) in new[] { (AnaId, AnaEmail), (BrunoId, BrunoEmail), (CarlaId, CarlaEmail) })
+        (Guid Id, string Email)[] accounts =
+        [
+            (AnaId, AnaEmail), (BrunoId, BrunoEmail), (CarlaId, CarlaEmail),
+            .. TeamCompanies.Select(t => (t.UserId, t.Email)),
+        ];
+        foreach (var (id, email) in accounts)
         {
             var user = await db.Users.SingleOrDefaultAsync(u => u.Id == id, ct);
             if (user is null)
@@ -356,3 +399,6 @@ public sealed class DevelopmentSeeder(DatabaseMigrator migrator, string? demoPas
         Guid[] Admins,
         Guid[] ReadOnly);
 }
+
+/// <summary>Empresa ficticia de un integrante del equipo y su usuario administrador.</summary>
+public sealed record TeamCompany(Guid TenantId, Guid UserId, string Email, string UserName, string Company, string Ruc);
