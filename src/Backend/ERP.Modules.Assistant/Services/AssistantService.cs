@@ -105,11 +105,8 @@ public sealed class AssistantService(
             .Where(t => t is not null && !string.IsNullOrWhiteSpace(t.Text))
             .Select(t => new ChatTurn(t.Role == "assistant" ? "assistant" : "user", t.Text.Trim()))
             .TakeLast(MaxTurns)
+            .SkipWhile(t => t.Role != "user")
             .ToList();
-        while (turns.Count > 0 && turns[0].Role != "user")
-        {
-            turns.RemoveAt(0);
-        }
 
         if (turns.Count == 0 || turns[^1].Role != "user")
         {
@@ -150,7 +147,7 @@ public sealed class AssistantService(
     }
 
     /// <summary>Herramientas en el formato de funciones compatible con OpenAI.</summary>
-    private static JsonArray ToolDefinitions() => new(AssistantTools.Definitions
+    private static JsonArray ToolDefinitions() => [.. AssistantTools.Definitions
         .Select(d => (JsonNode)new JsonObject
         {
             ["type"] = "function",
@@ -160,6 +157,5 @@ public sealed class AssistantService(
                 ["description"] = d.Description,
                 ["parameters"] = JsonSerializer.SerializeToNode(d.Schema),
             },
-        })
-        .ToArray());
+        })];
 }

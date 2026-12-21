@@ -38,7 +38,7 @@ public static class LossPreventionRules
     public static IReadOnlyList<LotProjection> ProjectLots(IEnumerable<LotInput> lots, decimal dailySales, DateOnly today)
     {
         var result = new List<LotProjection>();
-        decimal sellableBefore = 0m;
+        var sellableBefore = 0m;
         foreach (var lot in lots.OrderBy(l => l.ExpirationDate).ThenBy(l => l.LotCode, StringComparer.Ordinal))
         {
             var days = lot.ExpirationDate.DayNumber - today.DayNumber;
@@ -87,7 +87,7 @@ public static class LossPreventionRules
         }
 
         var share = quantity == 0m ? 0m : atRisk / quantity;
-        decimal wanted = daysToExpire switch
+        var wanted = daysToExpire switch
         {
             <= 7 => 35m,
             <= 15 => 25m,
