@@ -61,7 +61,7 @@ public sealed class DevelopmentSeeder(DatabaseMigrator migrator, string? demoPas
         new(Guid.Parse("0195a000-0000-7000-8000-0000000c0004"), Guid.Parse("0195a000-0000-7000-8000-0000000d0004"),
             "joel.romero@orvix.local", "Joel Romero", "Panadería Valle Hermoso", "2394141405001"),
         new(Guid.Parse("0195a000-0000-7000-8000-0000000c0005"), Guid.Parse("0195a000-0000-7000-8000-0000000d0005"),
-            "nico@orvix.local", "Nico", "Servicios Contables Chigüilpe", "2394155139001"),
+            "shadya.reyes@orvix.local", "Shadya Reyes", "Servicios Contables Chigüilpe", "2394155139001"),
         new(Guid.Parse("0195a000-0000-7000-8000-0000000c0006"), Guid.Parse("0195a000-0000-7000-8000-0000000d0006"),
             "andy.laglaguano@orvix.local", "Andy Laglaguano", "Minimarket Bombolí", "2394168869001"),
     ];

@@ -200,7 +200,7 @@ cada integrante los cambia a su gusto en *Configuración → Empresa y auditorí
 | Michael Casas | `michael.casas@orvix.local` | Ferretería La Concordia |
 | Lisseth Getial | `lisseth.getial@orvix.local` | Distribuidora Colorados del Búa |
 | Joel Romero | `joel.romero@orvix.local` | Panadería Valle Hermoso |
-| Nico | `nico@orvix.local` | Servicios Contables Chigüilpe |
+| Shadya Reyes | `shadya.reyes@orvix.local` | Servicios Contables Chigüilpe |
 | Andy Laglaguano | `andy.laglaguano@orvix.local` | Minimarket Bombolí |
 
 ### Orvi, el asistente anti-pérdidas
