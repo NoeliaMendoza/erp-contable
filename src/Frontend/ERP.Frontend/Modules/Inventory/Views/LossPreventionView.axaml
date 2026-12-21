@@ -7,57 +7,83 @@
              x:Class="ERP.Frontend.Modules.Inventory.Views.LossPreventionView"
              x:DataType="vm:LossPreventionViewModel">
   <UserControl.Styles>
-    <Style Selector="Border.orvi-hero">
-      <Setter Property="Background" Value="{StaticResource ErpPrimaryBrush}" />
-      <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
-      <Setter Property="Padding" Value="16,12" />
+    <!-- Indicadores: mismo estilo que el panel de inicio -->
+    <Style Selector="Border.kpi-card">
+      <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusLarge}" />
+      <Setter Property="Padding" Value="18,16" />
     </Style>
-    <Style Selector="Border.orvi-hero TextBlock">
-      <Setter Property="Foreground" Value="{StaticResource ErpOnPrimaryBrush}" />
+    <Style Selector="TextBlock.kpi-label">
+      <Setter Property="FontSize" Value="{StaticResource ErpFontSizeCaption}" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
     </Style>
-    <Style Selector="Border.bubble">
-      <Setter Property="CornerRadius" Value="12" />
-      <Setter Property="Padding" Value="11,8" />
-      <Setter Property="MaxWidth" Value="330" />
+    <Style Selector="TextBlock.kpi-value">
+      <Setter Property="FontSize" Value="{StaticResource ErpFontSizeTitle}" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Foreground" Value="{StaticResource ErpOperationsInkBrush}" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="TextBlock.kpi-note">
+      <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSmall}" />
+      <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="Border.icon-tile.amber">
+      <Setter Property="Background" Value="{StaticResource ErpWarningBadgeBrush}" />
+    </Style>
+    <Style Selector="Border.icon-tile.amber icons|FluentIcon">
+      <Setter Property="Foreground" Value="{StaticResource ErpWarningInkBrush}" />
+    </Style>
+    <Style Selector="Border.icon-tile.sky">
+      <Setter Property="Background" Value="{StaticResource ErpKpiSkyBrush}" />
+    </Style>
+    <Style Selector="Border.icon-tile.sky icons|FluentIcon">
+      <Setter Property="Foreground" Value="{StaticResource ErpOnKpiSkyBrush}" />
+    </Style>
+    <Style Selector="Border.icon-tile.lavender">
+      <Setter Property="Background" Value="{StaticResource ErpKpiLavenderBrush}" />
+    </Style>
+    <Style Selector="Border.icon-tile.lavender icons|FluentIcon">
+      <Setter Property="Foreground" Value="{StaticResource ErpOnKpiLavenderBrush}" />
+    </Style>
+
+    <!-- Pestañas de sección -->
+    <Style Selector="Border.segments">
       <Setter Property="Background" Value="{StaticResource ErpSubtleSurfaceBrush}" />
       <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
       <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
+      <Setter Property="Padding" Value="3" />
       <Setter Property="HorizontalAlignment" Value="Left" />
     </Style>
-    <Style Selector="Border.bubble.user">
-      <Setter Property="Background" Value="{StaticResource ErpPrimarySoftBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource ErpPrimarySoftBorderBrush}" />
-      <Setter Property="HorizontalAlignment" Value="Right" />
+    <Style Selector="Button.segment">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusSmall}" />
+      <Setter Property="Padding" Value="14,6" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Foreground" Value="{StaticResource ErpSecondaryTextBrush}" />
     </Style>
-    <Style Selector="Border.bubble.error">
-      <Setter Property="Background" Value="{StaticResource ErpErrorSurfaceBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource ErpErrorBorderBrush}" />
-    </Style>
-    <Style Selector="Border.bubble TextBlock.message">
-      <Setter Property="TextWrapping" Value="Wrap" />
+    <Style Selector="Button.segment:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource ErpRowHoverBrush}" />
       <Setter Property="Foreground" Value="{StaticResource ErpTextBrush}" />
     </Style>
-    <Style Selector="Border.bubble.pending TextBlock.message">
-      <Setter Property="Foreground" Value="{StaticResource ErpMutedTextBrush}" />
-      <Setter Property="FontStyle" Value="Italic" />
-    </Style>
-    <Style Selector="Border.proposal">
+    <Style Selector="Button.segment.selected">
       <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource ErpAccentBrush}" />
-      <Setter Property="BorderThickness" Value="2" />
-      <Setter Property="CornerRadius" Value="10" />
-      <Setter Property="Padding" Value="10,8" />
-      <Setter Property="Margin" Value="0,6,0,0" />
+      <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
-    <Style Selector="Button.suggestion">
-      <Setter Property="Background" Value="{StaticResource ErpPrimarySoftBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource ErpPrimarySoftBorderBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusPill}" />
-      <Setter Property="Padding" Value="10,4" />
-      <Setter Property="FontSize" Value="{StaticResource ErpFontSizeSmall}" />
-      <Setter Property="HorizontalAlignment" Value="Left" />
+    <Style Selector="Button.segment.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
     </Style>
+
+    <!-- Riesgo -->
     <Style Selector="Border.status-pill.critical">
       <Setter Property="Background" Value="{StaticResource ErpErrorSurfaceBrush}" />
     </Style>
@@ -67,11 +93,104 @@
     <Style Selector="Border.status-pill.critical Ellipse">
       <Setter Property="Fill" Value="{StaticResource ErpErrorBrush}" />
     </Style>
+    <Style Selector="Border.card-foot">
+      <Setter Property="BorderBrush" Value="{StaticResource ErpDividerBrush}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+      <Setter Property="Padding" Value="12,6" />
+    </Style>
+
+    <!-- Orvi -->
+    <Style Selector="Border.orvi-panel">
+      <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusLarge}" />
+      <Setter Property="BoxShadow" Value="0 12 32 0 #33132627" />
+    </Style>
+    <Style Selector="Border.orvi-head">
+      <Setter Property="Background" Value="{StaticResource ErpPrimarySoftBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource ErpPrimarySoftBorderBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="Padding" Value="14,10" />
+      <Setter Property="CornerRadius" Value="12,12,0,0" />
+    </Style>
+    <Style Selector="Ellipse.online">
+      <Setter Property="Width" Value="7" />
+      <Setter Property="Height" Value="7" />
+      <Setter Property="Fill" Value="{StaticResource ErpPlaceholderBrush}" />
+    </Style>
+    <Style Selector="Ellipse.online.on">
+      <Setter Property="Fill" Value="{StaticResource ErpSuccessInkBrush}" />
+    </Style>
+    <Style Selector="Border.bubble">
+      <Setter Property="CornerRadius" Value="4,14,14,14" />
+      <Setter Property="Padding" Value="12,9" />
+      <Setter Property="Background" Value="{StaticResource ErpSubtleSurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+    <Style Selector="Border.bubble.user">
+      <Setter Property="CornerRadius" Value="14,4,14,14" />
+      <Setter Property="Background" Value="{StaticResource ErpPrimaryBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource ErpPrimaryBrush}" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="Margin" Value="40,0,0,0" />
+    </Style>
+    <Style Selector="Border.bubble.user SelectableTextBlock">
+      <Setter Property="Foreground" Value="{StaticResource ErpOnPrimaryBrush}" />
+    </Style>
+    <Style Selector="Border.bubble.error">
+      <Setter Property="Background" Value="{StaticResource ErpErrorSurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource ErpErrorBorderBrush}" />
+    </Style>
+    <Style Selector="Border.bubble SelectableTextBlock.message">
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="LineHeight" Value="19" />
+    </Style>
+    <Style Selector="Border.bubble.pending SelectableTextBlock.message">
+      <Setter Property="Foreground" Value="{StaticResource ErpMutedTextBrush}" />
+      <Setter Property="FontStyle" Value="Italic" />
+    </Style>
+    <Style Selector="Border.proposal">
+      <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource ErpPrimarySoftBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
+      <Setter Property="Padding" Value="12,10" />
+      <Setter Property="Margin" Value="0,8,0,0" />
+    </Style>
+    <Style Selector="Button.suggestion">
+      <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
+      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+    </Style>
+    <Style Selector="Button.suggestion:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource ErpPrimarySoftBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource ErpPrimarySoftBorderBrush}" />
+    </Style>
+    <Style Selector="Button.suggestion icons|FluentIcon">
+      <Setter Property="Foreground" Value="{StaticResource ErpPrimaryBrush}" />
+    </Style>
   </UserControl.Styles>
 
   <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
-    <TextBlock Classes="page-lead"
-               Text="Lo que puede hacerle perder dinero: lotes que no alcanzarán a venderse antes de vencer, mercadería quieta y fechas de venta que se acercan. Cada recomendación respeta su costo: ninguna oferta vende con pérdida." />
+    <!-- ═════ Encabezado ═════ -->
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingLarge}">
+      <TextBlock Classes="page-lead" VerticalAlignment="Center"
+                 Text="Lotes que vencerán sin venderse, mercadería quieta y fechas de venta que se acercan. Ninguna oferta sugerida vende bajo el costo." />
+      <Button Grid.Column="1" Classes="primary" Command="{Binding ToggleChatCommand}" IsVisible="{Binding ShowChatLauncher}"
+              VerticalAlignment="Center" AutomationProperties.Name="Abrir el chat con Orvi">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <controls:OrviAvatar Width="24" Height="24" VerticalAlignment="Center" />
+          <TextBlock Text="Preguntar a Orvi" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+    </Grid>
 
     <controls:FeedbackBar IsBusy="{Binding IsBusy}"
                           ErrorMessage="{Binding ErrorMessage}"
@@ -90,38 +209,43 @@
                                  CancelCommand="{Binding KeepPromotionCommand}" />
 
     <!-- ═════ Indicadores ═════ -->
-    <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="{StaticResource ErpSpacingMedium}">
-      <Border Classes="kpi-lavender">
-        <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
-          <TextBlock Text="Dinero en riesgo" />
-          <TextBlock Classes="kpi" Text="{Binding ValueAtRiskLabel}" />
-          <TextBlock Classes="muted" Text="{Binding LotsAtRiskLabel}" />
-        </StackPanel>
+    <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="{StaticResource ErpSpacingLarge}">
+      <Border Classes="kpi-card">
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+          <TextBlock Classes="kpi-label" Text="Dinero en riesgo" VerticalAlignment="Center" />
+          <Border Grid.Column="1" Classes="icon-tile amber"><icons:FluentIcon Icon="Warning" /></Border>
+          <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="kpi-value" Text="{Binding ValueAtRiskLabel}" />
+          <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="kpi-note" Text="{Binding LotsAtRiskLabel}" />
+        </Grid>
       </Border>
-      <Border Grid.Column="1" Classes="kpi-mint">
-        <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
-          <TextBlock Text="Recuperable con ofertas" />
-          <TextBlock Classes="kpi" Text="{Binding RecoverableLabel}" />
-          <TextBlock Classes="muted" Text="Vendiendo al precio recomendado" />
-        </StackPanel>
+      <Border Grid.Column="1" Classes="kpi-card">
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+          <TextBlock Classes="kpi-label" Text="Recuperable con ofertas" VerticalAlignment="Center" />
+          <Border Grid.Column="1" Classes="icon-tile"><icons:FluentIcon Icon="Money" /></Border>
+          <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="kpi-value" Text="{Binding RecoverableLabel}" />
+          <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="kpi-note" Text="Vendiendo al precio sugerido" />
+        </Grid>
       </Border>
-      <Border Grid.Column="2" Classes="kpi-sky">
-        <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
-          <TextBlock Text="Mercadería quieta" />
-          <TextBlock Classes="kpi" Text="{Binding IdleValueLabel}" />
-          <TextBlock Classes="muted" Text="Sin ventas en 60 días" />
-        </StackPanel>
+      <Border Grid.Column="2" Classes="kpi-card">
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+          <TextBlock Classes="kpi-label" Text="Mercadería quieta" VerticalAlignment="Center" />
+          <Border Grid.Column="1" Classes="icon-tile sky"><icons:FluentIcon Icon="Box" /></Border>
+          <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="kpi-value" Text="{Binding IdleValueLabel}" />
+          <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="kpi-note" Text="Sin ventas en 60 días" />
+        </Grid>
       </Border>
-      <Border Grid.Column="3" Classes="card">
-        <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
-          <TextBlock Classes="muted" Text="Ya vencido" />
-          <TextBlock Classes="kpi" Text="{Binding ExpiredValueLabel}" />
-          <TextBlock Classes="muted" Text="{Binding PromotionsLabel}" />
-        </StackPanel>
+      <Border Grid.Column="3" Classes="kpi-card">
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+          <TextBlock Classes="kpi-label" Text="Ya vencido" VerticalAlignment="Center" />
+          <Border Grid.Column="1" Classes="icon-tile lavender"><icons:FluentIcon Icon="CalendarCancel" /></Border>
+          <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="kpi-value" Text="{Binding ExpiredValueLabel}" />
+          <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="kpi-note" Text="{Binding PromotionsLabel}" />
+        </Grid>
       </Border>
     </Grid>
 
-    <Grid controls:ResponsiveSplit.IsEnabled="True" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSection}">
+    <!-- Contenido a todo el ancho; Orvi se abre como panel lateral flotante sin desplazar las tablas -->
+    <Panel>
       <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
 
         <!-- ═════ Oferta en revisión ═════ -->
@@ -132,10 +256,13 @@
                       ToolTip.Tip="Cerrar sin crear" AutomationProperties.Name="Cerrar oferta">
                 <icons:FluentIcon Icon="Dismiss" />
               </Button>
-              <StackPanel Spacing="2">
-                <TextBlock Classes="section-title" Text="{Binding Draft.ProductLabel, StringFormat='Nueva oferta: {0}'}" />
-                <TextBlock Classes="section-caption" Text="{Binding Draft.Reason}" TextWrapping="Wrap" />
-              </StackPanel>
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                <Border Classes="icon-tile" VerticalAlignment="Top"><icons:FluentIcon Icon="Tag" /></Border>
+                <StackPanel Grid.Column="1" Spacing="2">
+                  <TextBlock Classes="operations-title" Text="{Binding Draft.ProductLabel, StringFormat='Nueva oferta: {0}'}" />
+                  <TextBlock Classes="section-caption" Text="{Binding Draft.Reason}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Grid>
             </DockPanel>
             <Grid ColumnDefinitions="140,180,*" ColumnSpacing="{StaticResource ErpSpacingMedium}">
               <controls:FormField Label="Descuento (%)">
@@ -143,14 +270,19 @@
                   <TextBox Text="{Binding DraftDiscount}" AutomationProperties.Name="Descuento en porcentaje" />
                 </controls:FormField.FieldContent>
               </controls:FormField>
-              <controls:FormField Grid.Column="1" Label="Hasta">
+              <controls:FormField Grid.Column="1" Label="Válida hasta">
                 <controls:FormField.FieldContent>
                   <CalendarDatePicker SelectedDate="{Binding DraftValidTo}" HorizontalAlignment="Stretch"
                                       AutomationProperties.Name="Último día de la oferta" />
                 </controls:FormField.FieldContent>
               </controls:FormField>
               <Button Grid.Column="2" Classes="secondary" VerticalAlignment="Bottom" HorizontalAlignment="Left"
-                      Command="{Binding PreviewDraftCommand}" Content="Calcular precio" />
+                      Command="{Binding PreviewDraftCommand}">
+                <StackPanel Classes="button-content">
+                  <icons:FluentIcon Icon="Calculator" />
+                  <TextBlock Text="Calcular precio" />
+                </StackPanel>
+              </Button>
             </Grid>
             <Border Classes="hint-box" IsVisible="{Binding DraftPreview, Converter={x:Static ObjectConverters.IsNotNull}}">
               <StackPanel Spacing="2">
@@ -159,7 +291,7 @@
                 <TextBlock Text="{Binding DraftPreview.MarginLabel}" />
               </StackPanel>
             </Border>
-            <TextBlock Foreground="{StaticResource ErpErrorBrush}" Text="{Binding DraftError}" TextWrapping="Wrap"
+            <TextBlock Classes="error" Text="{Binding DraftError}" TextWrapping="Wrap"
                        IsVisible="{Binding DraftError, Converter={x:Static ObjectConverters.IsNotNull}}" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="{StaticResource ErpSpacingSmall}">
               <Button Classes="secondary" Content="Cancelar" Command="{Binding CloseOfferCommand}" />
@@ -173,155 +305,191 @@
           </StackPanel>
         </Border>
 
+        <!-- ═════ Pestañas ═════ -->
+        <Border Classes="segments">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <Button Classes="segment" Classes.selected="{Binding IsExpiringSection}" Content="{Binding ExpiringTabLabel}"
+                    Command="{Binding ShowSectionCommand}" CommandParameter="expiring" />
+            <Button Classes="segment" Classes.selected="{Binding IsIdleSection}" Content="{Binding IdleTabLabel}"
+                    Command="{Binding ShowSectionCommand}" CommandParameter="idle" />
+            <Button Classes="segment" Classes.selected="{Binding IsDatesSection}" Content="{Binding DatesTabLabel}"
+                    Command="{Binding ShowSectionCommand}" CommandParameter="dates" />
+            <Button Classes="segment" Classes.selected="{Binding IsPromotionsSection}" Content="{Binding PromotionsTabLabel}"
+                    Command="{Binding ShowSectionCommand}" CommandParameter="promotions" />
+          </StackPanel>
+        </Border>
+
         <!-- ═════ Lotes por vencer ═════ -->
-        <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
-          <TextBlock Classes="section-title" Text="Lotes por vencer" />
-          <TextBlock Classes="section-caption"
-                     Text="Al ritmo de ventas de los últimos 60 días y vendiendo primero lo que vence antes (FEFO), esto no alcanza a venderse." />
-          <Border Classes="data-table">
-            <StackPanel>
-              <Border Classes="table-head">
-                <Grid ColumnDefinitions="*,150,90,110,100,80,130" ColumnSpacing="{StaticResource ErpSpacingMedium}">
-                  <TextBlock Text="Producto y lote" />
-                  <TextBlock Grid.Column="1" Text="Vence" />
-                  <TextBlock Grid.Column="2" Text="Riesgo" />
-                  <TextBlock Grid.Column="3" Text="No se vende" TextAlignment="Right" />
-                  <TextBlock Grid.Column="4" Text="Valor" TextAlignment="Right" />
-                  <TextBlock Grid.Column="5" Text="Desc." TextAlignment="Right" />
-                  <TextBlock Grid.Column="6" Text="Acción" TextAlignment="Right" />
-                </Grid>
-              </Border>
-              <StackPanel IsVisible="{Binding NoExpiring}" HorizontalAlignment="Center" Margin="24,24" Spacing="{StaticResource ErpSpacingSmall}">
-                <icons:FluentIcon Icon="ShieldCheckmark" Classes="empty-glyph" />
-                <TextBlock Classes="section-title" Text="Ningún lote en riesgo" TextAlignment="Center" />
-                <TextBlock Classes="section-caption" TextAlignment="Center" Text="Todo lo que vence en 90 días se alcanza a vender." />
+        <Border Classes="operations-table-card" IsVisible="{Binding IsExpiringSection}">
+          <StackPanel>
+            <Border Classes="sales-table-header-box">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="operations-title" Text="Lotes por vencer" />
+                <TextBlock Classes="section-caption" TextWrapping="Wrap"
+                           Text="Según lo que vende cada día y despachando primero lo que vence antes (FEFO), esto no alcanzará a venderse." />
               </StackPanel>
-              <ItemsControl ItemsSource="{Binding ExpiringPage.Items}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="inv:ExpiringLotRow">
-                    <Border Classes="table-row" ToolTip.Tip="{Binding Recommendation}">
-                      <Grid ColumnDefinitions="*,150,90,110,100,80,130" ColumnSpacing="{StaticResource ErpSpacingMedium}">
-                        <StackPanel VerticalAlignment="Center">
-                          <TextBlock Classes="cell" Text="{Binding ProductName}" />
-                          <TextBlock Classes="muted small" Text="{Binding LotCode, StringFormat='Lote {0}'}" />
-                        </StackPanel>
-                        <TextBlock Grid.Column="1" Classes="cell" Text="{Binding ExpiresLabel}" />
-                        <Border Grid.Column="2" Classes="status-pill" Classes.critical="{Binding IsUrgent}">
-                          <StackPanel Orientation="Horizontal" Spacing="5">
-                            <Ellipse />
-                            <TextBlock Text="{Binding SeverityLabel}" />
-                          </StackPanel>
-                        </Border>
-                        <TextBlock Grid.Column="3" Classes="cell" TextAlignment="Right" Text="{Binding AtRiskLabel}" />
-                        <TextBlock Grid.Column="4" Classes="cell" TextAlignment="Right" Text="{Binding ValueAtRiskLabel}" />
-                        <TextBlock Grid.Column="5" Classes="cell" TextAlignment="Right" Text="{Binding DiscountLabel}" />
-                        <StackPanel Grid.Column="6" HorizontalAlignment="Right" VerticalAlignment="Center">
-                          <Button Classes="row-action" IsVisible="{Binding CanOffer}" CommandParameter="{Binding}"
-                                  Command="{Binding $parent[UserControl].((vm:LossPreventionViewModel)DataContext).OfferForLotCommand}">
-                            <StackPanel Classes="button-content" Spacing="6">
-                              <icons:FluentIcon Icon="Tag" />
-                              <TextBlock Text="Crear oferta" />
-                            </StackPanel>
-                          </Button>
-                          <Border Classes="status-pill positive" IsVisible="{Binding HasOffer}">
-                            <TextBlock Text="En oferta" />
-                          </Border>
-                        </StackPanel>
-                      </Grid>
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
+            </Border>
+            <Border Classes="table-head">
+              <Grid ColumnDefinitions="*,140,86,120,110,100,120" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                <TextBlock Text="Producto y lote" />
+                <TextBlock Grid.Column="1" Text="Vence" />
+                <TextBlock Grid.Column="2" Text="Riesgo" />
+                <TextBlock Grid.Column="3" Text="Quedaría sin vender" TextAlignment="Right" />
+                <TextBlock Grid.Column="4" Text="Valor en riesgo" TextAlignment="Right" />
+                <TextBlock Grid.Column="5" Text="Descuento" TextAlignment="Right" />
+                <TextBlock Grid.Column="6" />
+              </Grid>
+            </Border>
+            <StackPanel IsVisible="{Binding NoExpiring}" HorizontalAlignment="Center" Margin="24,28" Spacing="{StaticResource ErpSpacingSmall}">
+              <icons:FluentIcon Icon="ShieldCheckmark" Classes="empty-glyph" />
+              <TextBlock Classes="section-title" Text="Ningún lote en riesgo" TextAlignment="Center" />
+              <TextBlock Classes="section-caption" TextAlignment="Center" Text="Todo lo que vence en los próximos 90 días alcanza a venderse." />
             </StackPanel>
-          </Border>
-          <controls:PaginationBar HorizontalAlignment="Right" CurrentPage="{Binding ExpiringPage.Page}" TotalPages="{Binding ExpiringPage.TotalPages}"
-                                  CanGoPrevious="{Binding ExpiringPage.CanGoPrevious}" CanGoNext="{Binding ExpiringPage.CanGoNext}"
-                                  PreviousCommand="{Binding ExpiringPage.PreviousCommand}" NextCommand="{Binding ExpiringPage.NextCommand}" />
-        </StackPanel>
+            <ItemsControl ItemsSource="{Binding ExpiringPage.Items}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="inv:ExpiringLotRow">
+                  <Border Classes="table-row" ToolTip.Tip="{Binding Recommendation}">
+                    <Grid ColumnDefinitions="*,140,86,120,110,100,120" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                      <StackPanel VerticalAlignment="Center" Spacing="1">
+                        <TextBlock Classes="cell" FontWeight="Medium" Text="{Binding ProductName}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="muted small" Text="{Binding LotCode, StringFormat='Lote {0}'}" />
+                      </StackPanel>
+                      <TextBlock Grid.Column="1" Classes="cell" Text="{Binding ExpiresLabel}" VerticalAlignment="Center" />
+                      <Border Grid.Column="2" Classes="status-pill" Classes.critical="{Binding IsCritical}" Classes.warning="{Binding IsHigh}"
+                              HorizontalAlignment="Left" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <Ellipse />
+                          <TextBlock Text="{Binding SeverityLabel}" />
+                        </StackPanel>
+                      </Border>
+                      <TextBlock Grid.Column="3" Classes="cell" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding AtRiskLabel}" />
+                      <TextBlock Grid.Column="4" Classes="cell" FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding ValueAtRiskLabel}" />
+                      <TextBlock Grid.Column="5" Classes="cell" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding DiscountLabel}" />
+                      <Panel Grid.Column="6" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Classes="row-action" IsVisible="{Binding CanOffer}" CommandParameter="{Binding}"
+                                Command="{Binding $parent[UserControl].((vm:LossPreventionViewModel)DataContext).OfferForLotCommand}">
+                          <StackPanel Classes="button-content" Spacing="6">
+                            <icons:FluentIcon Icon="Tag" />
+                            <TextBlock Text="Crear oferta" />
+                          </StackPanel>
+                        </Button>
+                        <Border Classes="status-pill positive" IsVisible="{Binding HasOffer}">
+                          <TextBlock Text="En oferta" />
+                        </Border>
+                      </Panel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Border Classes="card-foot">
+              <controls:PaginationBar HorizontalAlignment="Right" CurrentPage="{Binding ExpiringPage.Page}" TotalPages="{Binding ExpiringPage.TotalPages}"
+                                      CanGoPrevious="{Binding ExpiringPage.CanGoPrevious}" CanGoNext="{Binding ExpiringPage.CanGoNext}"
+                                      PreviousCommand="{Binding ExpiringPage.PreviousCommand}" NextCommand="{Binding ExpiringPage.NextCommand}" />
+            </Border>
+          </StackPanel>
+        </Border>
 
         <!-- ═════ Mercadería quieta ═════ -->
-        <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
-          <TextBlock Classes="section-title" Text="Mercadería quieta" />
-          <TextBlock Classes="section-caption" Text="Productos con existencia que no se venden hace más de 60 días: es dinero parado." />
-          <Border Classes="data-table">
-            <StackPanel>
-              <Border Classes="table-head">
-                <Grid ColumnDefinitions="*,110,90,110,80,130" ColumnSpacing="{StaticResource ErpSpacingMedium}">
-                  <TextBlock Text="Producto" />
-                  <TextBlock Grid.Column="1" Text="Última venta" />
-                  <TextBlock Grid.Column="2" Text="Cantidad" TextAlignment="Right" />
-                  <TextBlock Grid.Column="3" Text="Valor" TextAlignment="Right" />
-                  <TextBlock Grid.Column="4" Text="Desc." TextAlignment="Right" />
-                  <TextBlock Grid.Column="5" Text="Acción" TextAlignment="Right" />
-                </Grid>
-              </Border>
-              <TextBlock IsVisible="{Binding NoIdle}" Classes="section-caption" Margin="16,14" Text="No hay mercadería quieta." />
-              <ItemsControl ItemsSource="{Binding IdlePage.Items}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="inv:IdleStockRow">
-                    <Border Classes="table-row" ToolTip.Tip="{Binding Recommendation}">
-                      <Grid ColumnDefinitions="*,110,90,110,80,130" ColumnSpacing="{StaticResource ErpSpacingMedium}">
-                        <StackPanel VerticalAlignment="Center">
-                          <TextBlock Classes="cell" Text="{Binding ProductName}" />
-                          <TextBlock Classes="muted small" Text="{Binding Sku}" />
-                        </StackPanel>
-                        <TextBlock Grid.Column="1" Classes="cell" Text="{Binding LastSaleLabel}" />
-                        <TextBlock Grid.Column="2" Classes="cell" TextAlignment="Right" Text="{Binding Quantity, StringFormat='{}{0:0.##}'}" />
-                        <TextBlock Grid.Column="3" Classes="cell" TextAlignment="Right" Text="{Binding ValueLabel}" />
-                        <TextBlock Grid.Column="4" Classes="cell" TextAlignment="Right" Text="{Binding DiscountLabel}" />
-                        <StackPanel Grid.Column="5" HorizontalAlignment="Right" VerticalAlignment="Center">
-                          <Button Classes="row-action" IsVisible="{Binding CanOffer}" CommandParameter="{Binding}"
-                                  Command="{Binding $parent[UserControl].((vm:LossPreventionViewModel)DataContext).OfferForIdleCommand}">
-                            <StackPanel Classes="button-content" Spacing="6">
-                              <icons:FluentIcon Icon="Tag" />
-                              <TextBlock Text="Crear oferta" />
-                            </StackPanel>
-                          </Button>
-                          <Border Classes="status-pill positive" IsVisible="{Binding HasOffer}">
-                            <TextBlock Text="En oferta" />
-                          </Border>
-                        </StackPanel>
-                      </Grid>
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
+        <Border Classes="operations-table-card" IsVisible="{Binding IsIdleSection}">
+          <StackPanel>
+            <Border Classes="sales-table-header-box">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="operations-title" Text="Mercadería quieta" />
+                <TextBlock Classes="section-caption" TextWrapping="Wrap" Text="Productos con existencia que no se venden hace más de 60 días: es dinero parado en la bodega." />
+              </StackPanel>
+            </Border>
+            <Border Classes="table-head">
+              <Grid ColumnDefinitions="*,120,100,120,100,120" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                <TextBlock Text="Producto" />
+                <TextBlock Grid.Column="1" Text="Última venta" />
+                <TextBlock Grid.Column="2" Text="Existencia" TextAlignment="Right" />
+                <TextBlock Grid.Column="3" Text="Valor parado" TextAlignment="Right" />
+                <TextBlock Grid.Column="4" Text="Descuento" TextAlignment="Right" />
+                <TextBlock Grid.Column="5" />
+              </Grid>
+            </Border>
+            <StackPanel IsVisible="{Binding NoIdle}" HorizontalAlignment="Center" Margin="24,28" Spacing="{StaticResource ErpSpacingSmall}">
+              <icons:FluentIcon Icon="BoxCheckmark" Classes="empty-glyph" />
+              <TextBlock Classes="section-title" Text="Todo se está moviendo" TextAlignment="Center" />
+              <TextBlock Classes="section-caption" TextAlignment="Center" Text="No hay productos sin ventas en los últimos 60 días." />
             </StackPanel>
-          </Border>
-          <controls:PaginationBar HorizontalAlignment="Right" CurrentPage="{Binding IdlePage.Page}" TotalPages="{Binding IdlePage.TotalPages}"
-                                  CanGoPrevious="{Binding IdlePage.CanGoPrevious}" CanGoNext="{Binding IdlePage.CanGoNext}"
-                                  PreviousCommand="{Binding IdlePage.PreviousCommand}" NextCommand="{Binding IdlePage.NextCommand}" />
-        </StackPanel>
+            <ItemsControl ItemsSource="{Binding IdlePage.Items}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="inv:IdleStockRow">
+                  <Border Classes="table-row" ToolTip.Tip="{Binding Recommendation}">
+                    <Grid ColumnDefinitions="*,120,100,120,100,120" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                      <StackPanel VerticalAlignment="Center" Spacing="1">
+                        <TextBlock Classes="cell" FontWeight="Medium" Text="{Binding ProductName}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="muted small" Text="{Binding Sku}" />
+                      </StackPanel>
+                      <TextBlock Grid.Column="1" Classes="cell" VerticalAlignment="Center" Text="{Binding LastSaleLabel}" />
+                      <TextBlock Grid.Column="2" Classes="cell" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding Quantity, StringFormat='{}{0:0.##}'}" />
+                      <TextBlock Grid.Column="3" Classes="cell" FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding ValueLabel}" />
+                      <TextBlock Grid.Column="4" Classes="cell" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding DiscountLabel}" />
+                      <Panel Grid.Column="5" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Classes="row-action" IsVisible="{Binding CanOffer}" CommandParameter="{Binding}"
+                                Command="{Binding $parent[UserControl].((vm:LossPreventionViewModel)DataContext).OfferForIdleCommand}">
+                          <StackPanel Classes="button-content" Spacing="6">
+                            <icons:FluentIcon Icon="Tag" />
+                            <TextBlock Text="Crear oferta" />
+                          </StackPanel>
+                        </Button>
+                        <Border Classes="status-pill positive" IsVisible="{Binding HasOffer}">
+                          <TextBlock Text="En oferta" />
+                        </Border>
+                      </Panel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Border Classes="card-foot">
+              <controls:PaginationBar HorizontalAlignment="Right" CurrentPage="{Binding IdlePage.Page}" TotalPages="{Binding IdlePage.TotalPages}"
+                                      CanGoPrevious="{Binding IdlePage.CanGoPrevious}" CanGoNext="{Binding IdlePage.CanGoNext}"
+                                      PreviousCommand="{Binding IdlePage.PreviousCommand}" NextCommand="{Binding IdlePage.NextCommand}" />
+            </Border>
+          </StackPanel>
+        </Border>
 
         <!-- ═════ Fechas comerciales ═════ -->
-        <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
-          <TextBlock Classes="section-title" Text="Fechas comerciales próximas" />
-          <TextBlock IsVisible="{Binding NoCommercialDates}" Classes="section-caption" Text="No hay fechas comerciales en los próximos 60 días." />
+        <StackPanel Spacing="{StaticResource ErpSpacingMedium}" IsVisible="{Binding IsDatesSection}">
+          <StackPanel IsVisible="{Binding NoCommercialDates}" HorizontalAlignment="Center" Margin="24,28" Spacing="{StaticResource ErpSpacingSmall}">
+            <icons:FluentIcon Icon="Calendar" Classes="empty-glyph" />
+            <TextBlock Classes="section-title" Text="Sin fechas comerciales cercanas" TextAlignment="Center" />
+            <TextBlock Classes="section-caption" TextAlignment="Center" Text="No hay fechas de venta especiales en los próximos 60 días." />
+          </StackPanel>
           <ItemsControl ItemsSource="{Binding CommercialDates}">
             <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate>
-                <UniformGrid Columns="2" ColumnSpacing="{StaticResource ErpSpacingMedium}" RowSpacing="{StaticResource ErpSpacingMedium}" />
+                <UniformGrid Columns="2" ColumnSpacing="{StaticResource ErpSpacingLarge}" RowSpacing="{StaticResource ErpSpacingLarge}" />
               </ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="inv:CommercialDateRow">
-                <Border Classes="card">
+                <Border Classes="kpi-card">
                   <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
-                    <DockPanel>
-                      <Border DockPanel.Dock="Right" Classes="status-pill warning">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                      <Border Classes="icon-tile amber"><icons:FluentIcon Icon="CalendarStar" /></Border>
+                      <TextBlock Grid.Column="1" Classes="operations-title" Text="{Binding Name}" VerticalAlignment="Center" />
+                      <Border Grid.Column="2" Classes="section-context-pill attention">
                         <TextBlock Text="{Binding WhenLabel}" />
                       </Border>
-                      <TextBlock Classes="section-title" Text="{Binding Name}" />
-                    </DockPanel>
+                    </Grid>
                     <TextBlock Classes="section-caption" Text="{Binding Tip}" TextWrapping="Wrap" />
-                    <TextBlock Classes="muted small" Text="Buenos candidatos para la fecha:" IsVisible="{Binding HasCandidates}" />
-                    <ItemsControl ItemsSource="{Binding Candidates}">
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="inv:CommercialCandidateRow">
-                          <TextBlock Classes="small" Text="{Binding Display}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Display}" />
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <StackPanel Spacing="4" IsVisible="{Binding HasCandidates}">
+                      <TextBlock Classes="kpi-label" Text="Buenos candidatos para esta fecha" />
+                      <ItemsControl ItemsSource="{Binding Candidates}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="inv:CommercialCandidateRow">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                              <icons:FluentIcon Icon="Tag" Classes="operations-metric-icon" VerticalAlignment="Center" />
+                              <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Display}" />
+                            </StackPanel>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
                   </StackPanel>
                 </Border>
               </DataTemplate>
@@ -330,120 +498,147 @@
         </StackPanel>
 
         <!-- ═════ Ofertas activas ═════ -->
-        <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
-          <TextBlock Classes="section-title" Text="Ofertas activas" />
-          <TextBlock Classes="section-caption" Text="Se aplican solas al vender, siempre que dejen al cliente un precio menor que su lista." />
-          <Border Classes="data-table">
-            <StackPanel>
-              <Border Classes="table-head">
-                <Grid ColumnDefinitions="*,140,170,100,120" ColumnSpacing="{StaticResource ErpSpacingMedium}">
-                  <TextBlock Text="Producto" />
-                  <TextBlock Grid.Column="1" Text="Precio de oferta" TextAlignment="Right" />
-                  <TextBlock Grid.Column="2" Text="Vigencia" />
-                  <TextBlock Grid.Column="3" Text="Estado" />
-                  <TextBlock Grid.Column="4" Text="Acción" TextAlignment="Right" IsVisible="{Binding CanManage}" />
-                </Grid>
-              </Border>
-              <TextBlock IsVisible="{Binding NoPromotions}" Classes="section-caption" Margin="16,14" Text="No hay ofertas activas." />
-              <ItemsControl ItemsSource="{Binding PromotionsPage.Items}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="inv:PromotionRow">
-                    <Border Classes="table-row" ToolTip.Tip="{Binding Reason}">
-                      <Grid ColumnDefinitions="*,140,170,100,120" ColumnSpacing="{StaticResource ErpSpacingMedium}">
-                        <StackPanel VerticalAlignment="Center">
-                          <TextBlock Classes="cell" Text="{Binding ProductName}" />
-                          <TextBlock Classes="muted small" Text="{Binding Name}" />
-                        </StackPanel>
-                        <TextBlock Grid.Column="1" Classes="cell" TextAlignment="Right" Text="{Binding PriceLabel}" />
-                        <TextBlock Grid.Column="2" Classes="cell" Text="{Binding PeriodLabel}" />
-                        <Border Grid.Column="3" Classes="status-pill" Classes.positive="{Binding IsEffectiveToday}">
-                          <StackPanel Orientation="Horizontal" Spacing="5">
-                            <Ellipse />
-                            <TextBlock Text="{Binding StateLabel}" />
-                          </StackPanel>
-                        </Border>
-                        <Button Grid.Column="4" Classes="row-action neutral" HorizontalAlignment="Right" Content="Terminar"
-                                CommandParameter="{Binding}"
-                                IsVisible="{Binding $parent[UserControl].((vm:LossPreventionViewModel)DataContext).CanManage}"
-                                Command="{Binding $parent[UserControl].((vm:LossPreventionViewModel)DataContext).AskCancelCommand}" />
-                      </Grid>
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
+        <Border Classes="operations-table-card" IsVisible="{Binding IsPromotionsSection}">
+          <StackPanel>
+            <Border Classes="sales-table-header-box">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="operations-title" Text="Ofertas activas" />
+                <TextBlock Classes="section-caption" TextWrapping="Wrap" Text="Se aplican solas al vender, siempre que dejen al cliente un precio menor que el de su lista." />
+              </StackPanel>
+            </Border>
+            <Border Classes="table-head">
+              <Grid ColumnDefinitions="*,140,180,110,110" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                <TextBlock Text="Producto" />
+                <TextBlock Grid.Column="1" Text="Precio de oferta" TextAlignment="Right" />
+                <TextBlock Grid.Column="2" Text="Vigencia" />
+                <TextBlock Grid.Column="3" Text="Estado" />
+                <TextBlock Grid.Column="4" />
+              </Grid>
+            </Border>
+            <StackPanel IsVisible="{Binding NoPromotions}" HorizontalAlignment="Center" Margin="24,28" Spacing="{StaticResource ErpSpacingSmall}">
+              <icons:FluentIcon Icon="Tag" Classes="empty-glyph" />
+              <TextBlock Classes="section-title" Text="Aún no hay ofertas" TextAlignment="Center" />
+              <TextBlock Classes="section-caption" TextAlignment="Center" Text="Créelas desde Por vencer o Mercadería quieta, o pídale una a Orvi." />
             </StackPanel>
-          </Border>
-          <controls:PaginationBar HorizontalAlignment="Right" CurrentPage="{Binding PromotionsPage.Page}" TotalPages="{Binding PromotionsPage.TotalPages}"
-                                  CanGoPrevious="{Binding PromotionsPage.CanGoPrevious}" CanGoNext="{Binding PromotionsPage.CanGoNext}"
-                                  PreviousCommand="{Binding PromotionsPage.PreviousCommand}" NextCommand="{Binding PromotionsPage.NextCommand}" />
-        </StackPanel>
+            <ItemsControl ItemsSource="{Binding PromotionsPage.Items}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="inv:PromotionRow">
+                  <Border Classes="table-row" ToolTip.Tip="{Binding Reason}">
+                    <Grid ColumnDefinitions="*,140,180,110,110" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                      <StackPanel VerticalAlignment="Center" Spacing="1">
+                        <TextBlock Classes="cell" FontWeight="Medium" Text="{Binding ProductName}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="muted small" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                      <TextBlock Grid.Column="1" Classes="cell" FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding PriceLabel}" />
+                      <TextBlock Grid.Column="2" Classes="cell" VerticalAlignment="Center" Text="{Binding PeriodLabel}" />
+                      <Border Grid.Column="3" Classes="status-pill" Classes.positive="{Binding IsEffectiveToday}" HorizontalAlignment="Left" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <Ellipse />
+                          <TextBlock Text="{Binding StateLabel}" />
+                        </StackPanel>
+                      </Border>
+                      <Button Grid.Column="4" Classes="row-action neutral" HorizontalAlignment="Right" VerticalAlignment="Center"
+                              CommandParameter="{Binding}"
+                              IsVisible="{Binding $parent[UserControl].((vm:LossPreventionViewModel)DataContext).CanManage}"
+                              Command="{Binding $parent[UserControl].((vm:LossPreventionViewModel)DataContext).AskCancelCommand}">
+                        <StackPanel Classes="button-content" Spacing="6">
+                          <icons:FluentIcon Icon="Dismiss" />
+                          <TextBlock Text="Terminar" />
+                        </StackPanel>
+                      </Button>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Border Classes="card-foot">
+              <controls:PaginationBar HorizontalAlignment="Right" CurrentPage="{Binding PromotionsPage.Page}" TotalPages="{Binding PromotionsPage.TotalPages}"
+                                      CanGoPrevious="{Binding PromotionsPage.CanGoPrevious}" CanGoNext="{Binding PromotionsPage.CanGoNext}"
+                                      PreviousCommand="{Binding PromotionsPage.PreviousCommand}" NextCommand="{Binding PromotionsPage.NextCommand}" />
+            </Border>
+          </StackPanel>
+        </Border>
       </StackPanel>
 
       <!-- ═════ Orvi ═════ -->
-      <Border Grid.Column="1" Classes="form-card" Width="400" VerticalAlignment="Top" IsVisible="{Binding CanChat}" Padding="0">
+      <Border Classes="orvi-panel" Width="390" HorizontalAlignment="Right" VerticalAlignment="Top" ZIndex="10"
+              IsVisible="{Binding ShowChat}">
         <DockPanel>
-          <Border DockPanel.Dock="Top" Classes="orvi-hero" CornerRadius="10,10,0,0">
-            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-              <controls:OrviAvatar Width="54" Height="54" ShowBackground="False" />
-              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                <TextBlock FontSize="{StaticResource ErpFontSizeWorkspace}" FontWeight="SemiBold" Text="Orvi" />
-                <TextBlock Opacity="0.9" FontSize="{StaticResource ErpFontSizeCaption}" Text="Tu asistente anti-pérdidas" />
+          <Border DockPanel.Dock="Top" Classes="orvi-head">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+              <controls:OrviAvatar Width="42" Height="42" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                <TextBlock Classes="operations-title" Text="Orvi" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Ellipse Classes="online" Classes.on="{Binding Chat.IsEnabled}" VerticalAlignment="Center" />
+                  <TextBlock Classes="muted small" Text="Asistente anti-pérdidas" />
+                </StackPanel>
               </StackPanel>
               <Button Grid.Column="2" Classes="row-action neutral" VerticalAlignment="Center" Command="{Binding Chat.ClearCommand}"
-                      ToolTip.Tip="Empezar una conversación nueva" AutomationProperties.Name="Nueva conversación">
-                <icons:FluentIcon Icon="ArrowCounterclockwise" Foreground="{StaticResource ErpOnPrimaryBrush}" />
+                      ToolTip.Tip="Nueva conversación" AutomationProperties.Name="Nueva conversación">
+                <icons:FluentIcon Icon="ArrowCounterclockwise" />
+              </Button>
+              <Button Grid.Column="3" Classes="row-action neutral" VerticalAlignment="Center" Command="{Binding ToggleChatCommand}"
+                      ToolTip.Tip="Ocultar a Orvi" AutomationProperties.Name="Ocultar el chat">
+                <icons:FluentIcon Icon="PanelRightContract" />
               </Button>
             </Grid>
           </Border>
 
-          <Border DockPanel.Dock="Bottom" Padding="12" BorderBrush="{StaticResource ErpDividerBrush}" BorderThickness="0,1,0,0">
+          <Border DockPanel.Dock="Bottom" Padding="12,10,12,12" BorderBrush="{StaticResource ErpDividerBrush}" BorderThickness="0,1,0,0">
             <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
-              <TextBlock Classes="section-caption" TextWrapping="Wrap" Text="{Binding Chat.StatusMessage}"
-                         IsVisible="{Binding Chat.StatusMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              <Border Classes="hint-box" IsVisible="{Binding Chat.StatusMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <TextBlock Classes="small" TextWrapping="Wrap" Text="{Binding Chat.StatusMessage}" />
+              </Border>
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSmall}">
-                <TextBox Text="{Binding Chat.Draft}" PlaceholderText="Pregúntale a Orvi" MaxLength="2000"
+                <TextBox Text="{Binding Chat.Draft}" PlaceholderText="Escribe tu pregunta…" MaxLength="2000"
                          AcceptsReturn="False" IsEnabled="{Binding Chat.CanType}" AutomationProperties.Name="Pregunta para Orvi">
                   <TextBox.KeyBindings>
                     <KeyBinding Gesture="Enter" Command="{Binding Chat.SendCommand}" />
                   </TextBox.KeyBindings>
                 </TextBox>
-                <Button Grid.Column="1" Classes="primary" Command="{Binding Chat.SendCommand}" AutomationProperties.Name="Enviar">
+                <Button Grid.Column="1" Classes="primary" Command="{Binding Chat.SendCommand}" ToolTip.Tip="Enviar (Enter)"
+                        AutomationProperties.Name="Enviar">
                   <icons:FluentIcon Icon="Send" />
                 </Button>
               </Grid>
               <TextBlock Classes="muted small" TextWrapping="Wrap"
-                         Text="Orvi consulta los datos de la empresa y propone; ninguna oferta se crea sin confirmación." />
+                         Text="Orvi propone; ninguna oferta se crea sin tu confirmación." />
             </StackPanel>
           </Border>
 
-          <ScrollViewer x:Name="ChatScroll" Height="520" Padding="12">
-            <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
+          <ScrollViewer x:Name="ChatScroll" Height="470" Padding="14,12">
+            <StackPanel Spacing="10">
               <ItemsControl ItemsSource="{Binding Chat.Messages}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
-                    <StackPanel Spacing="8" />
+                    <StackPanel Spacing="10" />
                   </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:ChatBubble">
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
-                      <controls:OrviAvatar Width="26" Height="26" VerticalAlignment="Top" IsVisible="{Binding IsOrvi}" />
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                      <controls:OrviAvatar Width="28" Height="28" VerticalAlignment="Top" IsVisible="{Binding IsOrvi}" />
                       <Border Grid.Column="1" Classes="bubble" Classes.user="{Binding IsUser}"
                               Classes.error="{Binding IsError}" Classes.pending="{Binding IsPending}">
                         <StackPanel>
-                          <SelectableTextBlock Classes="message" Text="{Binding Text}" TextWrapping="Wrap" />
+                          <SelectableTextBlock Classes="message" Text="{Binding Text}" />
                           <ItemsControl ItemsSource="{Binding Proposals}" IsVisible="{Binding HasProposals}">
                             <ItemsControl.ItemTemplate>
                               <DataTemplate x:DataType="inv:PromotionPreviewItem">
                                 <Border Classes="proposal">
-                                  <StackPanel Spacing="3">
-                                    <TextBlock FontWeight="SemiBold" Text="{Binding ProductName}" TextWrapping="Wrap" />
-                                    <TextBlock Classes="small" Text="{Binding PriceLabel}" />
+                                  <StackPanel Spacing="4">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                      <icons:FluentIcon Icon="Tag" Classes="operations-metric-icon" VerticalAlignment="Center" />
+                                      <TextBlock FontWeight="SemiBold" Text="{Binding ProductName}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding PriceLabel}" />
                                     <TextBlock Classes="muted small" Text="{Binding PeriodLabel}" />
-                                    <Button Classes="primary" HorizontalAlignment="Left" Margin="0,4,0,0" CommandParameter="{Binding}"
+                                    <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,6,0,0"
+                                            CommandParameter="{Binding}"
                                             Command="{Binding $parent[UserControl].((vm:LossPreventionViewModel)DataContext).Chat.ReviewCommand}">
                                       <StackPanel Classes="button-content">
-                                        <icons:FluentIcon Icon="Tag" />
+                                        <icons:FluentIcon Icon="CheckmarkCircle" />
                                         <TextBlock Text="Revisar y confirmar" />
                                       </StackPanel>
                                     </Button>
@@ -458,23 +653,32 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-              <ItemsControl ItemsSource="{Binding Chat.Suggestions}" IsVisible="{Binding Chat.ShowSuggestions}">
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate>
-                    <StackPanel Spacing="6" Margin="32,4,0,0" />
-                  </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="x:String">
-                    <Button Classes="suggestion" Content="{Binding}" CommandParameter="{Binding}"
-                            Command="{Binding $parent[UserControl].((vm:LossPreventionViewModel)DataContext).Chat.UseSuggestionCommand}" />
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
+
+              <StackPanel Spacing="6" Margin="36,2,0,0" IsVisible="{Binding Chat.ShowSuggestions}">
+                <TextBlock Classes="kpi-label" Text="Prueba con:" />
+                <ItemsControl ItemsSource="{Binding Chat.Suggestions}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel Spacing="6" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <Button Classes="suggestion" CommandParameter="{Binding}"
+                              Command="{Binding $parent[UserControl].((vm:LossPreventionViewModel)DataContext).Chat.UseSuggestionCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <icons:FluentIcon Icon="Sparkle" VerticalAlignment="Center" />
+                          <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                        </StackPanel>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
             </StackPanel>
           </ScrollViewer>
         </DockPanel>
       </Border>
-    </Grid>
+    </Panel>
   </StackPanel>
 </UserControl>

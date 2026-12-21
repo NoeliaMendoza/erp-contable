@@ -108,14 +108,35 @@ public sealed class LossPreventionFrontendTests
         await HeadlessUi.WaitUntilAsync(() => vm.ExpiringLots.Count == 2 && !vm.IsBusy);
         HeadlessUi.Render(window);
 
-        var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+        List<string?> Visible() => window.GetVisualDescendants().OfType<TextBlock>()
+            .Where(t => t.IsEffectivelyVisible).Select(t => t.Text).ToList();
+
+        // Una sección a la vez: arranca en los lotes por vencer, con el conteo de cada pestaña.
+        var texts = Visible();
         Assert.Contains("USD 128,81", texts);
         Assert.Contains("Vacuna antirrábica canina", texts);
         Assert.Contains("Crítico", texts);
         Assert.Contains("En oferta", texts);
-        Assert.Contains("Nunca", texts);
-        Assert.Contains("Carnaval", texts);
-        Assert.Single(window.GetVisualDescendants().OfType<OrviAvatar>(), a => a.Bounds.Width > 50);
+        Assert.DoesNotContain("Nunca", texts);
+        Assert.Equal("Mercadería quieta (1)", vm.IdleTabLabel);
+
+        vm.ShowSectionCommand.Execute(LossPreventionViewModel.IdleSection);
+        HeadlessUi.Render(window);
+        Assert.Contains("Nunca", Visible());
+        Assert.DoesNotContain("Vacuna antirrábica canina", Visible());
+
+        vm.ShowSectionCommand.Execute(LossPreventionViewModel.DatesSection);
+        HeadlessUi.Render(window);
+        Assert.Contains("Carnaval", Visible());
+
+        // Orvi se abre a pedido como panel lateral, sin ocupar espacio mientras está cerrado.
+        Assert.False(vm.ShowChat);
+        Assert.True(vm.ShowChatLauncher);
+        vm.ToggleChatCommand.Execute(null);
+        HeadlessUi.Render(window);
+        Assert.True(vm.ShowChat);
+        Assert.Contains(window.GetVisualDescendants().OfType<OrviAvatar>(), o => o.IsEffectivelyVisible && o.Bounds.Width >= 40);
+        vm.ShowSectionCommand.Execute(LossPreventionViewModel.ExpiringSection);
 
         // La vacuna tiene acción; la ivermectina ya está en oferta y no la ofrece de nuevo.
         Assert.True(vm.ExpiringLots[0].CanOffer);
@@ -171,8 +192,10 @@ public sealed class LossPreventionFrontendTests
         Assert.DoesNotContain("Soy Orvi", chatCall.Body, StringComparison.Ordinal);
         HeadlessUi.Render(window);
 
+        vm.ToggleChatCommand.Execute(null);
         vm.Chat.ReviewCommand.Execute(proposal);
         Assert.True(vm.IsOfferOpen);
+        Assert.False(vm.ShowChat);
         Assert.Equal("30", vm.DraftDiscount);
         Assert.Equal(new DateTime(2026, 12, 28), vm.DraftValidTo);
         Assert.Same(proposal, vm.DraftPreview);

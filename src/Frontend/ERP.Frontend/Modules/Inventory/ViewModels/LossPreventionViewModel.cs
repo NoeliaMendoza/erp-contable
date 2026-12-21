@@ -104,6 +104,48 @@ public sealed partial class LossPreventionViewModel : ViewModelBase
 
     public bool NoCommercialDates => !IsBusy && CommercialDates.Count == 0;
 
+    // ───── Secciones (una a la vez, para no obligar a recorrer toda la página) ─────
+
+    public const string ExpiringSection = "expiring";
+    public const string IdleSection = "idle";
+    public const string DatesSection = "dates";
+    public const string PromotionsSection = "promotions";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsExpiringSection), nameof(IsIdleSection), nameof(IsDatesSection), nameof(IsPromotionsSection))]
+    public partial string Section { get; set; } = ExpiringSection;
+
+    public bool IsExpiringSection => Section == ExpiringSection;
+
+    public bool IsIdleSection => Section == IdleSection;
+
+    public bool IsDatesSection => Section == DatesSection;
+
+    public bool IsPromotionsSection => Section == PromotionsSection;
+
+    public string ExpiringTabLabel => $"Por vencer ({ExpiringLots.Count})";
+
+    public string IdleTabLabel => $"Mercadería quieta ({IdleStock.Count})";
+
+    public string DatesTabLabel => $"Fechas comerciales ({CommercialDates.Count})";
+
+    public string PromotionsTabLabel => $"Ofertas activas ({Promotions.Count})";
+
+    [RelayCommand]
+    private void ShowSection(string section) => Section = section;
+
+    /// <summary>Orvi se abre como panel lateral a pedido; cerrado, las tablas ocupan todo el ancho.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowChat), nameof(ShowChatLauncher))]
+    public partial bool IsChatOpen { get; set; }
+
+    public bool ShowChat => CanChat && IsChatOpen;
+
+    public bool ShowChatLauncher => CanChat && !IsChatOpen;
+
+    [RelayCommand]
+    private void ToggleChat() => IsChatOpen = !IsChatOpen;
+
     [RelayCommand]
     private Task LoadAsync() => RunAsync(() => RefreshLiveAsync(CancellationToken.None));
 
@@ -130,6 +172,10 @@ public sealed partial class LossPreventionViewModel : ViewModelBase
         OnPropertyChanged(nameof(NoIdle));
         OnPropertyChanged(nameof(NoPromotions));
         OnPropertyChanged(nameof(NoCommercialDates));
+        OnPropertyChanged(nameof(ExpiringTabLabel));
+        OnPropertyChanged(nameof(IdleTabLabel));
+        OnPropertyChanged(nameof(DatesTabLabel));
+        OnPropertyChanged(nameof(PromotionsTabLabel));
     }
 
     private static void Replace<T>(ObservableCollection<T> target, IEnumerable<T> rows)
@@ -159,6 +205,8 @@ public sealed partial class LossPreventionViewModel : ViewModelBase
     /// <summary>Una propuesta de Orvi llega con todos los datos: se abre ya revisada, lista para confirmar.</summary>
     internal void OpenProposal(PromotionPreviewItem proposal)
     {
+        // La oferta se revisa en la página: el panel de Orvi se cierra para dejarla a la vista.
+        IsChatOpen = false;
         Draft = new OfferDraft(proposal.ProductId, $"{proposal.Sku} {proposal.ProductName}", proposal.LotId, proposal.Reason)
         {
             ValidFrom = proposal.ValidFrom,

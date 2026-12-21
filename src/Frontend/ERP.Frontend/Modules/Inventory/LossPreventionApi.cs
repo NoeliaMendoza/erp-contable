@@ -56,7 +56,14 @@ public sealed record ExpiringLotRow(
 
     public bool IsUrgent => Severity >= 3;
 
-    public string AtRiskLabel => $"{Money.Qty(QuantityAtRisk)} de {Money.Qty(Quantity)}";
+    public bool IsCritical => Severity >= 4;
+
+    public bool IsHigh => Severity == 3;
+
+    // Si el producto se cuenta en unidades enteras, la proyección se muestra en unidades (19 de 20, no 19,25 de 20).
+    public string AtRiskLabel => Quantity == decimal.Truncate(Quantity)
+        ? $"{Money.Qty(decimal.Round(QuantityAtRisk, 0, MidpointRounding.AwayFromZero))} de {Money.Qty(Quantity)}"
+        : $"{Money.Qty(QuantityAtRisk)} de {Money.Qty(Quantity)}";
 
     public string ValueAtRiskLabel => Money.Usd(ValueAtRisk);
 
