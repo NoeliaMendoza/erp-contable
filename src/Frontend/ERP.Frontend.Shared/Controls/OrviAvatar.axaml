@@ -1,0 +1,31 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             x:Class="ERP.Frontend.Shared.Controls.OrviAvatar"
+             AutomationProperties.Name="Orvi, asistente anti-pérdidas">
+  <!-- Orvi, el asistente anti-pérdidas. Mismo dibujo que docs/assets/orvi-bot.svg, en vectores para verse nítido a cualquier tamaño. -->
+  <Viewbox Stretch="Uniform">
+    <Canvas Width="120" Height="120">
+      <Ellipse Canvas.Left="4" Canvas.Top="6" Width="112" Height="112" Fill="#E3F2EF"
+               IsVisible="{Binding $parent[controls:OrviAvatar].ShowBackground}" />
+      <Path Data="M60 31 V17" Stroke="#155B59" StrokeThickness="4" StrokeLineCap="Round" />
+      <Path Data="M59 22 C51 13 41 15 41 22 C46 27 54 26 59 22 Z" Fill="#D4F36B" Stroke="#155B59" StrokeThickness="1.5" />
+      <Path Data="M61 18 C68 6 83 7 81 15 C75 21 66 21 61 18 Z" Fill="#D4F36B" Stroke="#155B59" StrokeThickness="1.5" />
+      <Rectangle Canvas.Left="13" Canvas.Top="52" Width="12" Height="20" RadiusX="6" RadiusY="6" Fill="#155B59" />
+      <Rectangle Canvas.Left="95" Canvas.Top="52" Width="12" Height="20" RadiusX="6" RadiusY="6" Fill="#155B59" />
+      <Rectangle Canvas.Left="21" Canvas.Top="30" Width="78" Height="64" RadiusX="24" RadiusY="24" Fill="#1F7A78" />
+      <Rectangle Canvas.Left="31" Canvas.Top="41" Width="58" Height="36" RadiusX="15" RadiusY="15" Fill="#0E3B3A" />
+      <Ellipse Canvas.Left="42" Canvas.Top="48.5" Width="12" Height="15" Fill="#D4F36B" />
+      <Ellipse Canvas.Left="66" Canvas.Top="48.5" Width="12" Height="15" Fill="#D4F36B" />
+      <Ellipse Canvas.Left="48" Canvas.Top="51" Width="4" Height="4" Fill="White" />
+      <Ellipse Canvas.Left="72" Canvas.Top="51" Width="4" Height="4" Fill="White" />
+      <Path Data="M51 67 Q60 73 69 67" Stroke="#D4F36B" StrokeThickness="3" StrokeLineCap="Round" />
+      <Ellipse Canvas.Left="29" Canvas.Top="80" Width="8" Height="8" Fill="#F7A595" Opacity="0.7" />
+      <Ellipse Canvas.Left="83" Canvas.Top="80" Width="8" Height="8" Fill="#F7A595" Opacity="0.7" />
+      <Path Data="M93 77 L106 81.5 V91 C106 98.5 100 103.5 93 106 C86 103.5 80 98.5 80 91 V81.5 Z"
+            Fill="#D4F36B" Stroke="White" StrokeThickness="2.5" StrokeJoin="Round" />
+      <Path Data="M87 91 L91.5 95.5 L99.5 86.5" Stroke="#2F3A0A" StrokeThickness="3"
+            StrokeLineCap="Round" StrokeJoin="Round" />
+    </Canvas>
+  </Viewbox>
+</UserControl>

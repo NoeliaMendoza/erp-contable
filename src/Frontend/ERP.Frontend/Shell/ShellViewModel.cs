@@ -83,6 +83,11 @@ public sealed partial class ShellViewModel : ViewModelBase
         var inventory = AddGroup("Inventario", Icon.BoxMultiple);
         if (session.EnabledFeatures.Contains("inventory"))
         {
+            if (session.Can("inventory.losses.read"))
+            {
+                AddEntry(inventory, "Asistente anti-pérdidas", Icon.ShieldCheckmark, pages.InventoryLossPrevention);
+            }
+
             if (session.Can("inventory.products.read"))
             {
                 AddEntry(inventory, "Productos, kits y variantes", Icon.Box, pages.InventoryProducts);

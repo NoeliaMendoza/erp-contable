@@ -435,4 +435,75 @@ foreach ($traced in $tracedExamples) {
     } | Out-Null
 }
 
+# Agroveterinaria de Santo Domingo para el asistente anti-perdidas (Orvi): compras de hace 100 dias,
+# ventas repartidas en los ultimos 60 dias (ritmo conocido), lotes que no alcanzan a venderse antes de vencer
+# y mercaderia quieta. Las cantidades se eligieron para que cada regla tenga un caso visible.
+$agroSupplier = Get-OrCreateDemoRow 'suppliers' 'identificationNumber' @{
+    identificationType = '06'; identificationNumber = 'ORVIXPDEMO06'; name = 'Distribuidora Agropecuaria Tsachila (demo)'
+    email = 'proveedor6@example.invalid'
+}
+$agroCustomer = Get-OrCreateDemoRow 'customers' 'identificationNumber' @{
+    identificationType = '06'; identificationNumber = 'ORVIXCDEMO06'; name = 'Hacienda San Jacinto (demo)'
+    email = 'cliente6@example.invalid'
+}
+$agroPurchaseDate = $today.AddDays(-100)
+$agroExamples = @(
+    # Vence en 9 dias y casi no se vende: critico.
+    @{ sku = 'AGRO-VACRAB'; item = 'Vacuna antirrabica canina 1 dosis'; price = 6.00; cost = 3.40; mode = 'Lot'
+       lots = @(@{ lotCode = 'VR-2601'; quantity = 25; expirationDate = $today.AddDays(9).ToString('yyyy-MM-dd') })
+       sales = @(@{ days = 55; qty = 1 }, @{ days = 38; qty = 2 }, @{ days = 21; qty = 1 }, @{ days = 6; qty = 1 }) }
+    # El lote viejo vence en 24 dias; al ritmo actual sobra mas de la mitad: alto.
+    @{ sku = 'AGRO-IVERM'; item = 'Ivermectina 1 % frasco 50 ml'; price = 8.50; cost = 4.80; mode = 'Lot'
+       lots = @(@{ lotCode = 'IV-2601'; quantity = 30; expirationDate = $today.AddDays(24).ToString('yyyy-MM-dd') },
+                @{ lotCode = 'IV-2706'; quantity = 20; expirationDate = $today.AddDays(190).ToString('yyyy-MM-dd') })
+       sales = @(@{ days = 58; qty = 2 }, @{ days = 47; qty = 2 }, @{ days = 33; qty = 3 }, @{ days = 19; qty = 2 }, @{ days = 4; qty = 3 }) }
+    # Rota bien pero el margen es corto: el descuento queda limitado por el costo.
+    @{ sku = 'AGRO-BALPOL'; item = 'Balanceado pollos engorde 40 kg'; price = 32.00; cost = 27.50; mode = 'Lot'
+       lots = @(@{ lotCode = 'BP-2611'; quantity = 40; expirationDate = $today.AddDays(45).ToString('yyyy-MM-dd') })
+       sales = @(@{ days = 57; qty = 4 }, @{ days = 45; qty = 5 }, @{ days = 31; qty = 4 }, @{ days = 17; qty = 4 }, @{ days = 3; qty = 3 }) }
+    # Sin ventas desde la compra: mercaderia quieta.
+    @{ sku = 'AGRO-BOMBA'; item = 'Bomba de mochila 20 L'; price = 45.00; cost = 28.00; mode = 'None'; quantity = 12; sales = @() }
+    @{ sku = 'AGRO-SEMMAI'; item = 'Semilla de maiz hibrido 15 kg'; price = 98.00; cost = 71.00; mode = 'None'; quantity = 8; sales = @() }
+)
+foreach ($agro in $agroExamples) {
+    $data = @{
+        sku = $agro.sku; name = $agro.item; kind = 'Product'; unitId = $unit.id; price = $agro.price; cost = $agro.cost
+        minStock = 2; vatTreatment = 'Standard'
+    }
+    if ($agro.mode -eq 'Lot') { $data.trackingMode = 'Lot' }
+    $product = Get-OrCreateDemoRow 'products' 'sku' $data
+    $search = [uri]::EscapeDataString($agroSupplier.name)
+    $purchase = (Invoke-DemoApi "purchases?search=$search").items | Where-Object { $_.lines.productId -contains $product.id } |
+        Select-Object -First 1
+    if (-not $purchase) {
+        $line = @{ productId = $product.id; unitCost = $agro.cost }
+        if ($agro.mode -eq 'Lot') {
+            $line.lots = $agro.lots
+            $line.quantity = ($agro.lots | Measure-Object -Property quantity -Sum).Sum
+        }
+        else { $line.quantity = $agro.quantity }
+        $purchase = Invoke-DemoApi 'purchases' 'Post' @{
+            supplierId = $agroSupplier.id; warehouseId = $warehouse.id; purchaseDate = $agroPurchaseDate.ToString('yyyy-MM-dd')
+            dueDate = $agroPurchaseDate.AddDays(30).ToString('yyyy-MM-dd'); lines = @($line)
+        }
+    }
+    if ($purchase.status -eq 'Draft') {
+        Invoke-DemoApi "purchases/$($purchase.id)/confirm" 'Post' | Out-Null
+    }
+    $done = (Invoke-DemoApi "sales?customerId=$($agroCustomer.id)&pageSize=100").items
+    $n = 0
+    foreach ($sold in $agro.sales) {
+        $n++
+        $key = "orvix:agro-demo:sale:$($agro.sku):$n"
+        if ($done | Where-Object { $_.lines.sku -contains $agro.sku -and $_.saleDate -eq $today.AddDays(-$sold.days).ToString('yyyy-MM-dd') }) { continue }
+        $saleLine = @{ productId = $product.id; quantity = $sold.qty }
+        # Se despacha primero el lote que vence antes (FEFO).
+        if ($agro.mode -eq 'Lot') { $saleLine.lots = @(@{ lotCode = $agro.lots[0].lotCode; quantity = $sold.qty }) }
+        Invoke-DemoApi 'sales/confirm' 'Post' @{
+            customerId = $agroCustomer.id; warehouseId = $warehouse.id; saleDate = $today.AddDays(-$sold.days).ToString('yyyy-MM-dd')
+            idempotencyKey = $key; isCredit = $false; lines = @($saleLine)
+        } | Out-Null
+    }
+}
+
 Write-Host 'Datos ficticios disponibles en Comercial Andina Demo S.A. Vuelva a iniciar sesion para actualizar el menu.'

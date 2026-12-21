@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Módulo Asistente (Orvi). Puede referenciar BuildingBlocks, Infrastructure y proyectos *.Contracts;
+       nunca la implementación de otro módulo (lo verifican las pruebas de arquitectura). -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ERP.BuildingBlocks\ERP.BuildingBlocks.csproj" />
+    <ProjectReference Include="..\ERP.Infrastructure\ERP.Infrastructure.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Inventory.Contracts\ERP.Modules.Inventory.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ERP.UnitTests" />
+    <InternalsVisibleTo Include="ERP.IntegrationTests" />
+  </ItemGroup>
+</Project>

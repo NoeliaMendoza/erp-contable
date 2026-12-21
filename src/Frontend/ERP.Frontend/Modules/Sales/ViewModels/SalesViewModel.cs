@@ -93,6 +93,9 @@ public sealed partial class SalesViewModel : ViewModelBase
     [ObservableProperty]
     public partial decimal? SuggestedUnitPrice { get; set; }
 
+    /// <summary>Código con que el servidor marca un precio que viene de una oferta anti-pérdidas.</summary>
+    public const string OfferPriceCode = "OFERTA";
+
     [ObservableProperty]
     public partial string? AppliedPriceListCode { get; set; }
 
@@ -116,7 +119,8 @@ public sealed partial class SalesViewModel : ViewModelBase
     partial void OnQuantityTextChanged(string value)
     {
         StockAvailability = null;
-        if (SelectedCustomer?.PriceListId is not null && SelectedProduct is not null)
+        // Siempre se consulta: además de la lista del cliente puede haber una oferta anti-pérdidas vigente.
+        if (SelectedCustomer is not null && SelectedProduct is not null)
         {
             _ = ConsultSuggestedPriceAsync();
         }
@@ -138,7 +142,7 @@ public sealed partial class SalesViewModel : ViewModelBase
         UnitPriceText = product.Price.ToString(CultureInfo.CurrentCulture);
         SuggestedPriceHint = $"Precio sugerido (ficha): USD {product.Price:0.00##}";
 
-        if (SelectedCustomer?.PriceListId is not null)
+        if (SelectedCustomer is not null)
         {
             _ = ConsultSuggestedPriceAsync();
         }
@@ -346,9 +350,12 @@ public sealed partial class SalesViewModel : ViewModelBase
             SuggestedUnitPrice = quote.SuggestedUnitPrice;
             AppliedPriceListCode = quote.PriceListCode;
             UnitPriceText = quote.SuggestedUnitPrice.ToString(CultureInfo.CurrentCulture);
-            SuggestedPriceHint = quote.PriceListCode is { } code
-                ? $"Precio sugerido de la lista {code} (desde {quote.AppliedMinQuantity:0.####}): USD {quote.SuggestedUnitPrice:0.00##}"
-                : $"Precio sugerido (ficha): USD {quote.SuggestedUnitPrice:0.00##}";
+            SuggestedPriceHint = quote.PriceListCode switch
+            {
+                OfferPriceCode => $"Precio de oferta ({quote.PriceListName}): USD {quote.SuggestedUnitPrice:0.00##}, antes USD {quote.BaseProductPrice:0.00##}",
+                { } code => $"Precio sugerido de la lista {code} (desde {quote.AppliedMinQuantity:0.####}): USD {quote.SuggestedUnitPrice:0.00##}",
+                _ => $"Precio sugerido (ficha): USD {quote.SuggestedUnitPrice:0.00##}",
+            };
         }
     });
 

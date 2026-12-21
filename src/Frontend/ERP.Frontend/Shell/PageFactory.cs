@@ -20,8 +20,11 @@ namespace ERP.Frontend.Shell;
 
 /// <summary>Crea ViewModels con sus dependencias. Cada módulo agrega aquí sus páginas.</summary>
 public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthenticationService auth,
-    IDashboardRealtime? realtime = null)
+    IDashboardRealtime? realtime = null, IHttpClientFactory? httpClients = null)
 {
+    /// <summary>Cliente HTTP con espera larga para el chat de Orvi.</summary>
+    public const string AssistantHttpClient = "assistant";
+
     public INavigator Navigator { get; set; } = null!;
 
     internal Action<ViewModelBase>? OpenShellPage { get; set; }
@@ -164,6 +167,17 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
 
     public StockViewModel InventoryStock() => new(InventoryData(), session.Can("inventory.movements.register"),
         live: new(realtime, session.TenantId));
+
+    public LossPreventionViewModel InventoryLossPrevention()
+    {
+        var client = httpClients is null ? TenantApi() : new ErpApiClient(httpClients.CreateClient(AssistantHttpClient));
+        if (httpClients is not null && session.TenantId is { } tenantId)
+        {
+            client = client.ForTenant(tenantId);
+        }
+
+        return new(new LossPreventionApi(client), session, new(realtime, session.TenantId));
+    }
 
     public WarehousesViewModel InventoryWarehouses() => new(InventoryData(), session, new(realtime, session.TenantId));
 

@@ -10,6 +10,7 @@ using ERP.Infrastructure.Caching;
 using ERP.Infrastructure.Persistence;
 using ERP.Infrastructure.Tenancy;
 using ERP.Modules.Accounting;
+using ERP.Modules.Assistant;
 using ERP.Modules.Inventory;
 using ERP.Modules.Platform;
 using ERP.Modules.Platform.Data;
@@ -79,7 +80,8 @@ builder.Services
     .AddSalesModule(builder.Configuration)
     .AddPurchasesModule(builder.Configuration)
     .AddInventoryModule(builder.Configuration)
-    .AddReportingModule(builder.Configuration);
+    .AddReportingModule(builder.Configuration)
+    .AddAssistantModule(builder.Configuration);
 
 builder.Services.AddHealthChecks()
     .AddDbContextCheck<PlatformDbContext>("postgresql", tags: ["ready"]);

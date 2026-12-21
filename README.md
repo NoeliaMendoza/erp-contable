@@ -184,6 +184,37 @@ powershell -ExecutionPolicy Bypass -File .\scripts\seed-demo-local.ps1
 La carga agrega clientes, proveedores, productos, compras, ventas, movimientos de inventario, asientos y una cuenta
 bancaria a **Comercial Andina Demo S.A.** en PostgreSQL local. Puedes repetirla sobre la misma base.
 Si Orvix ya estaba abierto, vuelve a iniciar sesión como `ana.admin@demo.local` para actualizar el menú de módulos.
+También carga una agroveterinaria de ejemplo (productos `AGRO-*`) con lotes por vencer, ventas de los últimos 60 días
+y mercadería quieta, para ver el **Asistente anti-pérdidas** en *Inventario*.
+
+### Empresas del equipo para la prueba integral
+
+`seed-dev` crea además una empresa **vacía** por integrante, con todos los módulos activos, los períodos contables
+del año abiertos y un usuario administrador propio. La contraseña es la misma de los usuarios de ejemplo
+(`Seed:DemoPassword` en User Secrets) y no se versiona. El nombre, la razón social y el RUC son una sugerencia:
+cada integrante los cambia a su gusto en *Configuración → Empresa y auditoría*.
+
+| Integrante | Usuario | Empresa sugerida |
+|---|---|---|
+| Noelia Mendoza | `noelia.mendoza@orvix.local` | Agroveterinaria El Tsáchila |
+| Michael Casas | `michael.casas@orvix.local` | Ferretería La Concordia |
+| Lisseth Getial | `lisseth.getial@orvix.local` | Distribuidora Colorados del Búa |
+| Joel Romero | `joel.romero@orvix.local` | Panadería Valle Hermoso |
+| Nico | `nico@orvix.local` | Servicios Contables Chigüilpe |
+| Andy Laglaguano | `andy.laglaguano@orvix.local` | Minimarket Bombolí |
+
+### Orvi, el asistente anti-pérdidas
+
+El panel anti-pérdidas funciona sin configurar nada. El chat con Orvi usa una IA gratuita en la nube
+([Groq](https://console.groq.com), modelo `llama-3.3-70b-versatile`, sin tarjeta). Cree una clave gratuita en
+console.groq.com y guárdela **solo en su equipo** (nunca en el repositorio ni en el ZIP):
+
+```powershell
+dotnet user-secrets set "Assistant:ApiKey" "<su-clave>" --project src/Backend/ERP.Api
+```
+
+También sirve la variable de entorno `GROQ_API_KEY`. Sin clave, el chat muestra «Orvi no está configurado».
+Detalles en [docs/modulos/asistente-anti-perdidas.md](docs/modulos/asistente-anti-perdidas.md).
 
 Usuarios ficticios. Inician sesión desde el escritorio con la contraseña local `Seed:DemoPassword`
 (la genera `setup-local.ps1`; vea [docs/modulos/autenticacion.md](docs/modulos/autenticacion.md)):

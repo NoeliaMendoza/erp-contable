@@ -62,6 +62,14 @@ public partial class App : Application
             })
             .AddHttpMessageHandler<SessionHeadersHandler>();
 
+        // Orvi puede encadenar varias consultas antes de responder: su cliente espera más que el resto de la app.
+        services.AddHttpClient(PageFactory.AssistantHttpClient, (sp, http) =>
+            {
+                http.BaseAddress = sp.GetRequiredService<FrontendSettings>().ApiBaseUrl;
+                http.Timeout = TimeSpan.FromSeconds(120);
+            })
+            .AddHttpMessageHandler<SessionHeadersHandler>();
+
         services.AddSingleton<MainWindowViewModel>();
         services.AddSingleton<PageFactory>();
 

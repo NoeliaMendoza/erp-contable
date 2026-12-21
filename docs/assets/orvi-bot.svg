@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="480" viewBox="0 0 120 120" role="img" aria-label="Orvi, asistente anti-pérdidas de Orvix">
+  <title>Orvi</title>
+  <circle cx="60" cy="62" r="56" fill="#E3F2EF"/>
+  <!-- Brote: el asistente cuida lo que el negocio siembra y vende -->
+  <path d="M60 31 V17" stroke="#155B59" stroke-width="4" stroke-linecap="round"/>
+  <path d="M59 22 C51 13 41 15 41 22 C46 27 54 26 59 22 Z" fill="#D4F36B" stroke="#155B59" stroke-width="1.5"/>
+  <path d="M61 18 C68 6 83 7 81 15 C75 21 66 21 61 18 Z" fill="#D4F36B" stroke="#155B59" stroke-width="1.5"/>
+  <!-- Orejas -->
+  <rect x="13" y="52" width="12" height="20" rx="6" fill="#155B59"/>
+  <rect x="95" y="52" width="12" height="20" rx="6" fill="#155B59"/>
+  <!-- Cabeza y visor -->
+  <rect x="21" y="30" width="78" height="64" rx="24" fill="#1F7A78"/>
+  <rect x="31" y="41" width="58" height="36" rx="15" fill="#0E3B3A"/>
+  <ellipse cx="48" cy="56" rx="6" ry="7.5" fill="#D4F36B"/>
+  <ellipse cx="72" cy="56" rx="6" ry="7.5" fill="#D4F36B"/>
+  <circle cx="50" cy="53" r="2" fill="#FFFFFF"/>
+  <circle cx="74" cy="53" r="2" fill="#FFFFFF"/>
+  <path d="M51 67 Q60 73 69 67" fill="none" stroke="#D4F36B" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="33" cy="84" r="4" fill="#F7A595" opacity="0.7"/>
+  <circle cx="87" cy="84" r="4" fill="#F7A595" opacity="0.7"/>
+  <!-- Escudo anti-pérdidas -->
+  <path d="M93 77 L106 81.5 V91 C106 98.5 100 103.5 93 106 C86 103.5 80 98.5 80 91 V81.5 Z" fill="#D4F36B" stroke="#FFFFFF" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M87 91 L91.5 95.5 L99.5 86.5" fill="none" stroke="#2F3A0A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -68,6 +68,7 @@ public sealed class ViewLocator : IDataTemplate
         [typeof(TraceabilityViewModel)] = () => new TraceabilityView(),
         [typeof(ReceivablesViewModel)] = () => new ReceivablesView(),
         [typeof(WarehousesViewModel)] = () => new WarehousesView(),
+        [typeof(LossPreventionViewModel)] = () => new LossPreventionView(),
         [typeof(SalesViewModel)] = () => new SalesView(),
         [typeof(CustomersViewModel)] = () => new CustomersView(),
         [typeof(SuppliersViewModel)] = () => new SuppliersView(),

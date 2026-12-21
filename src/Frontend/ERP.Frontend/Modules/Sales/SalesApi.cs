@@ -86,7 +86,11 @@ public sealed record SaleLineResponse(
         get
         {
             var text = $"{Name}, {Quantity:N2} × USD {UnitPrice:N2}, descuento USD {Discount:N2}, IVA {TaxRate:N0}% (USD {TaxAmount:N2}), USD {LineTotal:N2}";
-            if (!string.IsNullOrWhiteSpace(PriceListCode))
+            if (PriceListCode == "OFERTA")
+            {
+                text += ", en oferta";
+            }
+            else if (!string.IsNullOrWhiteSpace(PriceListCode))
             {
                 text += $", lista {PriceListCode}";
             }
