@@ -300,6 +300,12 @@ public sealed partial class OperationsDashboardViewModel : ViewModelBase
         _ => "el mismo tramo del mes anterior",
     };
 
+    /// <summary>Nombre corto del período de comparación, para que la etiqueta quepa en la tarjeta.</summary>
+    public string ComparisonShortName => SelectedPeriod is { Rolling: true } ? "30 días previos" : "mes anterior";
+
+    /// <summary>Detalle completo de la comparación, mostrado al pasar el mouse sobre la variación.</summary>
+    public string SalesDeltaTip => $"Comparado con {ComparisonName}";
+
     public bool HasSalesDelta => Sales is not null && PreviousSalesTotal is not null;
 
     public bool SalesDeltaUp => HasSalesDelta && Sales!.Summary.Total > PreviousSalesTotal!.Value;
@@ -319,12 +325,12 @@ public sealed partial class OperationsDashboardViewModel : ViewModelBase
             var previous = PreviousSalesTotal!.Value;
             if (previous == 0m)
             {
-                return current == 0m ? $"Igual que {ComparisonName}" : $"Sin ventas en {ComparisonName}";
+                return current == 0m ? "Sin variación" : "Sin ventas para comparar";
             }
 
             var change = (current - previous) / previous * 100m;
             var sign = change > 0 ? "+" : string.Empty;
-            return $"{sign}{change.ToString("0.#", EcuadorCulture)} % frente a {ComparisonName}";
+            return $"{sign}{change.ToString("0.#", EcuadorCulture)} % vs. {ComparisonShortName}";
         }
     }
 
@@ -457,6 +463,8 @@ public sealed partial class OperationsDashboardViewModel : ViewModelBase
         TopCustomers = [];
         PreviousSalesTotal = null;
         OnPropertyChanged(nameof(ComparisonName));
+        OnPropertyChanged(nameof(ComparisonShortName));
+        OnPropertyChanged(nameof(SalesDeltaTip));
         if (_run is not null && CanReadSales)
         {
             IsLoadingSales = true;

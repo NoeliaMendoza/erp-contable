@@ -94,7 +94,8 @@ public sealed class OperationsDashboardTrendTests
         Assert.True(dashboard.HasSalesDelta);
         Assert.True(dashboard.SalesDeltaUp);
         Assert.False(dashboard.SalesDeltaDown);
-        Assert.Equal("+50 % frente a el mismo tramo del mes anterior", dashboard.SalesDeltaLabel);
+        Assert.Equal("+50 % vs. mes anterior", dashboard.SalesDeltaLabel);
+        Assert.Equal("Comparado con el mismo tramo del mes anterior", dashboard.SalesDeltaTip);
         Assert.Equal("3", dashboard.SalesCountValue);
         Assert.Equal("Ticket promedio USD 50,00", dashboard.AverageTicket);
         Assert.Equal("Mostrando 3 operaciones confirmadas en el período", dashboard.RecentSalesCaption);
@@ -102,9 +103,9 @@ public sealed class OperationsDashboardTrendTests
     }
 
     [Theory]
-    [InlineData(1, "el mes anterior")]
-    [InlineData(2, "los 30 días previos")]
-    public async Task Cambiar_de_periodo_recalcula_el_tramo_de_comparacion(int period, string comparison)
+    [InlineData(1, "el mes anterior", "mes anterior")]
+    [InlineData(2, "los 30 días previos", "30 días previos")]
+    public async Task Cambiar_de_periodo_recalcula_el_tramo_de_comparacion(int period, string comparison, string shortName)
     {
         var stub = new SalesReportStub(300m, (0, "Academia Aurora", 150m));
         var dashboard = CreateShell(stub.Respond).Dashboard;
@@ -120,7 +121,8 @@ public sealed class OperationsDashboardTrendTests
 
         Assert.Equal(comparison, dashboard.ComparisonName);
         Assert.True(dashboard.SalesDeltaDown);
-        Assert.Equal($"-50 % frente a {comparison}", dashboard.SalesDeltaLabel);
+        Assert.Equal($"-50 % vs. {shortName}", dashboard.SalesDeltaLabel);
+        Assert.Equal($"Comparado con {comparison}", dashboard.SalesDeltaTip);
         Assert.Equal(dashboard.Periods[period].Name, dashboard.Periods[period].ToString());
     }
 
@@ -134,7 +136,7 @@ public sealed class OperationsDashboardTrendTests
         Assert.False(dashboard.HasSalesTrend);
         Assert.Equal(string.Empty, dashboard.BestDayLabel);
         Assert.False(dashboard.HasTopCustomers);
-        Assert.Equal("Igual que el mismo tramo del mes anterior", dashboard.SalesDeltaLabel);
+        Assert.Equal("Sin variación", dashboard.SalesDeltaLabel);
         Assert.True(dashboard.ShowEmptySales);
         Assert.Equal("Sin documentos confirmados", dashboard.SalesCount);
         Assert.Equal("No hay documentos confirmados en el rango consultado", dashboard.RecentSalesCaption);
@@ -146,7 +148,7 @@ public sealed class OperationsDashboardTrendTests
         var dashboard = CreateShell(new SalesReportStub(0m, (0, "Estudio Cedro", 80m)).Respond).Dashboard;
         await dashboard.ReloadForTestAsync();
 
-        Assert.Equal("Sin ventas en el mismo tramo del mes anterior", dashboard.SalesDeltaLabel);
+        Assert.Equal("Sin ventas para comparar", dashboard.SalesDeltaLabel);
         Assert.Equal("1 venta confirmada", dashboard.SalesCount);
         Assert.Equal("Mostrando 1 operación confirmada en el período", dashboard.RecentSalesCaption);
     }

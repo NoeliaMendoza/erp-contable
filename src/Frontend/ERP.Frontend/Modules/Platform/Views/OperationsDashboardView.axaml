@@ -203,12 +203,12 @@
           <Border Grid.Column="1" Classes="icon-tile"><icons:FluentIcon Icon="Money" /></Border>
           <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="kpi-value" Text="{Binding SalesTotal}" ToolTip.Tip="{Binding SalesTotal}" />
           <Border Grid.Row="2" Grid.ColumnSpan="2" Classes="delta-pill" Classes.up="{Binding SalesDeltaUp}" Classes.down="{Binding SalesDeltaDown}"
-                  IsVisible="{Binding HasSalesDelta}">
-            <StackPanel Orientation="Horizontal" Spacing="4">
-              <icons:FluentIcon Icon="ArrowTrending" IsVisible="{Binding SalesDeltaUp}" VerticalAlignment="Center" />
-              <icons:FluentIcon Icon="ArrowTrendingDown" IsVisible="{Binding SalesDeltaDown}" VerticalAlignment="Center" />
-              <TextBlock Text="{Binding SalesDeltaLabel}" TextTrimming="CharacterEllipsis" />
-            </StackPanel>
+                  IsVisible="{Binding HasSalesDelta}" ToolTip.Tip="{Binding SalesDeltaTip}">
+            <DockPanel>
+              <icons:FluentIcon DockPanel.Dock="Left" Icon="ArrowTrending" IsVisible="{Binding SalesDeltaUp}" VerticalAlignment="Center" Margin="0,0,4,0" />
+              <icons:FluentIcon DockPanel.Dock="Left" Icon="ArrowTrendingDown" IsVisible="{Binding SalesDeltaDown}" VerticalAlignment="Center" Margin="0,0,4,0" />
+              <TextBlock Text="{Binding SalesDeltaLabel}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            </DockPanel>
           </Border>
           <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="kpi-note" Text="Con IVA, ventas confirmadas"
                      IsVisible="{Binding !HasSalesDelta}" />
