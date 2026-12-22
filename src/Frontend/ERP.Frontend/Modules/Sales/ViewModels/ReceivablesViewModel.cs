@@ -124,6 +124,11 @@ public sealed partial class ReceivablesViewModel : ViewModelBase
 
     partial void OnSelectedCustomerChanged(CustomerItem? value) => _ = LoadStatementCommand.ExecuteAsync(null);
 
+    /// <summary>Al corregir el monto desaparece el error anterior; se vuelve a validar al registrar.</summary>
+    partial void OnAmountTextChanged(string value) => AmountError = null;
+
+    partial void OnReferenceChanged(string value) => ReferenceError = null;
+
     [RelayCommand]
     private Task LoadAsync() => RunAsync(async () =>
     {
@@ -305,7 +310,7 @@ public sealed partial class ReceivablesViewModel : ViewModelBase
     {
         Collecting = item;
         CollectionDate = null;
-        AmountText = item.Amount.ToString("0.00", CultureInfo.InvariantCulture);
+        AmountText = item.Amount.ToString("0.00", Ecuador);
         Reference = string.Empty;
         _collectionKey = Guid.NewGuid();
         ClearMessages();
@@ -330,11 +335,11 @@ public sealed partial class ReceivablesViewModel : ViewModelBase
         }
 
         ClearMessages();
-        var validAmount = decimal.TryParse(AmountText?.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount)
+        var validAmount = TryParseAmount(AmountText, out var amount)
             && amount > 0m && decimal.Round(amount, 2) == amount;
         if (!validAmount)
         {
-            AmountError = "Ingrese un valor mayor a cero, con punto decimal y hasta dos decimales.";
+            AmountError = "Ingrese un valor mayor a cero, con hasta dos decimales, por ejemplo 74,35.";
         }
         else if (amount > item.Amount)
         {
@@ -391,5 +396,18 @@ public sealed partial class ReceivablesViewModel : ViewModelBase
         {
             base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(ShowOverdueEmpty)));
         }
+    }
+
+    /// <summary>
+    /// Lee el monto escrito por el usuario con coma decimal (74,35) o punto (74.35), sin separadores de miles,
+    /// igual que el resto de formularios del sistema.
+    /// </summary>
+    internal static bool TryParseAmount(string? text, out decimal amount)
+    {
+        amount = 0m;
+        var normalized = text?.Trim().Replace(',', '.');
+        return !string.IsNullOrEmpty(normalized)
+            && normalized.Count(c => c == '.') <= 1
+            && decimal.TryParse(normalized, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out amount);
     }
 }
