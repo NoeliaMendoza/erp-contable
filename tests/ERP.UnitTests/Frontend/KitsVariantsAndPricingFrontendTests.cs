@@ -434,12 +434,12 @@ public sealed class KitsVariantsAndPricingFrontendTests
         vm.SimPriceList = list;
         vm.SimDateText = "2026-12-05";
         await vm.SimulateSuggestedPriceCommand.ExecuteAsync(null);
-        Assert.Contains("Lista MAYOR", vm.SimResultLabel, StringComparison.Ordinal);
+        Assert.Contains("lista MAYOR", vm.SimResultLabel, StringComparison.Ordinal);
         Assert.Contains("date=2026-12-05", Assert.Single(quoteQueries), StringComparison.Ordinal);
         vm.SimPriceList = null;
         vm.SimDateText = null;
         await vm.SimulateSuggestedPriceCommand.ExecuteAsync(null);
-        Assert.Contains("Precio base de ficha", vm.SimResultLabel, StringComparison.Ordinal);
+        Assert.Contains("precio base de la ficha", vm.SimResultLabel, StringComparison.Ordinal);
         Assert.DoesNotContain("priceListId=", quoteQueries[^1], StringComparison.Ordinal);
     }
 

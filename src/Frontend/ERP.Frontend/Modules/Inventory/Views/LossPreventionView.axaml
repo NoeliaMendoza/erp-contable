@@ -99,83 +99,6 @@
       <Setter Property="Padding" Value="12,6" />
     </Style>
 
-    <!-- Orvi -->
-    <Style Selector="Border.orvi-panel">
-      <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="{StaticResource ErpRadiusLarge}" />
-      <Setter Property="BoxShadow" Value="0 12 32 0 #33132627" />
-    </Style>
-    <Style Selector="Border.orvi-head">
-      <Setter Property="Background" Value="{StaticResource ErpPrimarySoftBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource ErpPrimarySoftBorderBrush}" />
-      <Setter Property="BorderThickness" Value="0,0,0,1" />
-      <Setter Property="Padding" Value="14,10" />
-      <Setter Property="CornerRadius" Value="12,12,0,0" />
-    </Style>
-    <Style Selector="Ellipse.online">
-      <Setter Property="Width" Value="7" />
-      <Setter Property="Height" Value="7" />
-      <Setter Property="Fill" Value="{StaticResource ErpPlaceholderBrush}" />
-    </Style>
-    <Style Selector="Ellipse.online.on">
-      <Setter Property="Fill" Value="{StaticResource ErpSuccessInkBrush}" />
-    </Style>
-    <Style Selector="Border.bubble">
-      <Setter Property="CornerRadius" Value="4,14,14,14" />
-      <Setter Property="Padding" Value="12,9" />
-      <Setter Property="Background" Value="{StaticResource ErpSubtleSurfaceBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="HorizontalAlignment" Value="Left" />
-    </Style>
-    <Style Selector="Border.bubble.user">
-      <Setter Property="CornerRadius" Value="14,4,14,14" />
-      <Setter Property="Background" Value="{StaticResource ErpPrimaryBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource ErpPrimaryBrush}" />
-      <Setter Property="HorizontalAlignment" Value="Right" />
-      <Setter Property="Margin" Value="40,0,0,0" />
-    </Style>
-    <Style Selector="Border.bubble.user SelectableTextBlock">
-      <Setter Property="Foreground" Value="{StaticResource ErpOnPrimaryBrush}" />
-    </Style>
-    <Style Selector="Border.bubble.error">
-      <Setter Property="Background" Value="{StaticResource ErpErrorSurfaceBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource ErpErrorBorderBrush}" />
-    </Style>
-    <Style Selector="Border.bubble SelectableTextBlock.message">
-      <Setter Property="TextWrapping" Value="Wrap" />
-      <Setter Property="LineHeight" Value="19" />
-    </Style>
-    <Style Selector="Border.bubble.pending SelectableTextBlock.message">
-      <Setter Property="Foreground" Value="{StaticResource ErpMutedTextBrush}" />
-      <Setter Property="FontStyle" Value="Italic" />
-    </Style>
-    <Style Selector="Border.proposal">
-      <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource ErpPrimarySoftBorderBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
-      <Setter Property="Padding" Value="12,10" />
-      <Setter Property="Margin" Value="0,8,0,0" />
-    </Style>
-    <Style Selector="Button.suggestion">
-      <Setter Property="Background" Value="{StaticResource ErpCardBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource ErpBorderBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
-      <Setter Property="Padding" Value="12,8" />
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="HorizontalContentAlignment" Value="Left" />
-    </Style>
-    <Style Selector="Button.suggestion:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{StaticResource ErpPrimarySoftBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource ErpPrimarySoftBorderBrush}" />
-    </Style>
-    <Style Selector="Button.suggestion icons|FluentIcon">
-      <Setter Property="Foreground" Value="{StaticResource ErpPrimaryBrush}" />
-    </Style>
   </UserControl.Styles>
 
   <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
@@ -285,11 +208,26 @@
               </Button>
             </Grid>
             <Border Classes="hint-box" IsVisible="{Binding DraftPreview, Converter={x:Static ObjectConverters.IsNotNull}}">
-              <StackPanel Spacing="2">
-                <TextBlock FontWeight="SemiBold" Text="{Binding DraftPreview.PriceLabel}" />
-                <TextBlock Text="{Binding DraftPreview.PeriodLabel}" />
-                <TextBlock Text="{Binding DraftPreview.MarginLabel}" />
-              </StackPanel>
+              <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="kpi-label" Text="Precio normal" />
+                  <TextBlock FontWeight="SemiBold" Text="{Binding DraftPreview.RegularPriceLabel}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="2">
+                  <TextBlock Classes="kpi-label" Text="Precio con oferta" />
+                  <TextBlock FontWeight="SemiBold" Foreground="{StaticResource ErpPrimaryBrush}" Text="{Binding DraftPreview.OfferPriceLabel}" />
+                  <TextBlock Classes="muted small" Text="{Binding DraftPreview.DiscountLabel}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="2">
+                  <TextBlock Classes="kpi-label" Text="Vigencia" />
+                  <TextBlock FontWeight="SemiBold" Text="{Binding DraftPreview.PeriodLabel}" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Grid.Column="3" Spacing="2">
+                  <TextBlock Classes="kpi-label" Text="Ganancia por unidad" />
+                  <TextBlock FontWeight="SemiBold" Text="{Binding DraftPreview.MarginValueLabel}" />
+                  <TextBlock Classes="muted small" Text="Nunca por debajo del costo" />
+                </StackPanel>
+              </Grid>
             </Border>
             <TextBlock Classes="error" Text="{Binding DraftError}" TextWrapping="Wrap"
                        IsVisible="{Binding DraftError, Converter={x:Static ObjectConverters.IsNotNull}}" />
@@ -560,125 +498,10 @@
         </Border>
       </StackPanel>
 
-      <!-- ═════ Orvi ═════ -->
-      <Border Classes="orvi-panel" Width="390" HorizontalAlignment="Right" VerticalAlignment="Top" ZIndex="10"
-              IsVisible="{Binding ShowChat}">
-        <DockPanel>
-          <Border DockPanel.Dock="Top" Classes="orvi-head">
-            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
-              <controls:OrviAvatar Width="42" Height="42" VerticalAlignment="Center" />
-              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                <TextBlock Classes="operations-title" Text="Orvi" />
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <Ellipse Classes="online" Classes.on="{Binding Chat.IsEnabled}" VerticalAlignment="Center" />
-                  <TextBlock Classes="muted small" Text="Asistente anti-pérdidas" />
-                </StackPanel>
-              </StackPanel>
-              <Button Grid.Column="2" Classes="row-action neutral" VerticalAlignment="Center" Command="{Binding Chat.ClearCommand}"
-                      ToolTip.Tip="Nueva conversación" AutomationProperties.Name="Nueva conversación">
-                <icons:FluentIcon Icon="ArrowCounterclockwise" />
-              </Button>
-              <Button Grid.Column="3" Classes="row-action neutral" VerticalAlignment="Center" Command="{Binding ToggleChatCommand}"
-                      ToolTip.Tip="Ocultar a Orvi" AutomationProperties.Name="Ocultar el chat">
-                <icons:FluentIcon Icon="PanelRightContract" />
-              </Button>
-            </Grid>
-          </Border>
-
-          <Border DockPanel.Dock="Bottom" Padding="12,10,12,12" BorderBrush="{StaticResource ErpDividerBrush}" BorderThickness="0,1,0,0">
-            <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
-              <Border Classes="hint-box" IsVisible="{Binding Chat.StatusMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
-                <TextBlock Classes="small" TextWrapping="Wrap" Text="{Binding Chat.StatusMessage}" />
-              </Border>
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSmall}">
-                <TextBox Text="{Binding Chat.Draft}" PlaceholderText="Escribe tu pregunta…" MaxLength="2000"
-                         AcceptsReturn="False" IsEnabled="{Binding Chat.CanType}" AutomationProperties.Name="Pregunta para Orvi">
-                  <TextBox.KeyBindings>
-                    <KeyBinding Gesture="Enter" Command="{Binding Chat.SendCommand}" />
-                  </TextBox.KeyBindings>
-                </TextBox>
-                <Button Grid.Column="1" Classes="primary" Command="{Binding Chat.SendCommand}" ToolTip.Tip="Enviar (Enter)"
-                        AutomationProperties.Name="Enviar">
-                  <icons:FluentIcon Icon="Send" />
-                </Button>
-              </Grid>
-              <TextBlock Classes="muted small" TextWrapping="Wrap"
-                         Text="Orvi propone; ninguna oferta se crea sin tu confirmación." />
-            </StackPanel>
-          </Border>
-
-          <ScrollViewer x:Name="ChatScroll" Height="330" Padding="14,12">
-            <StackPanel Spacing="10">
-              <ItemsControl ItemsSource="{Binding Chat.Messages}">
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate>
-                    <StackPanel Spacing="10" />
-                  </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:ChatBubble">
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                      <controls:OrviAvatar Width="28" Height="28" VerticalAlignment="Top" IsVisible="{Binding IsOrvi}" />
-                      <Border Grid.Column="1" Classes="bubble" Classes.user="{Binding IsUser}"
-                              Classes.error="{Binding IsError}" Classes.pending="{Binding IsPending}">
-                        <StackPanel>
-                          <SelectableTextBlock Classes="message" Text="{Binding Text}" />
-                          <ItemsControl ItemsSource="{Binding Proposals}" IsVisible="{Binding HasProposals}">
-                            <ItemsControl.ItemTemplate>
-                              <DataTemplate x:DataType="inv:PromotionPreviewItem">
-                                <Border Classes="proposal">
-                                  <StackPanel Spacing="4">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                      <icons:FluentIcon Icon="Tag" Classes="operations-metric-icon" VerticalAlignment="Center" />
-                                      <TextBlock FontWeight="SemiBold" Text="{Binding ProductName}" TextWrapping="Wrap" />
-                                    </StackPanel>
-                                    <TextBlock Text="{Binding PriceLabel}" />
-                                    <TextBlock Classes="muted small" Text="{Binding PeriodLabel}" />
-                                    <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,6,0,0"
-                                            CommandParameter="{Binding}"
-                                            Command="{Binding $parent[UserControl].((vm:LossPreventionViewModel)DataContext).Chat.ReviewCommand}">
-                                      <StackPanel Classes="button-content">
-                                        <icons:FluentIcon Icon="CheckmarkCircle" />
-                                        <TextBlock Text="Revisar y confirmar" />
-                                      </StackPanel>
-                                    </Button>
-                                  </StackPanel>
-                                </Border>
-                              </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                          </ItemsControl>
-                        </StackPanel>
-                      </Border>
-                    </Grid>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-
-              <StackPanel Spacing="6" Margin="36,2,0,0" IsVisible="{Binding Chat.ShowSuggestions}">
-                <TextBlock Classes="kpi-label" Text="Prueba con:" />
-                <ItemsControl ItemsSource="{Binding Chat.Suggestions}">
-                  <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                      <StackPanel Spacing="6" />
-                    </ItemsPanelTemplate>
-                  </ItemsControl.ItemsPanel>
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="x:String">
-                      <Button Classes="suggestion" CommandParameter="{Binding}"
-                              Command="{Binding $parent[UserControl].((vm:LossPreventionViewModel)DataContext).Chat.UseSuggestionCommand}">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                          <icons:FluentIcon Icon="Sparkle" VerticalAlignment="Center" />
-                          <TextBlock Text="{Binding}" TextWrapping="Wrap" />
-                        </StackPanel>
-                      </Button>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </StackPanel>
-            </StackPanel>
-          </ScrollViewer>
-        </DockPanel>
-      </Border>
+      <!-- ═════ Orvi ═════
+           Dentro de la ventana principal Orvi flota en la esquina, fuera del desplazamiento de la página
+           (ver OrviChatPanel). Este contenedor solo se usa cuando la vista se muestra sola. -->
+      <Panel x:Name="OrviInlineHost" HorizontalAlignment="Right" VerticalAlignment="Top" ZIndex="10" />
     </Panel>
   </StackPanel>
 </UserControl>

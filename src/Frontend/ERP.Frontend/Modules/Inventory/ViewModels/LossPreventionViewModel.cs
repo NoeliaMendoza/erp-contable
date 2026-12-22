@@ -199,7 +199,9 @@ public sealed partial class LossPreventionViewModel : ViewModelBase
     [RelayCommand]
     private Task OfferForIdleAsync(IdleStockRow item) =>
         OpenDraftAsync(new OfferDraft(item.ProductId, $"{item.Sku} {item.ProductName}", null,
-                $"Sin ventas desde {item.LastSaleLabel.ToLowerInvariant()}; {item.ValueLabel} inmovilizados."),
+                item.LastSaleDate is { } last
+                    ? $"Última venta el {Money.Date(last)}. Hay {item.ValueLabel} en mercadería detenida."
+                    : $"Nunca se ha vendido. Hay {item.ValueLabel} en mercadería detenida."),
             item.RecommendedDiscountPercent ?? 15, 21);
 
     /// <summary>Una propuesta de Orvi llega con todos los datos: se abre ya revisada, lista para confirmar.</summary>

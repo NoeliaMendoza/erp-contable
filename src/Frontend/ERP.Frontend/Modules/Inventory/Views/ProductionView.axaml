@@ -2,21 +2,153 @@
              xmlns:vm="using:ERP.Frontend.Modules.Inventory.ViewModels" xmlns:prod="using:ERP.Frontend.Modules.Inventory"
              xmlns:controls="using:ERP.Frontend.Shared.Controls" x:Class="ERP.Frontend.Modules.Inventory.Views.ProductionView"
              x:DataType="vm:ProductionViewModel">
-  <ScrollViewer><StackPanel Spacing="16">
-    <TextBlock Classes="h1" Text="Producción" />
-    <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}" SuccessMessage="{Binding SuccessMessage}" RetryCommand="{Binding LoadCommand}" />
-    <Border Classes="card"><StackPanel Spacing="8"><TextBlock Classes="h2" Text="Nueva orden"/>
-      <WrapPanel><ComboBox Width="280" ItemsSource="{Binding Recipes}" SelectedItem="{Binding SelectedRecipe}" PlaceholderText="Receta activa"><ComboBox.ItemTemplate><DataTemplate x:DataType="prod:ProductionRecipeOption"><TextBlock Text="{Binding Name}"/></DataTemplate></ComboBox.ItemTemplate></ComboBox><ComboBox Width="220" Margin="8,0,0,0" ItemsSource="{Binding Warehouses}" SelectedItem="{Binding SelectedWarehouse}" PlaceholderText="Bodega"><ComboBox.ItemTemplate><DataTemplate x:DataType="prod:ProductionWarehouse"><TextBlock Text="{Binding Name}"/></DataTemplate></ComboBox.ItemTemplate></ComboBox><NumericUpDown Width="110" Margin="8,0,0,0" Minimum="0.01" Value="{Binding Quantity}"/><DatePicker SelectedDate="{Binding OrderDate}" Margin="8,0,0,0"/></WrapPanel>
-      <TextBlock Text="La creación es idempotente y genera una orden borrador; no consume stock." TextWrapping="Wrap"/>
-      <Button Content="Preparar orden" IsVisible="{Binding CanWrite}" Click="RequestCreate"/><StackPanel IsVisible="{Binding ConfirmCreate}" Spacing="6"><TextBlock Text="Confirme la creación de esta orden borrador."/><Button Classes="primary" Content="Confirmar creación" Command="{Binding CreateCommand}" IsEnabled="{Binding !IsBusy}"/><Button Content="Cancelar" Click="CancelCreate"/></StackPanel>
-    </StackPanel></Border>
-    <TextBlock Classes="h2" Text="Órdenes de producción"/>
-    <ItemsControl ItemsSource="{Binding Orders}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="prod:ProductionOrderSummary"><Button Classes="card" Click="SelectOrder"><StackPanel Spacing="4"><WrapPanel><TextBlock Text="{Binding ProductName}" FontWeight="SemiBold" Margin="0,0,8,0"/><TextBlock Text="{Binding RecipeCode}" Margin="0,0,8,0"/><TextBlock Text="{Binding Status}" Margin="0,0,8,0"/><TextBlock Text="{Binding Date, StringFormat='{}{0:dd/MM/yyyy}'}"/></WrapPanel><TextBlock Text="{Binding PlannedQuantity, StringFormat='Cantidad planificada: {0:N2}'}"/><TextBlock Text="{Binding ExpectedCost, StringFormat='Costo estimado: {0:C}'}"/></StackPanel></Button></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-    <controls:EmptyState IsVisible="{Binding IsEmpty}" Title="Sin órdenes" Message="No existen órdenes de producción para esta empresa."/>
-    <Border Classes="card" IsVisible="{Binding Detail, Converter={x:Static ObjectConverters.IsNotNull}}"><StackPanel Spacing="8"><TextBlock Classes="h2" Text="Materiales y trazabilidad"/><ItemsControl ItemsSource="{Binding Materials}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ProductionMaterialInput"><WrapPanel><TextBlock Text="{Binding Name}" FontWeight="SemiBold" Margin="0,0,8,0"/><TextBlock Text="{Binding ExpectedQuantity, StringFormat='Planificado {0:N2}'}" Margin="0,0,8,0"/><TextBlock Text="{Binding Available, StringFormat='Disponible {0:N2}'}" Margin="0,0,8,0"/><TextBlock Text="{Binding Missing, StringFormat='Faltante {0:N2}'}" Margin="0,0,8,0"/><TextBlock Text="{Binding ExpectedCost, StringFormat='Costo estimado {0:C}'}" Margin="0,0,8,0"/><NumericUpDown Width="150" Minimum="0" Value="{Binding Quantity}"/></WrapPanel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-      <TextBlock Text="{Binding Detail.Order.Status, StringFormat='Estado: {0}'}"/><TextBlock Text="{Binding Detail.JournalEntryId, StringFormat='Asiento: {0}'}"/><TextBlock Text="{Binding Detail.ConsumptionMovementId, StringFormat='Consumo inventario: {0}'}"/><TextBlock Text="{Binding Detail.ReceiptMovementId, StringFormat='Ingreso inventario: {0}'}"/>
-      <WrapPanel><NumericUpDown Width="140" Value="{Binding ActualQuantity}"/><NumericUpDown Width="140" Margin="8,0,0,0" Value="{Binding OverheadCost}"/><Button Content="Preparar cierre" IsVisible="{Binding CanCompleteSelected}" Click="RequestComplete" Margin="8,0,0,0"/><TextBox Width="240" Text="{Binding CancellationReason}" PlaceholderText="Motivo de cancelación" Margin="8,0,0,0"/><Button Content="Preparar cancelación" IsVisible="{Binding CanCancelSelected}" Click="RequestCancel" Margin="8,0,0,0"/></WrapPanel>
-      <TextBlock Text="El cierre mueve inventario y contabiliza costos. La cancelación deja reversos trazables." TextWrapping="Wrap"/><StackPanel IsVisible="{Binding ConfirmComplete}" Spacing="6"><TextBlock Text="Confirme cantidades y costos; el cierre no se puede deshacer sin reverso."/><Button Classes="primary" Content="Confirmar cierre" Command="{Binding CompleteCommand}" IsEnabled="{Binding !IsBusy}"/><Button Content="Cancelar" Click="CancelComplete"/></StackPanel><StackPanel IsVisible="{Binding ConfirmCancel}" Spacing="6"><TextBlock Text="Confirme la cancelación y el motivo registrado."/><Button Classes="primary" Content="Confirmar cancelación" Command="{Binding CancelCommand}" IsEnabled="{Binding !IsBusy}"/><Button Content="Cancelar" Click="CancelCancel"/></StackPanel>
-    </StackPanel></Border>
-  </StackPanel></ScrollViewer>
+  <ScrollViewer>
+    <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+      <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}" SuccessMessage="{Binding SuccessMessage}" RetryCommand="{Binding LoadCommand}" />
+
+      <!-- ═════ Nueva orden ═════ -->
+      <Border Classes="form-card">
+        <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section-title" Text="Nueva orden de producción" />
+            <TextBlock Classes="section-caption" Text="La orden se crea como borrador y no descuenta existencias hasta que se cierra." />
+          </StackPanel>
+          <Grid ColumnDefinitions="2*,1.5*,150,180" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+            <controls:FormField Label="Receta">
+              <controls:FormField.FieldContent>
+                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Recipes}" SelectedItem="{Binding SelectedRecipe}" PlaceholderText="Seleccione una receta activa"
+                          AutomationProperties.Name="Receta">
+                  <ComboBox.ItemTemplate><DataTemplate x:DataType="prod:ProductionRecipeOption"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <controls:FormField Grid.Column="1" Label="Bodega">
+              <controls:FormField.FieldContent>
+                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Warehouses}" SelectedItem="{Binding SelectedWarehouse}" PlaceholderText="Bodega"
+                          AutomationProperties.Name="Bodega">
+                  <ComboBox.ItemTemplate><DataTemplate x:DataType="prod:ProductionWarehouse"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <controls:FormField Grid.Column="2" Label="Cantidad">
+              <controls:FormField.FieldContent>
+                <NumericUpDown ShowButtonSpinner="False" HorizontalAlignment="Stretch" Minimum="0.01" FormatString="N2" Value="{Binding Quantity}" AutomationProperties.Name="Cantidad a producir" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <controls:FormField Grid.Column="3" Label="Fecha">
+              <controls:FormField.FieldContent>
+                <CalendarDatePicker HorizontalAlignment="Stretch" SelectedDate="{Binding OrderDate}" AutomationProperties.Name="Fecha de la orden" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}">
+            <Button Classes="primary" Content="Preparar orden" IsVisible="{Binding CanWrite}" Click="RequestCreate" />
+          </StackPanel>
+          <Border Classes="hint-box" IsVisible="{Binding ConfirmCreate}">
+            <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
+              <TextBlock Text="¿Crear esta orden en borrador?" TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}">
+                <Button Classes="primary" Content="Confirmar creación" Command="{Binding CreateCommand}" IsEnabled="{Binding !IsBusy}" />
+                <Button Content="Cancelar" Click="CancelCreate" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <!-- ═════ Órdenes ═════ -->
+      <TextBlock Classes="section-title" Text="Órdenes de producción" />
+      <ItemsControl ItemsSource="{Binding Orders}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="prod:ProductionOrderSummary">
+            <Button Classes="card" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,0,0,8" Click="SelectOrder">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="{Binding ProductName}" FontWeight="SemiBold" />
+                  <TextBlock Classes="cell-secondary" Text="{Binding DetailLabel}" TextWrapping="Wrap" />
+                </StackPanel>
+                <Border Grid.Column="1" Classes="status-pill" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding StatusLabel}" />
+                </Border>
+              </Grid>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <controls:EmptyState IsVisible="{Binding IsEmpty}" Title="Sin órdenes" Message="Todavía no hay órdenes de producción en esta empresa." />
+
+      <!-- ═════ Detalle de la orden ═════ -->
+      <Border Classes="form-card" IsVisible="{Binding Detail, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section-title" Text="Materiales de la orden" />
+            <TextBlock Classes="section-caption" Text="{Binding Detail.Order.StatusLabel, StringFormat='Estado: {0}'}" />
+          </StackPanel>
+          <ItemsControl ItemsSource="{Binding Materials}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ProductionMaterialInput">
+                <Border Classes="table-row" Padding="12,8">
+                  <Grid ColumnDefinitions="*,Auto,150" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                      <TextBlock Classes="cell-secondary" Text="{Binding ExpectedCost, StringFormat='Costo estimado USD {0:N2}'}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Classes="cell-secondary" Text="{Binding ExpectedQuantity, StringFormat='Planificado {0:N2}'}" />
+                      <TextBlock Classes="cell-secondary" Text="{Binding Available, StringFormat='Disponible {0:N2}'}" />
+                      <TextBlock Classes="cell-secondary" Text="{Binding Missing, StringFormat='Faltante {0:N2}'}" />
+                    </StackPanel>
+                    <NumericUpDown ShowButtonSpinner="False" Grid.Column="2" Minimum="0" FormatString="N2" Value="{Binding Quantity}" VerticalAlignment="Center"
+                                   AutomationProperties.Name="Cantidad real consumida" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <Grid ColumnDefinitions="180,180,*" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+            <controls:FormField Label="Cantidad producida">
+              <controls:FormField.FieldContent>
+                <NumericUpDown ShowButtonSpinner="False" HorizontalAlignment="Stretch" FormatString="N2" Value="{Binding ActualQuantity}" AutomationProperties.Name="Cantidad producida" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <controls:FormField Grid.Column="1" Label="Costos indirectos (USD)">
+              <controls:FormField.FieldContent>
+                <NumericUpDown ShowButtonSpinner="False" HorizontalAlignment="Stretch" FormatString="N2" Value="{Binding OverheadCost}" AutomationProperties.Name="Costos indirectos" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <controls:FormField Grid.Column="2" Label="Motivo de cancelación">
+              <controls:FormField.FieldContent>
+                <TextBox Text="{Binding CancellationReason}" PlaceholderText="Solo si va a cancelar la orden" AutomationProperties.Name="Motivo de cancelación" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+          </Grid>
+          <TextBlock Classes="section-caption" TextWrapping="Wrap"
+                     Text="Al cerrar la orden se descuentan los materiales, ingresa el producto terminado y se registra el asiento de costos. Cancelarla deja sus reversos registrados." />
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}">
+            <Button Classes="primary" Content="Preparar cierre" IsVisible="{Binding CanCompleteSelected}" Click="RequestComplete" />
+            <Button Content="Preparar cancelación" IsVisible="{Binding CanCancelSelected}" Click="RequestCancel" />
+          </StackPanel>
+          <Border Classes="hint-box" IsVisible="{Binding ConfirmComplete}">
+            <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
+              <TextBlock Text="Revise las cantidades y los costos. Una vez cerrada, la orden solo se corrige con un reverso." TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}">
+                <Button Classes="primary" Content="Confirmar cierre" Command="{Binding CompleteCommand}" IsEnabled="{Binding !IsBusy}" />
+                <Button Content="Volver" Click="CancelComplete" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+          <Border Classes="hint-box" IsVisible="{Binding ConfirmCancel}">
+            <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
+              <TextBlock Text="¿Cancelar la orden con el motivo indicado?" TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}">
+                <Button Classes="primary" Content="Confirmar cancelación" Command="{Binding CancelCommand}" IsEnabled="{Binding !IsBusy}" />
+                <Button Content="Volver" Click="CancelCancel" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
 </UserControl>

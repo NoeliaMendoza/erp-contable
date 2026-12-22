@@ -434,13 +434,21 @@ public sealed class PayrollProductionFrontendTests
     }
 
     [Fact]
-    public void Emision_SRI_informa_los_bloqueos_de_seguridad_y_no_ofrece_acciones_de_emision()
+    public void Facturas_SRI_muestran_numero_clave_de_acceso_y_ambiente_de_pruebas()
     {
         var model = new SriIssuancePendingViewModel();
+        Assert.Contains("Ambiente de pruebas", model.EnvironmentNote, StringComparison.Ordinal);
+        Assert.Contains("no se envían al SRI", model.EnvironmentNote, StringComparison.Ordinal);
 
-        Assert.Equal("Integración pendiente", model.Status);
-        Assert.Contains("Producción permanece deshabilitada", model.Detail, StringComparison.Ordinal);
-        Assert.Equal(4, model.Requirements.Count);
+        var key = string.Concat(Enumerable.Repeat("1234567", 7));
+        var row = new ElectronicInvoiceRow(new ERP.Frontend.Modules.Sales.SaleResponse(Guid.NewGuid(), "V-000012", "Granja La Esperanza", null,
+            new DateOnly(2026, 12, 18), "Confirmed", 100m, 15m, 115m, "SimulatedAuthorized", null, null,
+            12, key, "001", "002", []));
+
+        Assert.Equal("001-002-000000012", row.InvoiceNumber);
+        Assert.Equal("USD 115,00", row.TotalLabel);
+        Assert.Equal("Autorizada (pruebas)", row.StatusLabel);
+        Assert.Equal(7, row.AccessKeyLabel.Split(' ').Length);
     }
 
     private static SessionState CreateSession(Guid tenantId, params string[] permissions)
