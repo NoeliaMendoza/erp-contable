@@ -103,6 +103,6 @@ public sealed partial class MembershipRolesViewModel : ViewModelBase
         var updated = SelectedUser with { RoleIds = ids };
         Users[Users.IndexOf(SelectedUser)] = updated;
         SelectedUser = updated;
-        SuccessMessage = $"Rol {SelectedRole.Name} asignado.";
+        SuccessMessage = $"Rol {SelectedRole.Name} asignado a {SelectedUser.DisplayName} ({SelectedUser.Email}).";
     });
 }

@@ -82,7 +82,13 @@ public sealed partial class SuppliersViewModel : ViewModelBase
     partial void OnIncludeInactiveChanged(bool value) => _ = SearchNowCommand.ExecuteAsync(null);
 
     [RelayCommand] private Task SearchNowAsync() { Page = 1; return LoadAsync(); }
-    [RelayCommand] private void ClearSearch() => Search = null;
+    [RelayCommand]
+    private async Task ClearSearchAsync()
+    {
+        Search = null;
+        Page = 1;
+        await LoadAsync();
+    }
     [RelayCommand] private Task NextPageAsync() { if (Page < TotalPages) { Page++; return LoadAsync(); } return Task.CompletedTask; }
     [RelayCommand] private Task PreviousPageAsync() { if (Page > 1) { Page--; return LoadAsync(); } return Task.CompletedTask; }
 

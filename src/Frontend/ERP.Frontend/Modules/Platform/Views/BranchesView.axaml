@@ -26,9 +26,9 @@
               <TextBox Text="{Binding NewName}" AutomationProperties.Name="Nombre" />
             </controls:FormField.FieldContent>
           </controls:FormField>
-          <controls:FormField Grid.Column="2" Label="Ciudad" Hint="Opcional">
+          <controls:FormField Grid.Column="2" Label="Ciudad (opcional)">
             <controls:FormField.FieldContent>
-              <TextBox Text="{Binding NewCity}" AutomationProperties.Name="Ciudad" />
+              <TextBox Text="{Binding NewCity}" AutomationProperties.Name="Ciudad (opcional)" />
             </controls:FormField.FieldContent>
           </controls:FormField>
         </Grid>
