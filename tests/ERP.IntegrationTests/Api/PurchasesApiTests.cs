@@ -231,9 +231,8 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
         await CreateAccountAsync(andina, inventoryCode);
         await CreateAccountAsync(andina, cashCode);
         await using var inventoryMap = await ConfigurePostingAccountsAsync(andina, ("Inventory", inventoryCode));
-        await using var initialCashMap = failStock
-            ? await ConfigurePostingAccountsAsync(andina, ("Cash", cashCode))
-            : null;
+        await using var initialCashMap = await ConfigurePostingAccountsAsync(andina,
+            ("Cash", failStock ? cashCode : null));
         var (purchase, product) = await CreateDraftAsync(andina);
         if (failStock)
         {
@@ -530,18 +529,27 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
     }
 
     private static async Task<PostingAccountMapScope> ConfigurePostingAccountsAsync(
-        HttpClient client, params (string Function, string Code)[] assignments)
+        HttpClient client, params (string Function, string? Code)[] assignments)
     {
         const string mapUrl = "/api/v1/accounting/posting-accounts";
         var original = (await client.GetFromJsonAsync<PostingAccountResponse[]>(mapUrl, Ct))!;
+        var changed = new List<PostingAccountResponse>();
         foreach (var (function, code) in assignments)
         {
-            using var response = await client.PutAsJsonAsync($"{mapUrl}/{function}", new { accountCode = code }, Ct);
+            var previous = original.Single(row => row.Function == function);
+            if (code is null && previous.AccountCode is null)
+            {
+                continue;
+            }
+
+            using var response = code is { } accountCode
+                ? await client.PutAsJsonAsync($"{mapUrl}/{function}", new { accountCode }, Ct)
+                : await client.DeleteAsync($"{mapUrl}/{function}", Ct);
             response.EnsureSuccessStatusCode();
+            changed.Add(previous);
         }
 
-        return new PostingAccountMapScope(client,
-            original.Where(row => assignments.Any(assignment => assignment.Function == row.Function)).ToArray());
+        return new PostingAccountMapScope(client, changed);
     }
 
     private sealed class PostingAccountMapScope(
