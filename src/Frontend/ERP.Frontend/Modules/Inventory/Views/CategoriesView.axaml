@@ -55,12 +55,12 @@
                 <DataTemplate x:DataType="inv:CategoryItem">
                   <Border Classes="table-row">
                     <Grid ColumnDefinitions="*,120,200" ColumnSpacing="{StaticResource ErpSpacingMedium}">
-                      <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                        <Border Classes="icon-tile">
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" VerticalAlignment="Center">
+                        <Border Classes="icon-tile" VerticalAlignment="Center">
                           <icons:FluentIcon Icon="Folder" />
                         </Border>
-                        <TextBlock Classes="cell-primary" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" />
-                      </StackPanel>
+                        <TextBlock Grid.Column="1" Classes="cell-primary" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      </Grid>
                       <Border Grid.Column="1" Classes="status-pill" Classes.positive="{Binding IsActive}">
                         <StackPanel Orientation="Horizontal" Spacing="5">
                           <Ellipse />

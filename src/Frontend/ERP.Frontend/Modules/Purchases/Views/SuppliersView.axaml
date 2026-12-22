@@ -50,16 +50,16 @@
                 <DataTemplate x:DataType="pur:SupplierItem">
                   <Border Classes="table-row">
                     <Grid ColumnDefinitions="2*,1.4*,110,190" ColumnSpacing="{StaticResource ErpSpacingMedium}">
-                      <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                        <Border Classes="icon-tile">
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" VerticalAlignment="Center">
+                        <Border Classes="icon-tile" VerticalAlignment="Center">
                           <icons:FluentIcon Icon="BuildingRetail" />
                         </Border>
-                        <StackPanel VerticalAlignment="Center" Spacing="3">
-                          <TextBlock Classes="cell-primary" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" />
-                          <TextBlock Classes="cell-secondary" Text="{Binding ContactLabel}" ToolTip.Tip="{Binding Address}"
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                          <TextBlock Classes="cell-primary" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Classes="cell-secondary" Text="{Binding ContactLabel}" ToolTip.Tip="{Binding Address}" TextTrimming="CharacterEllipsis"
                                      IsVisible="{Binding ContactLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                         </StackPanel>
-                      </StackPanel>
+                      </Grid>
                       <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
                         <TextBlock Classes="cell-code" Text="{Binding IdentificationNumber}" />
                         <TextBlock Classes="cell-secondary" Text="{Binding IdentificationTypeLabel}" />
