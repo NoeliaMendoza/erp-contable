@@ -530,7 +530,7 @@ public sealed partial class OperationsDashboardViewModel : ViewModelBase
             }
             finally
             {
-                run.Cancellation.Cancel();
+                await run.Cancellation.CancelAsync();
                 if (watch is not null)
                 {
                     await watch;

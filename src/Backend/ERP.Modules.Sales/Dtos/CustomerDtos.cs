@@ -25,4 +25,4 @@ public sealed record SaveCustomerRequest(
     string? Address,
     Guid? PriceListId = null);
 
-public sealed record ChangeCustomerStatusRequest(bool IsActive);
+public sealed record ChangeCustomerStatusRequest([property: JsonRequired] bool IsActive);

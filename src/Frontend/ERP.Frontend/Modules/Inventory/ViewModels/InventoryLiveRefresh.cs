@@ -121,7 +121,7 @@ public sealed partial class InventoryLiveRefresh(IDashboardRealtime? client = nu
         }
         finally
         {
-            run.Cancel();
+            await run.CancelAsync();
             try
             {
                 await watch;
