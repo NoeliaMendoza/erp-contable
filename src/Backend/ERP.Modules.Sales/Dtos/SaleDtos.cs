@@ -71,6 +71,33 @@ public sealed record SaleResponse(Guid Id, string Number, string CustomerName, G
     long? InvoiceSequential, string? AccessKey, string? EstablishmentCode, string? EmissionPointCode,
     IReadOnlyList<SaleLineResponse> Lines, bool IsCredit = false, DateOnly? DueDate = null, SaleFiscalDocument? FiscalDocument = null);
 
+public sealed record SimulatedInvoiceSummary(
+    Guid SaleId,
+    string SaleNumber,
+    string CustomerName,
+    DateOnly IssueDate,
+    decimal Total,
+    string ElectronicStatus,
+    long InvoiceSequential,
+    string AccessKey,
+    string EstablishmentCode,
+    string EmissionPointCode,
+    string SchemaVersion);
+
+public sealed record SimulatedInvoiceDetail(
+    Guid SaleId,
+    string SaleNumber,
+    string CustomerName,
+    DateOnly IssueDate,
+    decimal Total,
+    string ElectronicStatus,
+    long InvoiceSequential,
+    string AccessKey,
+    string EstablishmentCode,
+    string EmissionPointCode,
+    string SchemaVersion,
+    string Xml);
+
 public sealed record ReceivableItem(Guid SaleId, string Number, DateOnly SaleDate, DateOnly DueDate,
     decimal Amount, int DaysOverdue, string Status);
 

@@ -104,6 +104,38 @@ public sealed class SalesFrontendTests
     }
 
     [Fact]
+    public async Task SalesApi_lista_y_consulta_facturas_solo_de_simulacion()
+    {
+        var saleId = Guid.NewGuid();
+        const string xml = "<factura />";
+        var summary = new SimulatedInvoiceSummary(saleId, "V-001", "Cliente Ficticio",
+            new DateOnly(2026, 12, 21), 17.25m, "SimulatedAuthorized", 1,
+            "1234567890123456789012345678901234567890123456789", "001", "001", "2.1.0");
+        var detail = new SimulatedInvoiceDetail(summary.SaleId, summary.SaleNumber, summary.CustomerName,
+            summary.IssueDate, summary.Total, summary.ElectronicStatus, summary.InvoiceSequential,
+            summary.AccessKey, summary.EstablishmentCode, summary.EmissionPointCode, summary.SchemaVersion, xml);
+        var requests = new List<HttpRequestMessage>();
+        var handler = new StubHandler(request =>
+        {
+            requests.Add(request);
+            return request.RequestUri!.AbsolutePath.EndsWith("/simulated-invoices", StringComparison.Ordinal)
+                ? Json(HttpStatusCode.OK, JsonSerializer.Serialize(Page([summary], 1)))
+                : Json(HttpStatusCode.OK, JsonSerializer.Serialize(detail));
+        });
+        var api = new SalesApi(new ErpApiClient(
+            new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") }));
+
+        var page = await api.ListSimulatedInvoicesAsync(2, 20, TestContext.Current.CancellationToken);
+        var loaded = await api.GetSimulatedInvoiceAsync(saleId, TestContext.Current.CancellationToken);
+
+        Assert.Equal(summary, Assert.Single(page.Items));
+        Assert.Equal(xml, loaded.Xml);
+        Assert.Equal("Autorización simulada; sin envío al SRI", loaded.ElectronicStatusLabel);
+        Assert.Equal("/api/v1/sales/simulated-invoices?page=2&pageSize=20", requests[0].RequestUri!.PathAndQuery);
+        Assert.Equal($"/api/v1/sales/{saleId:D}/simulated-invoice", requests[1].RequestUri!.PathAndQuery);
+    }
+
+    [Fact]
     public async Task SalesApi_consulta_estado_de_cuenta_del_cliente()
     {
         var requests = new List<HttpRequestMessage>();

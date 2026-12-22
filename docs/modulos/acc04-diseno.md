@@ -22,7 +22,7 @@
 | Asientos y líneas inmutables, con trazabilidad al documento origen | **EXISTE** (#17) |
 | `IAccountingPostingService.PostAsync` exige **códigos** del plan de la empresa activa | **EXISTE** (#17) |
 | Error `posting_account_not_available` (422) cuando una cuenta no existe, está inactiva o no admite movimientos | **EXISTE** (#17) |
-| Compras resuelve sus cuentas desde `Purchases:PostingAccounts:<tenantId>` (`Inventory`, `Cash`) | **EXISTE** (#47, provisional) |
+| Compras resuelve cuentas mediante `IPostingAccountMap` (`Inventory` + `Cash` al contado; `Inventory` + `AccountsPayable` a crédito) | **IMPLEMENTADO**; valida antes de mover inventario |
 | Ventas resuelve sus cuentas desde `Sales:PostingAccounts:<tenantId>` (`Cash`, `Revenue`, `VatPayable`, `CostOfGoodsSold`, `Inventory`) y valida antes de mover inventario | **EXISTE** (#51, provisional) |
 | Error `posting_account_not_configured` (422) cuando falta una cuenta del mapeo provisional | **EXISTE** en Ventas (#51) y ahora también en el contrato (`PostingAccountNotConfiguredException`, §11) |
 | Tabla/servicio de configuración de cuentas por función | **IMPLEMENTADO** en la primera parte de #36 (§11) |
@@ -337,29 +337,25 @@ No necesita `PaginationBar`: son ocho filas fijas.
 - Endpoints **PROPUESTOS**: `GET /api/v1/accounting/posting-accounts` y `PUT /api/v1/accounting/posting-accounts`,
   siguiendo las convenciones CRUD v1 de docs/contratos-modulos.md.
 
-## 6. Sustitución del mapeo provisional (PROPUESTO — no se toca nada ahora)
+## 6. Sustitución del mapeo provisional (estado de implementación)
 
-**En esta etapa no se modifica ningún servicio ajeno.** Orden propuesto, cada paso en su propio PR:
+La tabla conserva el orden originalmente propuesto y muestra el estado actual:
 
 | Paso | Quién | Qué | Precondición |
 |---|---|---|---|
 | 0 | Romero | #17 integrada en `main` | PR de #17 aprobado |
 | 1 | Romero | Tabla + migración + `IPostingAccountMap` + pantalla + endpoints | Paso 0 — **hecho** (§11) |
-| 2 | Michael (Ventas) | Reemplazar `Sales:PostingAccounts:<tenantId>` por `ResolveAsync`; borrar la sección de configuración y su uso en `SalesApiTests`. Conservar el orden existente: descartar primero el reintento y resolver las cuentas **antes** de mover inventario (§4.5) | Paso 1 |
-| 3 | Torres (Compras) | Reemplazar `Purchases:PostingAccounts:<tenantId>` por `ResolveAsync`; borrar la sección de configuración y su uso en `PurchasesApiTests` | Paso 1 |
+| 2 | Michael (Ventas) | Reemplazar `Sales:PostingAccounts:<tenantId>` por `ResolveAsync`; borrar la sección de configuración y su uso en `SalesApiTests`. Conservar el orden existente: descartar primero el reintento y resolver las cuentas **antes** de mover inventario (§4.5) | Paso 1 — **implementado** |
+| 3 | Torres (Compras) | Reemplazar `Purchases:PostingAccounts:<tenantId>` por `ResolveAsync`; borrar la sección de configuración y su uso en `PurchasesApiTests` | Paso 1 — **implementado** |
 | 4 | Romero | Quitar del contrato la mención al mapeo provisional y actualizar docs/contratos-modulos.md | Pasos 2 y 3 |
 
-Reglas de la transición:
+Estado de la transición:
 
-- Los pasos 2 y 3 son **independientes**: Compras puede quedarse con `IConfiguration` mientras Ventas ya usa el
-  servicio, y al revés. No se exige un cambio simultáneo.
-- Ventas **ya no está bloqueada**: el PR #51 aplicó `Sales:PostingAccounts:<tenantId>` (mismo patrón que
-  Compras), que el paso 2 después retira. Es deuda reconocida, no la solución final: sigue en configuración, no
-  se administra desde una pantalla y nadie valida que el código exista en el plan hasta contabilizar.
-- Ahora **los dos** consumidores tienen mapeo provisional, así que el paso 1 ya no desbloquea a nadie: sirve
-  para retirar dos secciones de configuración. Eso **baja su urgencia**, no su necesidad.
-- **No se relajó la validación de #17** en ningún paso, y el PR #51 no la tocó: Ventas envía códigos reales
-  que se validan contra el plan de la empresa activa.
+- Los pasos 2 y 3 se implementaron de forma independiente; ninguno requiere que el otro módulo despliegue
+  simultáneamente.
+- El PR #51 introdujo el mapeo provisional de Ventas; el paso 2 lo reemplazó por el servicio administrado desde
+  Contabilidad. Compras también dejó de leer su sección provisional de configuración en el paso 3.
+- Ambos módulos resuelven los códigos asignados contra el plan de la empresa activa mediante el contrato.
 - El paso 2 **no** incluye la transacción compartida de Ventas: eso es **#35 de Reyes** y va por separado.
 
 ## 7. Plan de pruebas (PROPUESTO)
@@ -469,37 +465,13 @@ Lo complementado respecto a la etapa inicial:
   función; D-4 se respeta (sin historial, sólo `updated_at_utc`/`updated_by`); D-5 se respeta (`AccountsReceivable`
   y `AccountsPayable` se configuran pero nadie las exige todavía). Ninguna se resolvió por cuenta propia.
 
-### 11.2 Cómo adoptarán el contrato Michael (Ventas) y Torres (Compras)
+### 11.2 Adopción del contrato por Ventas y Compras
 
-Sus servicios **no** se modificaron: `Sales:PostingAccounts:<tenantId>` y
-`Purchases:PostingAccounts:<tenantId>` siguen funcionando igual y sus pruebas siguen pasando. Los pasos 2 y 3
-de §6 continúan siendo suyos, son independientes entre sí y cada uno consiste en:
-
-1. Inyectar `IPostingAccountMap` (ya registrado en `AccountingModule`; es un contrato servidor-a-servidor y
-   **no** exige ningún permiso de Contabilidad al usuario de Ventas o Compras).
-2. Sustituir la lectura de `IConfiguration` por **una sola** llamada con el conjunto completo que el asiento
-   necesita, y leer los códigos del `PostingAccountSet` devuelto:
-
-```csharp
-// Ventas: sólo las funciones que este asiento usa de verdad.
-var functions = new List<PostingAccountFunction> { PostingAccountFunction.Cash, PostingAccountFunction.Revenue };
-if (vatAmount > 0) { functions.Add(PostingAccountFunction.VatPayable); }
-if (movesInventory) { functions.Add(PostingAccountFunction.Inventory); functions.Add(PostingAccountFunction.CostOfGoodsSold); }
-
-var accounts = await postingAccounts.ResolveAsync(functions, ct);   // 422 posting_account_not_configured si falta algo
-var cashCode = accounts[PostingAccountFunction.Cash];               // Compras: Inventory + Cash (+ VatPurchases)
-```
-
-3. Conservar el orden de §4.5: **primero** descartar el reintento idempotente (una venta ya confirmada no
-   vuelve a consultar el mapeo) y **después** resolver las cuentas, siempre **antes** de mover inventario.
-4. Borrar su sección de configuración provisional y su uso en `SalesApiTests` / `PurchasesApiTests`, sustituyendo
-   el arranque de la prueba por la configuración vía API (`PUT /api/v1/accounting/posting-accounts/{function}`)
-   o insertando las filas del mapeo con el contexto de empresa.
-5. Dejar de lanzar `posting_account_not_configured` desde su propio código: a partir de ese paso lo emite el
-   contrato. Compras puede retirar entonces `purchase_posting_accounts_invalid`.
-
-El paso 4 de §6 (limpiar la mención al mapeo provisional en docs/contratos-modulos.md) sigue siendo de Romero y
-sólo se hace cuando los dos consumidores hayan migrado.
+Ambos módulos consumen `IPostingAccountMap`, registrado en `AccountingModule`. En Compras, la recepción al
+contado resuelve `Inventory` y `Cash`; la recepción a crédito resuelve `Inventory` y `AccountsPayable`.
+La resolución ocurre antes de registrar el movimiento de inventario, y los reintentos de una compra ya
+confirmada devuelven el resultado existente sin volver a consultar el mapeo. Las pruebas de integración
+asignan las cuentas mediante la API de `posting-accounts`; la configuración provisional de Compras ya no se usa.
 
 Además, con la activación de períodos de #36, tanto Michael (Ventas) como Torres (Compras) deben tener en cuenta
 que `IAccountingPostingService.PostAsync` ahora evalúa el período sobre `AccountingDate` y puede propagar

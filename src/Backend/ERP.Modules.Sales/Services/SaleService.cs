@@ -420,6 +420,72 @@ public sealed partial class SaleService(
             return ToResponse(sale);
         }, ct);
 
+    public Task<PagedResult<SimulatedInvoiceSummary>> ListSimulatedInvoicesAsync(PageRequest page, CancellationToken ct) =>
+        db.InTenantTransactionAsync(async token =>
+        {
+            var query = db.Sales.AsNoTracking()
+                .Where(sale => sale.InvoiceXml != null
+                    && sale.AccessKey != null
+                    && sale.InvoiceSequential != null
+                    && sale.EstablishmentCode != null
+                    && sale.EmissionPointCode != null
+                    && sale.InvoiceSchemaVersion != null
+                    && sale.ElectronicStatus.StartsWith("Simulated"));
+            var total = await query.CountAsync(token);
+            var items = await query
+                .OrderByDescending(sale => sale.SaleDate)
+                .ThenByDescending(sale => sale.CreatedAtUtc)
+                .ThenBy(sale => sale.Id)
+                .Skip(page.Skip)
+                .Take(page.SafePageSize)
+                .Select(sale => new SimulatedInvoiceSummary(
+                    sale.Id,
+                    sale.Number,
+                    sale.CustomerName,
+                    sale.SaleDate,
+                    sale.Total,
+                    sale.ElectronicStatus,
+                    sale.InvoiceSequential!.Value,
+                    sale.AccessKey!,
+                    sale.EstablishmentCode!,
+                    sale.EmissionPointCode!,
+                    sale.InvoiceSchemaVersion!))
+                .ToListAsync(token);
+            return new PagedResult<SimulatedInvoiceSummary>(items, total, page.SafePage, page.SafePageSize);
+        }, ct);
+
+    public Task<SimulatedInvoiceDetail> GetSimulatedInvoiceAsync(Guid id, CancellationToken ct) =>
+        db.InTenantTransactionAsync(async token =>
+        {
+            var sale = await db.Sales.AsNoTracking()
+                .SingleOrDefaultAsync(item => item.Id == id, token);
+            if (sale is null
+                || sale.InvoiceXml is null
+                || !sale.ElectronicStatus.StartsWith("Simulated", StringComparison.Ordinal)
+                || sale.InvoiceSequential is null
+                || sale.AccessKey is null
+                || sale.EstablishmentCode is null
+                || sale.EmissionPointCode is null
+                || sale.InvoiceSchemaVersion is null)
+            {
+                throw new NotFoundException("Factura simulada", id);
+            }
+
+            return new SimulatedInvoiceDetail(
+                sale.Id,
+                sale.Number,
+                sale.CustomerName,
+                sale.SaleDate,
+                sale.Total,
+                sale.ElectronicStatus,
+                sale.InvoiceSequential.Value,
+                sale.AccessKey,
+                sale.EstablishmentCode,
+                sale.EmissionPointCode,
+                sale.InvoiceSchemaVersion,
+                sale.InvoiceXml);
+        }, ct);
+
     public Task<PagedResult<SaleResponse>> ListAsync(PageRequest page, CancellationToken ct,
         Guid? customerId = null, string? status = null, DateOnly? from = null, DateOnly? to = null,
         bool overdueOnly = false) =>

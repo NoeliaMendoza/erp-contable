@@ -1,5 +1,6 @@
 using ERP.Modules.Platform.Dtos;
 using ERP.Modules.Platform.Models;
+using ERP.Tributario.Identification;
 using FluentValidation;
 
 namespace ERP.Modules.Platform.Validators;
@@ -8,7 +9,9 @@ public sealed class SavePayrollEmployeeRequestValidator : AbstractValidator<Save
 {
     public SavePayrollEmployeeRequestValidator()
     {
-        RuleFor(x => x.Identification).NotEmpty().MaximumLength(30);
+        RuleFor(x => x.Identification)
+            .Must(identification => EcuadorIdValidator.ValidateCedula(identification).IsValid)
+            .WithMessage("La identificación del empleado debe ser una cédula ecuatoriana válida.");
         RuleFor(x => x.FullName).NotEmpty().MaximumLength(200);
         RuleFor(x => x.Position).NotEmpty().MaximumLength(120);
         RuleFor(x => x.HireDate).NotEmpty();

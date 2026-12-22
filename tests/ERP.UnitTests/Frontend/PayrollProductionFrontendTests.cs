@@ -7,6 +7,7 @@ using ERP.Frontend.Modules.Inventory.Views;
 using ERP.Frontend.Modules.Payroll;
 using ERP.Frontend.Modules.Payroll.ViewModels;
 using ERP.Frontend.Modules.Payroll.Views;
+using ERP.Frontend.Modules.Sales;
 using ERP.Frontend.Modules.Sales.ViewModels;
 using ERP.Frontend.Shared.Api;
 using ERP.Frontend.Shared.Session;
@@ -359,13 +360,36 @@ public sealed class PayrollProductionFrontendTests
     }
 
     [Fact]
-    public void Emision_SRI_informa_los_bloqueos_de_seguridad_y_no_ofrece_acciones_de_emision()
+    public async Task Emision_SRI_permite_revisar_xml_y_rotula_la_autorizacion_como_simulada()
     {
-        var model = new SriIssuancePendingViewModel();
+        var tenantId = Guid.NewGuid();
+        var saleId = Guid.NewGuid();
+        var summary = new SimulatedInvoiceSummary(saleId, "V-001", "Cliente Ficticio",
+            new DateOnly(2026, 12, 21), 17.25m, "SimulatedAuthorized", 1,
+            "1234567890123456789012345678901234567890123456789", "001", "001", "2.1.0");
+        var detail = new SimulatedInvoiceDetail(saleId, "V-001", "Cliente Ficticio",
+            new DateOnly(2026, 12, 21), 17.25m, "SimulatedAuthorized", 1,
+            summary.AccessKey, "001", "001", "2.1.0", "<factura />");
+        var handler = new StubHandler(request =>
+        {
+            var payload = request.RequestUri!.AbsolutePath.EndsWith("/simulated-invoices", StringComparison.Ordinal)
+                ? JsonSerializer.Serialize(new PagedResult<SimulatedInvoiceSummary>([summary], 1, 1, 20), Web)
+                : JsonSerializer.Serialize(detail, Web);
+            return Json(HttpStatusCode.OK, payload);
+        });
+        using var client = new HttpClient(new SessionHeadersHandler(
+            CreateSession(tenantId, "sales.invoices.read"))
+        { InnerHandler = handler })
+        { BaseAddress = new Uri("https://api.test/") };
+        var model = new SriIssuanceViewModel(new SalesApi(new ErpApiClient(client)),
+            CreateSession(tenantId, "sales.invoices.read"));
+        await WaitForLoadAsync(model);
 
-        Assert.Equal("Integración pendiente", model.Status);
-        Assert.Contains("Producción permanece deshabilitada", model.Detail, StringComparison.Ordinal);
-        Assert.Equal(4, model.Requirements.Count);
+        var invoice = Assert.Single(model.Invoices);
+        await model.SelectInvoiceCommand.ExecuteAsync(invoice);
+
+        Assert.Equal("Autorización simulada; sin envío al SRI", invoice.ElectronicStatusLabel);
+        Assert.Equal("<factura />", model.SelectedDetails!.Xml);
     }
 
     private static SessionState CreateSession(Guid tenantId, params string[] permissions)

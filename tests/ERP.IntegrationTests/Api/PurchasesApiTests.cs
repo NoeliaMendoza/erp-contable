@@ -8,8 +8,6 @@ using ERP.Modules.Accounting.Dtos;
 using ERP.Modules.Inventory.Dtos;
 using ERP.Modules.Purchases.Dtos;
 using ERP.Modules.Reporting.Services;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Npgsql;
 
 namespace ERP.IntegrationTests.Api;
@@ -108,14 +106,14 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
         await using var api = new ErpApiFactory(db);
         var inventoryCode = $"INV-{Guid.NewGuid():N}"[..24];
         var cashCode = $"CAJA-{Guid.NewGuid():N}"[..24];
-        await using var configured = WithAccounts(api, inventoryCode, cashCode);
-        using var andina = configured.CreateClient();
-        SetAndinaHeaders(andina);
+        using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
         var purchaseDate = new DateOnly(2066, 9, 10);
         await CreatePeriodAsync(andina, purchaseDate.Year, purchaseDate.Month);
         using var pacifico = api.ClientFor(DevelopmentSeeder.BrunoEmail, DevelopmentSeeder.TenantPacificoId);
         await CreateAccountAsync(andina, inventoryCode);
         await CreateAccountAsync(andina, cashCode);
+        await using var accountMap = await ConfigurePostingAccountsAsync(andina,
+            ("Inventory", inventoryCode), ("Cash", cashCode));
         var (purchase, product) = await CreateDraftAsync(andina, purchaseDate);
         var path = $"/api/v1/purchases/{purchase.Id}/confirm";
 
@@ -221,21 +219,23 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
 
     [Theory]
     [InlineData(true, "inventory_product_inactive")]
-    [InlineData(false, "posting_account_not_available")]
+    [InlineData(false, "posting_account_not_configured")]
     public async Task Un_fallo_deja_el_borrador_sin_entrada_ni_asiento(bool failStock, string errorCode)
     {
         await using var api = new ErpApiFactory(db);
         var inventoryCode = $"INV-{Guid.NewGuid():N}"[..24];
         var cashCode = $"CAJA-{Guid.NewGuid():N}"[..24];
-        await using var configured = WithAccounts(api, inventoryCode, cashCode);
-        using var andina = configured.CreateClient();
-        SetAndinaHeaders(andina);
+        using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
         await EnsureOpenYearAsync(andina, DateTime.UtcNow.Year);
         await CreateAccountAsync(andina, inventoryCode);
+        await CreateAccountAsync(andina, cashCode);
+        await using var inventoryMap = await ConfigurePostingAccountsAsync(andina, ("Inventory", inventoryCode));
+        await using var initialCashMap = failStock
+            ? await ConfigurePostingAccountsAsync(andina, ("Cash", cashCode))
+            : null;
         var (purchase, product) = await CreateDraftAsync(andina);
         if (failStock)
         {
-            await CreateAccountAsync(andina, cashCode);
             using var disabled = await andina.PatchAsJsonAsync($"/api/v1/products/{product.Id}/status", new { isActive = false }, Ct);
             disabled.EnsureSuccessStatusCode();
         }
@@ -253,7 +253,7 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
 
         if (!failStock)
         {
-            await CreateAccountAsync(andina, cashCode);
+            await using var cashMap = await ConfigurePostingAccountsAsync(andina, ("Cash", cashCode));
             var confirmed = await ConfirmAsync(andina, $"{path}/confirm");
             await AssertReceiptAsync(purchase, product, confirmed, inventoryCode, cashCode);
         }
@@ -265,11 +265,11 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
         await using var api = new ErpApiFactory(db);
         var inventoryCode = $"INV-{Guid.NewGuid():N}"[..24];
         var cashCode = $"CAJA-{Guid.NewGuid():N}"[..24];
-        await using var configured = WithAccounts(api, inventoryCode, cashCode);
-        using var andina = configured.CreateClient();
-        SetAndinaHeaders(andina);
+        using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
         await CreateAccountAsync(andina, inventoryCode);
         await CreateAccountAsync(andina, cashCode);
+        await using var accountMap = await ConfigurePostingAccountsAsync(andina,
+            ("Inventory", inventoryCode), ("Cash", cashCode));
 
         var purchaseDate = new DateOnly(2031, 8, 12);
         var (purchase, product) = await CreateDraftAsync(andina, purchaseDate);
@@ -521,26 +521,42 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
         await AssertReceiptAsync(purchase, product);
     }
 
-    private static WebApplicationFactory<Program> WithAccounts(
-        ErpApiFactory api, string inventoryCode, string cashCode) =>
-        api.WithWebHostBuilder(builder =>
-        {
-            var prefix = $"Purchases:PostingAccounts:{DevelopmentSeeder.TenantAndinaId:D}";
-            builder.UseSetting($"{prefix}:Inventory", inventoryCode);
-            builder.UseSetting($"{prefix}:Cash", cashCode);
-        });
-
-    private static void SetAndinaHeaders(HttpClient client)
-    {
-        client.DefaultRequestHeaders.Add(ERP.Api.Security.AuthenticationSetup.DevelopmentUserHeader, DevelopmentSeeder.AnaEmail);
-        client.DefaultRequestHeaders.Add(ERP.Api.Security.TenantResolutionMiddleware.TenantHeader, DevelopmentSeeder.TenantAndinaId.ToString());
-    }
-
     private static async Task CreateAccountAsync(HttpClient client, string code, string kind = "Asset", string balance = "Debit")
     {
         using var response = await client.PostAsJsonAsync("/api/v1/accounts",
             new SaveAccountRequest(code, code, kind, balance, null, true), Ct);
         response.EnsureSuccessStatusCode();
+    }
+
+    private static async Task<PostingAccountMapScope> ConfigurePostingAccountsAsync(
+        HttpClient client, params (string Function, string Code)[] assignments)
+    {
+        const string mapUrl = "/api/v1/accounting/posting-accounts";
+        var original = (await client.GetFromJsonAsync<PostingAccountResponse[]>(mapUrl, Ct))!;
+        foreach (var (function, code) in assignments)
+        {
+            using var response = await client.PutAsJsonAsync($"{mapUrl}/{function}", new { accountCode = code }, Ct);
+            response.EnsureSuccessStatusCode();
+        }
+
+        return new PostingAccountMapScope(client,
+            original.Where(row => assignments.Any(assignment => assignment.Function == row.Function)).ToArray());
+    }
+
+    private sealed class PostingAccountMapScope(
+        HttpClient client, IReadOnlyList<PostingAccountResponse> original) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            const string mapUrl = "/api/v1/accounting/posting-accounts";
+            foreach (var assignment in original)
+            {
+                using var response = assignment.AccountCode is { } code
+                    ? await client.PutAsJsonAsync($"{mapUrl}/{assignment.Function}", new { accountCode = code }, CancellationToken.None)
+                    : await client.DeleteAsync($"{mapUrl}/{assignment.Function}", CancellationToken.None);
+                response.EnsureSuccessStatusCode();
+            }
+        }
     }
 
     [Fact]
@@ -549,11 +565,11 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
         await using var api = new ErpApiFactory(db);
         var inventoryCode = $"INV-{Guid.NewGuid():N}"[..24];
         var cashCode = $"CAJA-{Guid.NewGuid():N}"[..24];
-        await using var configured = WithAccounts(api, inventoryCode, cashCode);
-        using var andina = configured.CreateClient();
-        SetAndinaHeaders(andina);
+        using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
         await CreateAccountAsync(andina, inventoryCode);
         await CreateAccountAsync(andina, cashCode);
+        await using var accountMap = await ConfigurePostingAccountsAsync(andina,
+            ("Inventory", inventoryCode), ("Cash", cashCode));
         var date = new DateOnly(2093, 8, 10);
         using var opened = await andina.PostAsJsonAsync("/api/v1/accounting/periods", new { year = date.Year, month = date.Month }, Ct);
         Assert.Equal(HttpStatusCode.Created, opened.StatusCode);
@@ -605,11 +621,11 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
         await using var api = new ErpApiFactory(db);
         var inventoryCode = $"INV-{Guid.NewGuid():N}"[..24];
         var cashCode = $"CAJA-{Guid.NewGuid():N}"[..24];
-        await using var configured = WithAccounts(api, inventoryCode, cashCode);
-        using var andina = configured.CreateClient();
-        SetAndinaHeaders(andina);
+        using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
         await CreateAccountAsync(andina, inventoryCode);
         await CreateAccountAsync(andina, cashCode);
+        await using var accountMap = await ConfigurePostingAccountsAsync(andina,
+            ("Inventory", inventoryCode), ("Cash", cashCode));
         var date = new DateOnly(2091, 9, 10);
         using var period = await andina.PostAsJsonAsync("/api/v1/accounting/periods", new { year = date.Year, month = date.Month }, Ct);
         Assert.Equal(HttpStatusCode.Created, period.StatusCode);

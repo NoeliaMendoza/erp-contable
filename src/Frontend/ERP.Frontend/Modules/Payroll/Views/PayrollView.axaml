@@ -23,7 +23,22 @@
       <ItemsControl ItemsSource="{Binding SelectedRun.Employees}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="pay:PayrollSlip"><StackPanel Classes="card"><TextBlock FontWeight="SemiBold" Text="{Binding EmployeeName}"/><TextBlock Text="{Binding NetPay, StringFormat='Neto: {0:C}'}"/><ItemsControl ItemsSource="{Binding Lines}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="pay:PayrollLine"><TextBlock Text="{Binding Description}"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
       <Button Content="Contabilizar rol" IsVisible="{Binding CanPostSelected}" Click="ConfirmPost" IsEnabled="{Binding !IsBusy}"/><StackPanel IsVisible="{Binding ConfirmPost}" Spacing="6"><TextBlock Text="La contabilización tendrá efecto contable y no se puede repetir manualmente."/><Button Classes="primary" Content="Confirmar contabilización" Command="{Binding PostCommand}"/><Button Content="Cancelar" Click="CancelPost"/></StackPanel>
     </StackPanel></Border>
-    <Border Classes="card"><StackPanel Spacing="8"><TextBlock Classes="h2" Text="Empleados"/><TextBlock Text="Sin empleados o sin permiso de consulta." IsVisible="{Binding IsEmployeeListEmpty}"/><ItemsControl ItemsSource="{Binding Employees}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="pay:PayrollEmployee"><WrapPanel><TextBlock Text="{Binding FullName}" FontWeight="SemiBold" Margin="0,0,10,0"/><TextBlock Text="{Binding Identification}" Margin="0,0,10,0"/><TextBlock Text="{Binding Position}" Margin="0,0,10,0"/><TextBlock Text="{Binding MonthlySalary, StringFormat='{}{0:C}'}"/></WrapPanel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel></Border>
+    <Border Classes="card"><StackPanel Spacing="8">
+      <TextBlock Classes="h2" Text="Empleados"/>
+      <StackPanel IsVisible="{Binding CanManageEmployees}" Spacing="8">
+        <TextBlock Text="Registrar empleado" FontWeight="SemiBold"/>
+        <WrapPanel ItemSpacing="{StaticResource ErpSpacingSmall}" LineSpacing="{StaticResource ErpSpacingSmall}">
+          <TextBox Width="180" Text="{Binding EmployeeIdentification}" PlaceholderText="Cédula (10 dígitos)" />
+          <TextBox Width="240" Text="{Binding EmployeeFullName}" PlaceholderText="Nombres y apellidos" />
+          <TextBox Width="200" Text="{Binding EmployeePosition}" PlaceholderText="Cargo" />
+          <DatePicker SelectedDate="{Binding EmployeeHireDate}" />
+          <NumericUpDown Width="150" Minimum="0" Value="{Binding EmployeeMonthlySalary}" />
+          <Button Classes="primary" Content="Registrar empleado" Command="{Binding CreateEmployeeCommand}" />
+        </WrapPanel>
+      </StackPanel>
+      <TextBlock Text="Sin empleados o sin permiso de consulta." IsVisible="{Binding IsEmployeeListEmpty}"/>
+      <ItemsControl ItemsSource="{Binding Employees}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="pay:PayrollEmployee"><WrapPanel><TextBlock Text="{Binding FullName}" FontWeight="SemiBold" Margin="0,0,10,0"/><TextBlock Text="{Binding Identification}" Margin="0,0,10,0"/><TextBlock Text="{Binding Position}" Margin="0,0,10,0"/><TextBlock Text="{Binding MonthlySalary, StringFormat='{}{0:C}'}"/></WrapPanel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+    </StackPanel></Border>
     <Border Classes="card"><StackPanel Spacing="8"><TextBlock Classes="h2" Text="Novedades del período"/>
       <StackPanel IsVisible="{Binding CanRegisterNovelty}" Spacing="6"><TextBlock Text="Registrar novedad" FontWeight="SemiBold"/>
         <WrapPanel><ComboBox Width="250" ItemsSource="{Binding Employees}" SelectedItem="{Binding SelectedEmployee}" PlaceholderText="Empleado"><ComboBox.ItemTemplate><DataTemplate x:DataType="pay:PayrollEmployee"><TextBlock Text="{Binding FullName}"/></DataTemplate></ComboBox.ItemTemplate></ComboBox><ComboBox Width="250" Margin="8,0,0,0" ItemsSource="{Binding Concepts}" SelectedItem="{Binding SelectedConcept}" PlaceholderText="Concepto"><ComboBox.ItemTemplate><DataTemplate x:DataType="pay:PayrollConcept"><TextBlock Text="{Binding Name}"/></DataTemplate></ComboBox.ItemTemplate></ComboBox><NumericUpDown Width="110" Margin="8,0,0,0" Minimum="0.01" Value="{Binding NoveltyQuantity}"/><NumericUpDown Width="140" Margin="8,0,0,0" Minimum="0" Value="{Binding NoveltyAmount}"/><TextBox Width="180" Margin="8,0,0,0" Text="{Binding SupportReference}" PlaceholderText="Referencia"/></WrapPanel>

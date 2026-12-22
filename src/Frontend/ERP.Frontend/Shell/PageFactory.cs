@@ -62,7 +62,7 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
 
     public ProductionViewModel Production() => new(new ProductionApi(TenantApi()), session);
 
-    public SriIssuancePendingViewModel SriIssuancePending() => new();
+    public SriIssuanceViewModel SriIssuancePending() => new(new SalesApi(api), session);
 
     private ErpApiClient TenantApi() => session.TenantId is { } tenantId ? api.ForTenant(tenantId) : api;
 
