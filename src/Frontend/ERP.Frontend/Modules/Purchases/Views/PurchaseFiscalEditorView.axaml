@@ -1,0 +1,84 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ERP.Frontend.Modules.Purchases.ViewModels"
+             xmlns:views="using:ERP.Frontend.Modules.Purchases.Views"
+             xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             x:Class="ERP.Frontend.Modules.Purchases.Views.PurchaseFiscalEditorView"
+             x:DataType="vm:PurchaseFiscalForm">
+  <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+    <StackPanel Spacing="2">
+      <TextBlock Classes="form-section-title" Margin="0" Text="COMPROBANTE FISCAL (ATS)" />
+      <TextBlock Classes="section-caption" Text="Copie los datos del comprobante. Ingrese 0 en los importes que no apliquen." />
+    </StackPanel>
+    <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+      <controls:FormField Grid.Column="0" Label="Tipo de comprobante">
+        <controls:FormField.FieldContent><TextBox Text="{Binding DocumentType}" MaxLength="3" /></controls:FormField.FieldContent>
+      </controls:FormField>
+      <controls:FormField Grid.Column="1" Label="Sustento tributario">
+        <controls:FormField.FieldContent><TextBox Text="{Binding SupportCode}" MaxLength="2" /></controls:FormField.FieldContent>
+      </controls:FormField>
+      <controls:FormField Grid.Column="2" Label="Fecha de emisión">
+        <controls:FormField.FieldContent><CalendarDatePicker SelectedDate="{Binding IssueDate}" /></controls:FormField.FieldContent>
+      </controls:FormField>
+      <controls:FormField Grid.Column="3" Label="Fecha de registro">
+        <controls:FormField.FieldContent><CalendarDatePicker SelectedDate="{Binding RegistrationDate}" IsEnabled="False" /></controls:FormField.FieldContent>
+      </controls:FormField>
+    </Grid>
+    <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+      <controls:FormField Grid.Column="0" Label="Establecimiento">
+        <controls:FormField.FieldContent><TextBox Text="{Binding Establishment}" MaxLength="3" /></controls:FormField.FieldContent>
+      </controls:FormField>
+      <controls:FormField Grid.Column="1" Label="Punto de emisión">
+        <controls:FormField.FieldContent><TextBox Text="{Binding EmissionPoint}" MaxLength="3" /></controls:FormField.FieldContent>
+      </controls:FormField>
+      <controls:FormField Grid.Column="2" Label="Secuencial">
+        <controls:FormField.FieldContent><TextBox Text="{Binding Sequential}" MaxLength="9" /></controls:FormField.FieldContent>
+      </controls:FormField>
+      <controls:FormField Grid.Column="3" Label="Autorización">
+        <controls:FormField.FieldContent><TextBox Text="{Binding Authorization}" MaxLength="49" /></controls:FormField.FieldContent>
+      </controls:FormField>
+    </Grid>
+    <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+      <controls:FormField Grid.Column="0" Label="Base no objeto">
+        <controls:FormField.FieldContent><NumericUpDown Value="{Binding NotSubjectBase}" Minimum="0" Maximum="999999999999.99" Increment="0.01" ShowButtonSpinner="False" /></controls:FormField.FieldContent>
+      </controls:FormField>
+      <controls:FormField Grid.Column="1" Label="Base tarifa cero">
+        <controls:FormField.FieldContent><NumericUpDown Value="{Binding ZeroRateBase}" Minimum="0" Maximum="999999999999.99" Increment="0.01" ShowButtonSpinner="False" /></controls:FormField.FieldContent>
+      </controls:FormField>
+      <controls:FormField Grid.Column="2" Label="Base gravada">
+        <controls:FormField.FieldContent><NumericUpDown Value="{Binding TaxedBase}" Minimum="0" Maximum="999999999999.99" Increment="0.01" ShowButtonSpinner="False" /></controls:FormField.FieldContent>
+      </controls:FormField>
+      <controls:FormField Grid.Column="3" Label="Base exenta">
+        <controls:FormField.FieldContent><NumericUpDown Value="{Binding ExemptBase}" Minimum="0" Maximum="999999999999.99" Increment="0.01" ShowButtonSpinner="False" /></controls:FormField.FieldContent>
+      </controls:FormField>
+    </Grid>
+    <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+      <controls:FormField Grid.Column="0" Label="ICE">
+        <controls:FormField.FieldContent><NumericUpDown Value="{Binding Ice}" Minimum="0" Maximum="999999999999.99" Increment="0.01" ShowButtonSpinner="False" /></controls:FormField.FieldContent>
+      </controls:FormField>
+      <controls:FormField Grid.Column="1" Label="IVA">
+        <controls:FormField.FieldContent><NumericUpDown Value="{Binding Vat}" Minimum="0" Maximum="999999999999.99" Increment="0.01" ShowButtonSpinner="False" /></controls:FormField.FieldContent>
+      </controls:FormField>
+      <controls:FormField Grid.Column="2" Label="Total fiscal">
+        <controls:FormField.FieldContent><NumericUpDown Value="{Binding DocumentTotal}" Minimum="0" Maximum="999999999999.99" Increment="0.01" ShowButtonSpinner="False" /></controls:FormField.FieldContent>
+      </controls:FormField>
+      <controls:FormField Grid.Column="3" Label="Códigos de pago ATS">
+        <controls:FormField.FieldContent><TextBox Text="{Binding PaymentMethodCodes}" PlaceholderText="Separados por comas" /></controls:FormField.FieldContent>
+      </controls:FormField>
+    </Grid>
+    <views:PurchaseWithholdingView DataContext="{Binding IncomeWithholding}" />
+    <views:PurchaseWithholdingView DataContext="{Binding VatWithholding}" />
+    <CheckBox Content="Declarar clasificación de la compra para el ATS" IsChecked="{Binding IncludeAtsClassification}" />
+    <StackPanel Spacing="{StaticResource ErpSpacingMedium}" IsVisible="{Binding IncludeAtsClassification}">
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+        <controls:FormField Label="Proveedor es parte relacionada">
+          <controls:FormField.FieldContent><ComboBox ItemsSource="{Binding YesNoOptions}" SelectedItem="{Binding RelatedParty}" /></controls:FormField.FieldContent>
+        </controls:FormField>
+        <controls:FormField Grid.Column="1" Label="Pago a un proveedor residente">
+          <controls:FormField.FieldContent><ComboBox ItemsSource="{Binding YesNoOptions}" SelectedItem="{Binding ResidentPayment}" /></controls:FormField.FieldContent>
+        </controls:FormField>
+      </Grid>
+      <CheckBox Content="Confirmo que registré todas las retenciones aplicables de esta compra" IsChecked="{Binding WithholdingsComplete}" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>

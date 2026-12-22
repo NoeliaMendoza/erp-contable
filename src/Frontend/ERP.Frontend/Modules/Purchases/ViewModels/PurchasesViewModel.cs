@@ -57,6 +57,8 @@ public sealed partial class PurchasesViewModel : ViewModelBase
     public partial int TotalPages { get; set; } = 1;
     [ObservableProperty] public partial int TotalCount { get; set; }
     [ObservableProperty] public partial PurchaseItem? PendingConfirmation { get; set; }
+    [ObservableProperty] public partial PurchaseItem? CompletingFiscalPurchase { get; private set; }
+    [ObservableProperty] public partial PurchaseFiscalForm FiscalCorrectionForm { get; private set; } = new();
 
     /// <summary>Compra cuyo detalle de artículos se muestra bajo el historial.</summary>
     [ObservableProperty] public partial PurchaseItem? ViewingPurchase { get; set; }
@@ -275,6 +277,61 @@ public sealed partial class PurchasesViewModel : ViewModelBase
                 purchase.Lines.Select(l => new CorrectionLineInput(l.Id, l.Name, l.Quantity,
                     Products.FirstOrDefault(p => p.Id == l.ProductId)?.TrackingMode ?? "None")).ToList());
         }
+    }
+
+    [RelayCommand]
+    private void OpenFiscalCorrection(PurchaseItem? purchase)
+    {
+        if (!CanRegister || IsBusy || purchase is not { NeedsFiscalDocument: true }) return;
+        CompletingFiscalPurchase = purchase;
+        FiscalCorrectionForm = new PurchaseFiscalForm();
+        FiscalCorrectionForm.SetDefaultDate(purchase.PurchaseDate);
+        ErrorMessage = null;
+        SuccessMessage = null;
+    }
+
+    [RelayCommand]
+    private void CancelFiscalCorrection()
+    {
+        CompletingFiscalPurchase = null;
+        FiscalCorrectionForm = new PurchaseFiscalForm();
+        ErrorMessage = null;
+    }
+
+    [RelayCommand]
+    private async Task CompleteFiscalDocumentAsync()
+    {
+        if (IsBusy || !CanRegister || CompletingFiscalPurchase is not { } purchase) return;
+
+        var form = FiscalCorrectionForm;
+        var includeIncome = form.IncomeWithholding.Include;
+        var includeVat = form.VatWithholding.Include;
+        var incomeWithholding = includeIncome ? form.IncomeWithholding.Read() : null;
+        var vatWithholding = includeVat ? form.VatWithholding.Read() : null;
+        if ((includeIncome && incomeWithholding is null) || (includeVat && vatWithholding is null))
+        {
+            ErrorMessage = "Complete cada retención y agregue sus conceptos antes de guardar.";
+            return;
+        }
+
+        var fiscalDocument = form.Read(incomeWithholding, vatWithholding);
+        if (fiscalDocument is null)
+        {
+            ErrorMessage = "Complete los datos del comprobante fiscal. Ingrese cero en los importes que no apliquen.";
+            return;
+        }
+
+        SuccessMessage = null;
+        await RunAsync(async () =>
+        {
+            var updated = await _purchases.CompleteFiscalDocumentAsync(purchase.Id, fiscalDocument);
+            var index = Purchases.IndexOf(purchase);
+            if (index >= 0) Purchases[index] = updated;
+            if (ViewingPurchase?.Id == purchase.Id) ViewingPurchase = updated;
+            CompletingFiscalPurchase = null;
+            FiscalCorrectionForm = new PurchaseFiscalForm();
+            SuccessMessage = $"Datos fiscales agregados a la compra {updated.Number}.";
+        });
     }
 
     [RelayCommand]

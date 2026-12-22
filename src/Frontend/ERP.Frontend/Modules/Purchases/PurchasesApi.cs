@@ -74,10 +74,12 @@ public sealed record PurchaseLineItem(Guid Id, Guid ProductId, string Code, stri
 
 public sealed record PurchaseItem(Guid Id, string Number, Guid SupplierId, string SupplierName,
     DateOnly PurchaseDate, Guid WarehouseId, string Status, decimal TotalCost,
-    Guid? StockMovementId, Guid? JournalEntryId, IReadOnlyList<PurchaseLineItem> Lines, DateOnly? DueDate = null)
+    Guid? StockMovementId, Guid? JournalEntryId, IReadOnlyList<PurchaseLineItem> Lines, DateOnly? DueDate = null,
+    PurchaseFiscalDocumentRecord? FiscalDocument = null)
 {
     public bool IsDraft => Status == "Draft";
     public bool IsConfirmed => Status == "Confirmed";
+    public bool NeedsFiscalDocument => IsConfirmed && FiscalDocument is null;
 
     public string StatusLabel => Status switch
     {
@@ -96,6 +98,19 @@ public sealed record PurchaseItem(Guid Id, string Number, Guid SupplierId, strin
         _ => $"{Lines[0].Name} y {Lines.Count - 1} más",
     };
 }
+
+public sealed record PurchaseFiscalDocumentRecord(string DocumentType, string SupportCode, DateOnly IssueDate,
+    string Establishment, string EmissionPoint, string Sequential, string Authorization,
+    decimal NotSubjectBase, decimal ZeroRateBase, decimal TaxedBase, decimal ExemptBase,
+    decimal Ice, decimal Vat, decimal DocumentTotal, string SupplierIdentificationType, string SupplierIdentificationNumber,
+    IReadOnlyList<string>? PaymentMethodCodes = null, PurchaseWithholdingRecord? IncomeWithholding = null,
+    PurchaseWithholdingRecord? VatWithholding = null, bool? RelatedParty = null, bool? ResidentPayment = null,
+    bool? WithholdingsComplete = null);
+
+public sealed record PurchaseWithholdingRecord(DateOnly IssueDate, string Establishment, string EmissionPoint,
+    string Sequential, string Authorization, IReadOnlyList<PurchaseWithholdingLineRecord> Lines);
+
+public sealed record PurchaseWithholdingLineRecord(string Code, decimal Basis, decimal Rate, decimal Amount);
 
 public sealed record PayableDocument(Guid Id, string Number, Guid SupplierId, string SupplierName,
     DateOnly PurchaseDate, DateOnly DueDate, decimal TotalCost, decimal Balance)
@@ -155,6 +170,9 @@ public sealed class PurchasesApi(ErpApiClient api)
 
     public Task<PurchaseItem> ConfirmPurchaseAsync(Guid id, CancellationToken ct = default) =>
         api.SendJsonAsync<PurchaseItem>(HttpMethod.Post, $"api/v1/purchases/{id:D}/confirm", new { }, ct);
+
+    public Task<PurchaseItem> CompleteFiscalDocumentAsync(Guid id, PurchaseFiscalRequest request, CancellationToken ct = default) =>
+        api.SendJsonAsync<PurchaseItem>(HttpMethod.Put, $"api/v1/purchases/{id:D}/fiscal-document", request, ct);
 
     public Task<PagedResult<PayableDocument>> ListPayableDocumentsAsync(int page, int pageSize, Guid? supplierId,
         CancellationToken ct = default)

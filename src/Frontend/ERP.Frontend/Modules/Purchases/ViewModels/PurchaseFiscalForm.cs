@@ -28,6 +28,12 @@ public sealed partial class PurchaseFiscalForm : ObservableObject
     [ObservableProperty] public partial string? ResidentPayment { get; set; }
     [ObservableProperty] public partial bool WithholdingsComplete { get; set; }
 
+    public void SetDefaultDate(DateOnly date)
+    {
+        IssueDate = date.ToDateTime(TimeOnly.MinValue);
+        RegistrationDate = date.ToDateTime(TimeOnly.MinValue);
+    }
+
     internal PurchaseFiscalRequest? Read(PurchaseWithholdingInput? incomeWithholding, PurchaseWithholdingInput? vatWithholding)
     {
         if (IssueDate is not { } date || string.IsNullOrWhiteSpace(DocumentType) || string.IsNullOrWhiteSpace(SupportCode)
