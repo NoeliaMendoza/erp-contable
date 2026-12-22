@@ -25,7 +25,7 @@
     <!-- ═════ Editor de lista ═════ -->
     <Grid IsVisible="{Binding IsEditorOpen}">
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*" MaxWidth="1040" />
+        <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
     <Border Classes="form-card" IsEnabled="{Binding !IsBusy}">
@@ -145,7 +145,7 @@
     <!-- ═════ Consulta de precio sugerido ═════ -->
     <Grid IsVisible="{Binding IsSimulationOpen}">
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*" MaxWidth="1040" />
+        <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
     <Border Classes="form-card" IsEnabled="{Binding !IsBusy}">
