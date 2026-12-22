@@ -38,7 +38,7 @@
           </controls:FormField>
           <controls:FormField Grid.Column="2" Label="Ciudad (opcional)">
             <controls:FormField.FieldContent>
-              <TextBox Text="{Binding NewCity}" AutomationProperties.Name="Ciudad (opcional)" />
+              <TextBox Text="{Binding NewCity}" MaxLength="100" AutomationProperties.Name="Ciudad" />
             </controls:FormField.FieldContent>
           </controls:FormField>
         </Grid>

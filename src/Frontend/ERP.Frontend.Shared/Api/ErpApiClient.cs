@@ -177,12 +177,12 @@ public sealed class ErpApiClient(HttpClient http)
             HttpStatusCode.NotFound => problem?.Detail ?? "El recurso no existe o no pertenece a la empresa activa.",
             HttpStatusCode.BadRequest when problem?.Errors is { Count: > 0 } errors =>
                 string.Join(Environment.NewLine, errors.SelectMany(e => e.Value)),
-            HttpStatusCode.ServiceUnavailable => problem?.Detail ?? "Servicio no disponible",
-            HttpStatusCode.RequestTimeout => "La solicitud tardó demasiado. Compruebe su conexión e inténtelo de nuevo.",
-            >= HttpStatusCode.InternalServerError => string.IsNullOrWhiteSpace(problem?.Detail)
-                ? "El servidor no pudo completar la operación. Inténtelo de nuevo; si el problema continúa, avise al administrador."
-                : problem.Detail,
-            _ => problem?.Detail ?? problem?.Title ?? "No se pudo completar la operación. Inténtelo de nuevo.",
+            _ when problem?.Detail is { Length: > 0 } detail => detail,
+            _ when problem?.Title is { Length: > 0 } title && !DefaultEnglishTitles.Contains(title) => title,
+            // Sin detalle del servidor, un mensaje entendible y sin códigos HTTP.
+            _ when (int)response.StatusCode >= 500 =>
+                "El servidor no pudo completar la operación. Intente de nuevo en unos minutos; si continúa, avise al administrador.",
+            _ => "No se pudo completar la operación. Revise los datos e intente de nuevo.",
         };
 
         return new ApiException(response.StatusCode, message, problem);

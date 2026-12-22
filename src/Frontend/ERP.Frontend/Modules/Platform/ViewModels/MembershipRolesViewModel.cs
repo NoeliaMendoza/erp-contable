@@ -182,17 +182,84 @@ public sealed partial class MembershipRolesViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private async Task AssignRoleAsync()
+    private Task AssignRoleAsync()
     {
-        await RunAsync(async () =>
+        if (SelectedUser is null || SelectedRole is null)
         {
-            if (SelectedUser is null || SelectedRole is null) return;
-            var ids = SelectedUser.RoleIds.Append(SelectedRole.Id).Distinct().ToArray();
-            await _api.AssignUserRolesAsync(SelectedUser.MembershipId, ids);
-            var updated = SelectedUser with { RoleIds = ids };
-            Users[Users.IndexOf(SelectedUser)] = updated;
+            AssignError = "Seleccione el usuario y el rol que desea asignarle.";
+            return Task.CompletedTask;
+        }
+        var user = SelectedUser;
+        var selectedRole = SelectedRole;
+        return RunAsync(async () =>
+        {
+            var ids = user.RoleIds.Append(selectedRole.Id).Distinct().ToArray();
+            await _api.AssignUserRolesAsync(user.MembershipId, ids);
+            var updated = user with { RoleIds = ids };
+            Users[Users.IndexOf(user)] = updated;
             SelectedUser = updated;
-            SuccessMessage = $"Rol {SelectedRole.Name} asignado a {SelectedUser.DisplayName} ({SelectedUser.Email}).";
+            SuccessMessage = $"Rol {selectedRole.Name} asignado.";
         });
     }
+
+    private string ModuleOf(string code)
+    {
+        var module = Permissions.FirstOrDefault(p => p.Code == code)?.Module ?? code.Split('.')[0];
+        // Tesorería comparte el módulo de compras en el catálogo, pero el usuario la ve como menú propio.
+        if (code.StartsWith("treasury.", StringComparison.Ordinal))
+            module = "treasury";
+        return ModuleNames.GetValueOrDefault(module, module);
+    }
+
+    private string DescriptionOf(string code) => Permissions.FirstOrDefault(p => p.Code == code)?.Description ?? code;
+
+    private void RebuildRoleRows()
+    {
+        RoleRows.Clear();
+        foreach (var role in Roles)
+        {
+            var modules = role.Permissions.Select(ModuleOf).Distinct().ToList();
+            var count = role.Permissions.Count == 1 ? "1 permiso" : $"{role.Permissions.Count} permisos";
+            var summary = modules.Count == 0 ? "Sin permisos" : $"{count} en {JoinSpanish(modules)}";
+            var detail = string.Join(Environment.NewLine, role.Permissions.Select(DescriptionOf).Order(StringComparer.CurrentCulture));
+            RoleRows.Add(new RoleRow(role, summary, detail.Length == 0 ? "Sin permisos" : detail));
+        }
+    }
+
+    private void RebuildPermissionGroups()
+    {
+        var marked = PermissionGroups.SelectMany(g => g.Options).Where(o => o.IsSelected).Select(o => o.Code).ToHashSet(StringComparer.Ordinal);
+        foreach (var option in PermissionGroups.SelectMany(g => g.Options)) option.PropertyChanged -= OnOptionChanged;
+        PermissionGroups.Clear();
+        foreach (var group in Permissions.GroupBy(p => ModuleOf(p.Code)).OrderBy(g => g.Key, StringComparer.CurrentCulture))
+        {
+            var options = group.OrderBy(p => p.Description, StringComparer.CurrentCulture)
+                .Select(p => new PermissionOption(p) { IsSelected = marked.Contains(p.Code) }).ToList();
+            foreach (var option in options) option.PropertyChanged += OnOptionChanged;
+            PermissionGroups.Add(new PermissionGroup(group.Key, options));
+        }
+        NotifySelection();
+    }
+
+    private void OnOptionChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(PermissionOption.IsSelected))
+        {
+            PermissionsError = null;
+            NotifySelection();
+        }
+    }
+
+    private void NotifySelection()
+    {
+        OnPropertyChanged(nameof(SelectedPermissionCount));
+        OnPropertyChanged(nameof(SelectedPermissionText));
+    }
+
+    internal static string JoinSpanish(IReadOnlyList<string> items) => items.Count switch
+    {
+        0 => string.Empty,
+        1 => items[0],
+        _ => $"{string.Join(", ", items.Take(items.Count - 1))} y {items[^1]}",
+    };
 }
