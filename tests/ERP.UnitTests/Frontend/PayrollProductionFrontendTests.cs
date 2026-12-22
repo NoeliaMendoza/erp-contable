@@ -7,6 +7,7 @@ using ERP.Frontend.Modules.Inventory.Views;
 using ERP.Frontend.Modules.Payroll;
 using ERP.Frontend.Modules.Payroll.ViewModels;
 using ERP.Frontend.Modules.Payroll.Views;
+using ERP.Frontend.Modules.Sales;
 using ERP.Frontend.Modules.Sales.ViewModels;
 using ERP.Frontend.Shared.Api;
 using ERP.Frontend.Shared.Session;
@@ -434,21 +435,183 @@ public sealed class PayrollProductionFrontendTests
     }
 
     [Fact]
-    public void Facturas_SRI_muestran_numero_clave_de_acceso_y_ambiente_de_pruebas()
+    public async Task Emision_SRI_permite_revisar_xml_y_rotula_la_autorizacion_como_simulada()
     {
-        var model = new SriIssuancePendingViewModel();
-        Assert.Contains("Ambiente de pruebas", model.EnvironmentNote, StringComparison.Ordinal);
-        Assert.Contains("no se envían al SRI", model.EnvironmentNote, StringComparison.Ordinal);
+        var tenantId = Guid.NewGuid();
+        var saleId = Guid.NewGuid();
+        var summary = new SimulatedInvoiceSummary(saleId, "V-001", "Cliente Ficticio",
+            new DateOnly(2026, 12, 21), 17.25m, "SimulatedAuthorized", 1,
+            "1234567890123456789012345678901234567890123456789", "001", "001", "2.1.0");
+        var detail = new SimulatedInvoiceDetail(saleId, "V-001", "Cliente Ficticio",
+            new DateOnly(2026, 12, 21), 17.25m, "SimulatedAuthorized", 1,
+            summary.AccessKey, "001", "001", "2.1.0", "<factura />");
+        var handler = new StubHandler(request =>
+        {
+            var payload = request.RequestUri!.AbsolutePath.EndsWith("/simulated-invoices", StringComparison.Ordinal)
+                ? JsonSerializer.Serialize(new PagedResult<SimulatedInvoiceSummary>([summary], 1, 1, 20), Web)
+                : JsonSerializer.Serialize(detail, Web);
+            return Json(HttpStatusCode.OK, payload);
+        });
+        using var client = new HttpClient(new SessionHeadersHandler(
+            CreateSession(tenantId, "sales.invoices.read"))
+        { InnerHandler = handler })
+        { BaseAddress = new Uri("https://api.test/") };
+        var model = new SriIssuanceViewModel(new SalesApi(new ErpApiClient(client)),
+            CreateSession(tenantId, "sales.invoices.read"));
+        await WaitForLoadAsync(model);
 
-        var key = string.Concat(Enumerable.Repeat("1234567", 7));
-        var row = new ElectronicInvoiceRow(new ERP.Frontend.Modules.Sales.SaleResponse(Guid.NewGuid(), "V-000012", "Granja La Esperanza", null,
-            new DateOnly(2026, 12, 18), "Confirmed", 100m, 15m, 115m, "SimulatedAuthorized", null, null,
-            12, key, "001", "002", []));
+        var invoice = Assert.Single(model.Invoices);
+        await model.SelectInvoiceCommand.ExecuteAsync(invoice);
 
-        Assert.Equal("001-002-000000012", row.InvoiceNumber);
-        Assert.Equal("USD 115,00", row.TotalLabel);
-        Assert.Equal("Autorizada (pruebas)", row.StatusLabel);
-        Assert.Equal(7, row.AccessKeyLabel.Split(' ').Length);
+        Assert.Equal("Autorización simulada; sin envío al SRI", invoice.ElectronicStatusLabel);
+        Assert.Equal("<factura />", model.SelectedDetails!.Xml);
+    }
+
+    [Fact]
+    public async Task Nomina_registra_empleado_valida_cedula_y_datos_y_recarga_la_lista()
+    {
+        var tenantId = Guid.NewGuid();
+        var posts = new List<string>();
+        var session = CreateSession(tenantId, "payroll.employees.read", "payroll.employees.write");
+        HttpResponseMessage Respond(HttpRequestMessage request)
+        {
+            if (request.Method == HttpMethod.Post)
+            {
+                posts.Add(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+                return Json(HttpStatusCode.Created, JsonSerializer.Serialize(new PayrollEmployee(Guid.NewGuid(),
+                    "1710034065", "Luis Prueba", "Bodeguero", new DateOnly(2026, 12, 1), null, 482m, "Active"), Web));
+            }
+            object payload = request.RequestUri!.AbsolutePath.EndsWith("employees", StringComparison.Ordinal)
+                ? Array.Empty<PayrollEmployee>()
+                : Array.Empty<PayrollRun>();
+            return Json(HttpStatusCode.OK, JsonSerializer.Serialize(payload, Web));
+        }
+        using var client = new HttpClient(new SessionHeadersHandler(session) { InnerHandler = new StubHandler(Respond) })
+        { BaseAddress = new Uri("https://api.test/") };
+        var model = new PayrollViewModel(new PayrollApi(new ErpApiClient(client)), session);
+        await WaitForLoadAsync(model);
+        Assert.True(model.CanManageEmployees);
+
+        model.EmployeeIdentification = "17100A";
+        await model.CreateEmployeeCommand.ExecuteAsync(null);
+        Assert.Equal("Ingrese una cédula ecuatoriana de 10 dígitos.", model.ErrorMessage);
+
+        model.EmployeeIdentification = " 1710034065 ";
+        model.EmployeeFullName = "Luis Prueba";
+        model.EmployeePosition = "";
+        await model.CreateEmployeeCommand.ExecuteAsync(null);
+        Assert.Contains("Complete nombres, cargo", model.ErrorMessage, StringComparison.Ordinal);
+        Assert.Empty(posts);
+
+        model.ErrorMessage = null;
+        model.EmployeePosition = "Bodeguero";
+        model.EmployeeHireDate = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+        model.EmployeeMonthlySalary = 482m;
+        await model.CreateEmployeeCommand.ExecuteAsync(null);
+        await WaitForLoadAsync(model);
+
+        var body = Assert.Single(posts);
+        Assert.Contains("\"identification\":\"1710034065\"", body, StringComparison.Ordinal);
+        Assert.Contains("\"hireDate\":\"2026-12-01\"", body, StringComparison.Ordinal);
+        Assert.Equal("Empleado Luis Prueba registrado.", model.SuccessMessage);
+        Assert.Equal(string.Empty, model.EmployeeFullName);
+        Assert.Equal(0m, model.EmployeeMonthlySalary);
+    }
+
+    [Fact]
+    public async Task Nomina_sin_permiso_de_escritura_no_registra_empleados()
+    {
+        var tenantId = Guid.NewGuid();
+        var posts = 0;
+        var session = CreateSession(tenantId, "payroll.employees.read");
+        using var client = new HttpClient(new SessionHeadersHandler(session)
+        {
+            InnerHandler = new StubHandler(request =>
+            {
+                if (request.Method == HttpMethod.Post) posts++;
+                return Json(HttpStatusCode.OK, "[]");
+            })
+        })
+        { BaseAddress = new Uri("https://api.test/") };
+        var model = new PayrollViewModel(new PayrollApi(new ErpApiClient(client)), session);
+        await WaitForLoadAsync(model);
+
+        model.EmployeeIdentification = "1710034065";
+        await model.CreateEmployeeCommand.ExecuteAsync(null);
+
+        Assert.False(model.CanManageEmployees);
+        Assert.Equal(0, posts);
+        Assert.Null(model.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task Emision_SRI_pagina_facturas_y_rotula_cada_estado_simulado()
+    {
+        var tenantId = Guid.NewGuid();
+        static SimulatedInvoiceSummary Invoice(int n, string status) => new(Guid.NewGuid(), $"V-{n:000}", "Cliente Ficticio",
+            new DateOnly(2026, 12, 21), 10m + n, status, n, new string('1', 49), "001", "001", "2.1.0");
+        var first = Enumerable.Range(1, 20).Select(n => Invoice(n, n % 2 == 0 ? "SimulatedSigned" : "SimulatedGenerated")).ToList();
+        var second = new List<SimulatedInvoiceSummary> { Invoice(21, "Otro") };
+        var requested = new List<string>();
+        var session = CreateSession(tenantId, "sales.invoices.read");
+        using var client = new HttpClient(new SessionHeadersHandler(session)
+        {
+            InnerHandler = new StubHandler(request =>
+            {
+                requested.Add(request.RequestUri!.PathAndQuery);
+                var page = request.RequestUri.Query.Contains("page=2", StringComparison.Ordinal) ? 2 : 1;
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(
+                    new PagedResult<SimulatedInvoiceSummary>(page == 1 ? first : second, 21, page, 20), Web));
+            })
+        })
+        { BaseAddress = new Uri("https://api.test/") };
+        var model = new SriIssuanceViewModel(new SalesApi(new ErpApiClient(client)), session);
+        await WaitForLoadAsync(model);
+
+        Assert.Equal(20, model.Invoices.Count);
+        Assert.Equal(2, model.TotalPages);
+        Assert.False(model.CanGoPrevious);
+        Assert.True(model.CanGoNext);
+        Assert.False(model.IsEmpty);
+        Assert.False(model.HasSelectedInvoice);
+        Assert.Equal("XML generado (simulación)", model.Invoices[0].ElectronicStatusLabel);
+        Assert.Equal("Firma simulada", model.Invoices[1].ElectronicStatusLabel);
+        model.SelectedInvoice = model.Invoices[0];
+
+        await model.NextPageCommand.ExecuteAsync(null);
+        await WaitForLoadAsync(model);
+        Assert.Equal(2, model.Page);
+        Assert.Equal("Estado simulado", Assert.Single(model.Invoices).ElectronicStatusLabel);
+        Assert.Null(model.SelectedInvoice);
+        Assert.False(model.CanGoNext);
+        await model.NextPageCommand.ExecuteAsync(null);
+        Assert.Equal(2, model.Page);
+
+        await model.PreviousPageCommand.ExecuteAsync(null);
+        await WaitForLoadAsync(model);
+        Assert.Equal(1, model.Page);
+        await model.PreviousPageCommand.ExecuteAsync(null);
+        await model.SelectInvoiceCommand.ExecuteAsync(null);
+        Assert.Equal(1, model.Page);
+        Assert.Contains(requested, path => path.Contains("page=2", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Emision_SRI_sin_permiso_no_consulta_facturas()
+    {
+        var calls = 0;
+        var session = CreateSession(Guid.NewGuid());
+        using var client = new HttpClient(new StubHandler(_ =>
+        {
+            calls++;
+            return Json(HttpStatusCode.OK, "{}");
+        }))
+        { BaseAddress = new Uri("https://api.test/") };
+        var model = new SriIssuanceViewModel(new SalesApi(new ErpApiClient(client)), session);
+
+        Assert.False(model.CanRead);
+        Assert.False(model.IsEmpty);
+        Assert.Equal(0, calls);
     }
 
     private static SessionState CreateSession(Guid tenantId, params string[] permissions)

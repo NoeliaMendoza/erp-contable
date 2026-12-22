@@ -10,6 +10,8 @@ public sealed record PayrollEmployee(Guid Id, string Identification, string Full
     /// <summary>Estado del empleado en español.</summary>
     public string StatusText => IsActive ? "Activo" : "Inactivo";
 }
+public sealed record SavePayrollEmployee(string Identification, string FullName, string Position,
+    DateOnly HireDate, DateOnly? TerminationDate, decimal MonthlySalary);
 public sealed record PayrollConcept(Guid Id, string Code, string Name, string Kind, string DebitAccountCode, string CreditAccountCode, bool IsActive);
 public sealed record PayrollLine(Guid Id, Guid EmployeeId, string EmployeeName, string Identification,
     string ConceptCode, string Description, string Kind, decimal BasisAmount, decimal Quantity,
@@ -79,6 +81,8 @@ public sealed record GeneratePayrollRun(int Year, int Month, DateOnly Accounting
 public sealed class PayrollApi(ErpApiClient api)
 {
     public Task<IReadOnlyList<PayrollEmployee>> EmployeesAsync() => api.GetAsync<IReadOnlyList<PayrollEmployee>>("api/v1/payroll/employees");
+    public Task<PayrollEmployee> CreateEmployeeAsync(SavePayrollEmployee request) =>
+        api.SendJsonAsync<PayrollEmployee>(HttpMethod.Post, "api/v1/payroll/employees", request);
     public Task<IReadOnlyList<PayrollConcept>> ConceptsAsync() => api.GetAsync<IReadOnlyList<PayrollConcept>>("api/v1/payroll/concepts");
     public Task<IReadOnlyList<PayrollNovelty>> NoveltiesAsync(int year, int month) => api.GetAsync<IReadOnlyList<PayrollNovelty>>($"api/v1/payroll/novelties?year={year}&month={month}");
     public Task<IReadOnlyList<PayrollRun>> RunsAsync(int year, int month) => api.GetAsync<IReadOnlyList<PayrollRun>>($"api/v1/payroll/runs?year={year}&month={month}");

@@ -21,7 +21,7 @@ public sealed class PayrollApiTests(PostgresFixture db) : IAsyncLifetime
     public async Task Generar_rol_preliminar_no_crea_asiento_y_a_isla_por_empresa()
     {
         var admin = _api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
-        var code = $"E{Guid.NewGuid():N}"[..12].ToUpperInvariant();
+        var code = CreateValidCedula();
         var employeeResponse = await admin.PostAsJsonAsync("/api/v1/payroll/employees",
             new SavePayrollEmployeeRequest(code, "Empleado de prueba", "Analista", new DateOnly(2099, 1, 1), null, 1200m), Ct);
         Assert.Equal(HttpStatusCode.Created, employeeResponse.StatusCode);
@@ -173,7 +173,7 @@ public sealed class PayrollApiTests(PostgresFixture db) : IAsyncLifetime
         Assert.Equal(PayrollEmployeeStatus.Inactive,
             (await deactivated.Content.ReadFromJsonAsync<PayrollEmployeeResponse>(cancellationToken: Ct))!.Status);
         var terminatedResponse = await admin.PostAsJsonAsync("/api/v1/payroll/employees",
-            new SavePayrollEmployeeRequest($"T{Guid.NewGuid():N}"[..12], "Empleado retirado", "Analista",
+            new SavePayrollEmployeeRequest(CreateValidCedula(), "Empleado retirado", "Analista",
                 new DateOnly(year, 1, 1), new DateOnly(year, 1, 31), 900m), Ct);
         var terminated = (await terminatedResponse.Content.ReadFromJsonAsync<PayrollEmployeeResponse>(cancellationToken: Ct))!;
         var reactivate = await admin.PatchAsJsonAsync($"/api/v1/payroll/employees/{terminated.Id}/status",
@@ -366,11 +366,24 @@ public sealed class PayrollApiTests(PostgresFixture db) : IAsyncLifetime
 
     private async Task<PayrollEmployeeResponse> CreateEmployeeAsync(HttpClient admin, int year, string name)
     {
-        var code = $"E{Guid.NewGuid():N}"[..12].ToUpperInvariant();
+        var code = CreateValidCedula();
         var response = await admin.PostAsJsonAsync("/api/v1/payroll/employees",
             new SavePayrollEmployeeRequest(code, name, "Analista", new DateOnly(year, 1, 1), null, 1000m), Ct);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<PayrollEmployeeResponse>(cancellationToken: Ct))!;
+    }
+
+    private static string CreateValidCedula()
+    {
+        var body = $"17{Random.Shared.Next(0, 6)}{Random.Shared.Next(0, 1_000_000):D6}";
+        var sum = 0;
+        for (var index = 0; index < body.Length; index++)
+        {
+            var value = (body[index] - '0') * (index % 2 == 0 ? 2 : 1);
+            sum += value > 9 ? value - 9 : value;
+        }
+
+        return body + ((10 - sum % 10) % 10).ToString();
     }
 
     /// <summary>Abre el período <paramref name="month"/> de un año libre; reintenta si otra prueba ya lo creó.</summary>
