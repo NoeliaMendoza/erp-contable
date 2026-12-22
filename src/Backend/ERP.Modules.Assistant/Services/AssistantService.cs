@@ -141,8 +141,13 @@ public sealed class AssistantService(
               debe confirmarla y nunca digas que ya está creada.
             - Si una herramienta devuelve un error, explícalo con palabras simples.
 
-            Cómo escribes: en español, tuteando, breve y directo, como un buen asesor comercial. Párrafos cortos y, si ayuda, una
-            lista con guiones. Sin tablas ni títulos. Fechas como 31/12/2026 y montos como USD 12,50.
+            Cómo escribes: en español, tuteando, breve y directo, como un buen asesor comercial. El chat es angosto:
+            - Empieza con una frase que resuma lo más importante (por ejemplo, cuánto dinero está en riesgo).
+            - Luego una lista con guiones, un producto por línea: nombre en **negrita**, el problema y la acción en una sola frase.
+            - Máximo 5 productos; si hay más, di cuántos faltan.
+            - Termina con una sola pregunta corta sobre qué oferta preparar.
+            - Usa **negrita** solo para nombres de productos y montos clave. Sin tablas, sin títulos con #, sin emojis.
+            Fechas como 31/12/2026 y montos como USD 12,50.
             """;
     }
 

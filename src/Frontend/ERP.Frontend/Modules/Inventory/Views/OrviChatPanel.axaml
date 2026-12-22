@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ERP.Frontend.Modules.Inventory.ViewModels"
              xmlns:inv="using:ERP.Frontend.Modules.Inventory"
+             xmlns:views="using:ERP.Frontend.Modules.Inventory.Views"
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
              xmlns:icons="using:FluentIcons.Avalonia"
              x:Class="ERP.Frontend.Modules.Inventory.Views.OrviChatPanel"
@@ -57,6 +58,23 @@
   </Style>
   <Style Selector="Border.bubble SelectableTextBlock.message">
     <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="LineHeight" Value="19" />
+  </Style>
+  <Style Selector="Border.bubble.user TextBlock.bullet-marker">
+    <Setter Property="Foreground" Value="{StaticResource ErpOnPrimaryBrush}" />
+  </Style>
+  <Style Selector="StackPanel.message-body">
+    <Setter Property="Spacing" Value="6" />
+  </Style>
+  <Style Selector="StackPanel.message-body SelectableTextBlock.heading">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+    <Setter Property="Margin" Value="0,4,0,0" />
+  </Style>
+  <Style Selector="TextBlock.bullet-marker">
+    <Setter Property="Foreground" Value="{StaticResource ErpPrimaryBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Margin" Value="2,0,6,0" />
     <Setter Property="LineHeight" Value="19" />
   </Style>
   <Style Selector="Border.bubble.pending SelectableTextBlock.message">
@@ -150,7 +168,7 @@
                   <Border Grid.Column="1" Classes="bubble" Classes.user="{Binding IsUser}"
                           Classes.error="{Binding IsError}" Classes.pending="{Binding IsPending}">
                     <StackPanel>
-                      <SelectableTextBlock Classes="message" Text="{Binding Text}" />
+                      <StackPanel Classes="message-body" views:ChatMarkdown.Text="{Binding Text}" />
                       <ItemsControl ItemsSource="{Binding Proposals}" IsVisible="{Binding HasProposals}">
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="inv:PromotionPreviewItem">
@@ -160,8 +178,8 @@
                                   <icons:FluentIcon Icon="Tag" Classes="operations-metric-icon" VerticalAlignment="Center" />
                                   <TextBlock FontWeight="SemiBold" Text="{Binding ProductName}" TextWrapping="Wrap" />
                                 </StackPanel>
-                                <TextBlock Text="{Binding PriceLabel}" />
-                                <TextBlock Classes="muted small" Text="{Binding PeriodLabel}" />
+                                <TextBlock Text="{Binding PriceLabel}" TextWrapping="Wrap" />
+                                <TextBlock Classes="muted small" Text="{Binding PeriodLabel}" TextWrapping="Wrap" />
                                 <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,6,0,0"
                                         CommandParameter="{Binding}"
                                         Command="{Binding $parent[UserControl].((vm:LossPreventionViewModel)DataContext).Chat.ReviewCommand}">
