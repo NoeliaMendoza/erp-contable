@@ -102,6 +102,43 @@
             </controls:FormField>
           </Grid>
 
+          <Button Classes="secondary" Content="Crear cliente" Command="{Binding OpenCustomerFormCommand}"
+                  IsVisible="{Binding CanCreateCustomer}" IsEnabled="{Binding !IsBusy}"
+                  HorizontalAlignment="Left" />
+          <Border Classes="form-section" IsVisible="{Binding IsCustomerFormOpen}" IsEnabled="{Binding !IsBusy}">
+            <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
+              <TextBlock Classes="section-title" Text="Nuevo cliente" />
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                <controls:FormField Label="Tipo de identificación">
+                  <controls:FormField.FieldContent>
+                    <ComboBox ItemsSource="{Binding CustomerIdentificationTypes}" SelectedItem="{Binding NewCustomerType}"
+                              AutomationProperties.Name="Tipo de identificación del nuevo cliente">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="sales:IdentificationOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </controls:FormField.FieldContent>
+                </controls:FormField>
+                <controls:FormField Grid.Column="1" Label="Número de identificación">
+                  <controls:FormField.FieldContent>
+                    <TextBox Text="{Binding NewCustomerNumber}" AutomationProperties.Name="Identificación del nuevo cliente" />
+                  </controls:FormField.FieldContent>
+                </controls:FormField>
+              </Grid>
+              <controls:FormField Label="Nombre o razón social">
+                <controls:FormField.FieldContent>
+                  <TextBox Text="{Binding NewCustomerName}" AutomationProperties.Name="Nombre del nuevo cliente" />
+                </controls:FormField.FieldContent>
+              </controls:FormField>
+              <TextBlock Text="{Binding CustomerFormError}" Foreground="IndianRed" TextWrapping="Wrap"
+                         IsVisible="{Binding CustomerFormError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}">
+                <Button Classes="primary" Content="Guardar y seleccionar" Command="{Binding CreateCustomerInSaleCommand}" />
+                <Button Classes="secondary" Content="Cancelar" Command="{Binding CancelCustomerFormCommand}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
           <!-- Agregar producto -->
           <Border Classes="form-section">
             <StackPanel Spacing="{StaticResource ErpSpacingSmall}">

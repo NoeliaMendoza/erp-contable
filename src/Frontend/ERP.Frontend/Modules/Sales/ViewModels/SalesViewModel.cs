@@ -25,6 +25,7 @@ public sealed partial class SalesViewModel : ViewModelBase
         _inventory = inventory;
         Filter = filter;
         CanConfirm = session.Can("sales.invoices.issue");
+        CanCreateCustomer = session.Can("sales.customers.write");
         CanRead = session.Can("sales.invoices.read");
         CanReadReceivables = session.Can("sales.receivables.read");
         CanReadProformas = session.Can("sales.proformas.read");
@@ -42,6 +43,7 @@ public sealed partial class SalesViewModel : ViewModelBase
     }
 
     public bool CanConfirm { get; }
+    public bool CanCreateCustomer { get; }
     public SalesListFilter? Filter { get; }
     public bool IsListOnly => Filter is not null;
     public string ListTitle => Filter?.Title ?? "Historial de ventas";
@@ -78,6 +80,57 @@ public sealed partial class SalesViewModel : ViewModelBase
     public partial ProductItem? SelectedProduct { get; set; }
 
     [ObservableProperty] public partial CustomerItem? SelectedCustomer { get; set; }
+
+    public IReadOnlyList<IdentificationOption> CustomerIdentificationTypes => IdentificationOption.All;
+    [ObservableProperty] public partial bool IsCustomerFormOpen { get; set; }
+    [ObservableProperty] public partial IdentificationOption NewCustomerType { get; set; } = IdentificationOption.All[0];
+    [ObservableProperty] public partial string NewCustomerNumber { get; set; } = string.Empty;
+    [ObservableProperty] public partial string NewCustomerName { get; set; } = string.Empty;
+    [ObservableProperty] public partial string? CustomerFormError { get; set; }
+
+    [RelayCommand]
+    private void OpenCustomerForm()
+    {
+        if (CanCreateCustomer)
+        {
+            CustomerFormError = null;
+            IsCustomerFormOpen = true;
+        }
+    }
+
+    [RelayCommand]
+    private void CancelCustomerForm() => ResetCustomerForm();
+
+    private void ResetCustomerForm()
+    {
+        IsCustomerFormOpen = false;
+        NewCustomerType = IdentificationOption.All[0];
+        NewCustomerNumber = string.Empty;
+        NewCustomerName = string.Empty;
+        CustomerFormError = null;
+    }
+
+    [RelayCommand]
+    private Task CreateCustomerInSaleAsync() => RunAsync(async () =>
+    {
+        if (!CanCreateCustomer || !IsCustomerFormOpen)
+        {
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(NewCustomerNumber) || string.IsNullOrWhiteSpace(NewCustomerName))
+        {
+            CustomerFormError = "Ingrese la identificación y el nombre del cliente.";
+            return;
+        }
+        CustomerFormError = null;
+        var request = new SaveCustomer(NewCustomerType.Value, NewCustomerNumber.Trim(),
+            NewCustomerName.Trim(), null, null, null);
+        var customer = await _api.CreateCustomerAsync(request);
+        Customers.Add(customer);
+        SelectedCustomer = customer;
+        ResetCustomerForm();
+        SuccessMessage = $"Cliente {customer.Name} creado y seleccionado.";
+    });
 
     [ObservableProperty] public partial WarehouseItem? SelectedWarehouse { get; set; }
 
