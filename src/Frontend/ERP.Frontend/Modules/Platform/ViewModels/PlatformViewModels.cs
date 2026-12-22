@@ -153,7 +153,7 @@ public sealed partial class LoginViewModel(
         try
         {
             var created = await api.RegisterAccountAsync(new RegisterAccount(DisplayName.Trim(), Email.Trim(), Password,
-                CompanyName.Trim(), Ruc.Trim(), City.Trim().Length == 0 ? null : City.Trim()));
+                CompanyName.Trim(), Ruc.Trim(), City.Trim().Length == 0 ? null : City.Trim()), CancellationToken.None);
             IsRegistering = false;
             DisplayName = CompanyName = Ruc = City = string.Empty;
             Notice = $"Su cuenta y la empresa {created.CompanyName} quedaron creadas. Entrando...";
