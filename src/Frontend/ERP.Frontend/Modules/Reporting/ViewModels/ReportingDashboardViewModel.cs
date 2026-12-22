@@ -25,6 +25,12 @@ public sealed partial class ReportingDashboardViewModel : ViewModelBase
     private readonly JournalReportApi? _journal;
     private readonly string? _companyName;
 
+    /// <summary>Texto de las tarjetas mientras no hay datos cargados (sin guiones ni separadores).</summary>
+    internal const string NoDataLabel = "Sin datos";
+
+    /// <summary>Mensaje para el usuario cuando el servidor no publica el libro diario o el usuario no puede verlo.</summary>
+    internal const string JournalUnavailableMessage = "El libro diario no está disponible para su usuario en esta empresa.";
+
     private static DateTimeOffset Today => new(DateTime.Today);
 
     public ReportingDashboardViewModel(SalesApi sales, InventoryApi inventory)
@@ -80,19 +86,19 @@ public sealed partial class ReportingDashboardViewModel : ViewModelBase
     public partial int JournalTotalCount { get; set; }
 
     [ObservableProperty]
-    public partial string SalesTodayLabel { get; set; } = "—";
+    public partial string SalesTodayLabel { get; set; } = NoDataLabel;
 
     [ObservableProperty]
-    public partial string SalesMonthLabel { get; set; } = "—";
+    public partial string SalesMonthLabel { get; set; } = NoDataLabel;
 
     [ObservableProperty]
-    public partial string LowStockLabel { get; set; } = "—";
+    public partial string LowStockLabel { get; set; } = NoDataLabel;
 
     [ObservableProperty]
-    public partial string SelectedSalesTotalLabel { get; set; } = "—";
+    public partial string SelectedSalesTotalLabel { get; set; } = NoDataLabel;
 
     [ObservableProperty]
-    public partial string SelectedSalesCountLabel { get; set; } = "—";
+    public partial string SelectedSalesCountLabel { get; set; } = NoDataLabel;
 
     [ObservableProperty]
     public partial bool JournalEndpointAvailable { get; set; }
@@ -104,11 +110,11 @@ public sealed partial class ReportingDashboardViewModel : ViewModelBase
     public partial string? SuccessMessage { get; set; }
 
     public string SelectedRangeLabel => FromDate is { } from && ToDate is { } to
-        ? $"{from:dd/MM/yyyy} – {to:dd/MM/yyyy}"
+        ? $"del {from.ToString("dd/MM/yyyy", EcuadorCulture)} al {to.ToString("dd/MM/yyyy", EcuadorCulture)}"
         : "Selecciona un periodo";
 
     public string JournalPageLabel =>
-        $"Página {JournalPage} de {Math.Max(JournalTotalPages, 1)} · {JournalTotalCount} asiento(s)";
+        $"Página {JournalPage} de {Math.Max(JournalTotalPages, 1)}, {FormatCount(JournalTotalCount, "asiento", "asientos")}";
 
     public bool CanGoPrevious => Page > 1;
 
@@ -269,7 +275,7 @@ public sealed partial class ReportingDashboardViewModel : ViewModelBase
 
         TotalPages = Math.Max(selectedRangeReport.Items.TotalPages, 1);
         ApplyJournalReport(journalReport);
-        SuccessMessage = $"Datos actualizados para {SelectedRangeLabel.ToLowerInvariant()}.";
+        SuccessMessage = $"Datos actualizados {SelectedRangeLabel}.";
     }
 
     private async Task<JournalLoadResult> LoadJournalAsync(DateOnly from, DateOnly to)
@@ -287,7 +293,7 @@ public sealed partial class ReportingDashboardViewModel : ViewModelBase
         }
         catch (ApiException ex) when (ex.Status is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Forbidden)
         {
-            return JournalLoadResult.Unavailable("El libro diario quedará disponible cuando Contabilidad integre ACC-03.");
+            return JournalLoadResult.Unavailable(JournalUnavailableMessage);
         }
     }
 
@@ -337,11 +343,11 @@ public sealed partial class ReportingDashboardViewModel : ViewModelBase
         LowStockItems.Clear();
         JournalRows.Clear();
         LedgerRows.Clear();
-        SalesTodayLabel = "—";
-        SalesMonthLabel = "—";
-        LowStockLabel = "—";
-        SelectedSalesTotalLabel = "—";
-        SelectedSalesCountLabel = "—";
+        SalesTodayLabel = NoDataLabel;
+        SalesMonthLabel = NoDataLabel;
+        LowStockLabel = NoDataLabel;
+        SelectedSalesTotalLabel = NoDataLabel;
+        SelectedSalesCountLabel = NoDataLabel;
         JournalEndpointAvailable = false;
         JournalMessage = null;
         JournalTotalCount = 0;
@@ -388,7 +394,7 @@ public sealed partial class ReportingDashboardViewModel : ViewModelBase
                 }
                 catch (ApiException ex) when (ex.Status is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Forbidden)
                 {
-                    JournalMessage = "El libro diario quedará disponible cuando Contabilidad integre ACC-03.";
+                    JournalMessage = JournalUnavailableMessage;
                 }
             }
 

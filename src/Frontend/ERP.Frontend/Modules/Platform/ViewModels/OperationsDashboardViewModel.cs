@@ -52,7 +52,7 @@ public sealed partial class DashboardPendingItem(
 
     public string CountDisplay => Count switch
     {
-        null => "—",
+        null => "Sin datos",
         var value => value.Value.ToString("N0", EcuadorCulture),
     };
 
@@ -287,7 +287,7 @@ public sealed partial class OperationsDashboardViewModel : ViewModelBase
         ? $"Mejor día: {best.Detail}, USD {best.Value.ToString("N2", EcuadorCulture)}"
         : string.Empty;
 
-    public string SalesCountValue => Sales?.Summary.Count.ToString("N0", EcuadorCulture) ?? "—";
+    public string SalesCountValue => Sales?.Summary.Count.ToString("N0", EcuadorCulture) ?? "Sin datos";
 
     public string AverageTicket => Sales is { Summary.Count: > 0 } sales
         ? $"Ticket promedio USD {(sales.Summary.Total / sales.Summary.Count).ToString("N2", EcuadorCulture)}"
@@ -382,15 +382,15 @@ public sealed partial class OperationsDashboardViewModel : ViewModelBase
     public bool ShowEmptySales => !IsLoadingSales && Sales is { Summary.Count: 0 };
 
     public string SalesTotal => Sales is null
-        ? "—"
+        ? "Sin datos"
         : $"USD {Sales.Summary.Total.ToString("N2", EcuadorCulture)}";
 
     public string SalesSubtotal => Sales is null
-        ? "—"
+        ? "Sin datos"
         : $"USD {Sales.Summary.Subtotal.ToString("N2", EcuadorCulture)}";
 
     public string SalesTaxTotal => Sales is null
-        ? "—"
+        ? "sin datos"
         : $"USD {Sales.Summary.TaxTotal.ToString("N2", EcuadorCulture)}";
 
     public string SalesCount => Sales?.Summary.Count switch

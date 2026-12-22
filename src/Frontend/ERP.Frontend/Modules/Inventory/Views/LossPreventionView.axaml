@@ -607,7 +607,7 @@
             </StackPanel>
           </Border>
 
-          <ScrollViewer x:Name="ChatScroll" Height="470" Padding="14,12">
+          <ScrollViewer x:Name="ChatScroll" Height="330" Padding="14,12">
             <StackPanel Spacing="10">
               <ItemsControl ItemsSource="{Binding Chat.Messages}">
                 <ItemsControl.ItemsPanel>
