@@ -146,6 +146,15 @@ public sealed class ErpApiClient(HttpClient http)
         throw await ToExceptionAsync(response, ct);
     }
 
+    /// <summary>Títulos genéricos en inglés que ASP.NET Core agrega solo; no se muestran al usuario.</summary>
+    private static readonly HashSet<string> DefaultEnglishTitles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Bad Request", "Unauthorized", "Forbidden", "Not Found", "Method Not Allowed", "Not Acceptable",
+        "Request Timeout", "Conflict", "Gone", "Precondition Failed", "Unsupported Media Type",
+        "Unprocessable Entity", "Too Many Requests", "Internal Server Error", "Service Unavailable",
+        "An error occurred while processing your request.", "One or more validation errors occurred.",
+    };
+
     internal static async Task<ApiException> ToExceptionAsync(HttpResponseMessage response, CancellationToken ct)
     {
         ProblemDetailsModel? problem = null;

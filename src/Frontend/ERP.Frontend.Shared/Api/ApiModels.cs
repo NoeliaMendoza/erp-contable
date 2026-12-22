@@ -9,7 +9,14 @@ public sealed record Membership(Guid TenantId, string TenantName);
 
 public sealed record CurrentTenant(Guid TenantId, string Name, string Status, IReadOnlyList<string> EnabledFeatures, IReadOnlyList<string> MyPermissions);
 
-public sealed record Branch(Guid Id, string Code, string Name, string? Address, string? City, bool IsActive);
+public sealed record Branch(Guid Id, string Code, string Name, string? Address, string? City, bool IsActive)
+{
+    public string StatusText => IsActive ? "Activa" : "Suspendida";
+
+    public string ActionText => IsActive ? "Suspender" : "Reactivar";
+
+    public string CityText => string.IsNullOrWhiteSpace(City) ? "Sin ciudad" : City;
+}
 
 public sealed record CreateBranch(string Code, string Name, string? Address, string? City);
 public sealed record UpdateTenantSettings(string Name);
@@ -19,7 +26,57 @@ public sealed record CreateEstablishment(Guid TaxpayerId, Guid? BranchId, string
 public sealed record UpdateEstablishment(Guid? BranchId, string Name, string? Address, bool IsActive);
 public sealed record CreateEmissionPoint(Guid EstablishmentId, string Code, string Description);
 public sealed record UpdateEmissionPoint(string Description, bool IsActive);
-public sealed record AuditEntry(Guid Id, Guid TenantId, Guid? ActorUserId, string? ActorEmail, DateTimeOffset AtUtc, string Action, string? Reference);
+public sealed record AuditEntry(Guid Id, Guid TenantId, Guid? ActorUserId, string? ActorEmail, DateTimeOffset AtUtc, string Action, string? Reference)
+{
+    private static readonly Dictionary<string, (string Name, bool Feminine)> Entities = new(StringComparer.Ordinal)
+    {
+        ["branch"] = ("Sucursal", true),
+        ["establishment"] = ("Establecimiento", false),
+        ["emission_point"] = ("Punto de emisión", false),
+        ["taxpayer"] = ("Datos del contribuyente", false),
+        ["tenant_settings"] = ("Datos de la empresa", false),
+        ["tenant"] = ("Empresa", true),
+        ["membership"] = ("Acceso de usuario", false),
+        ["user"] = ("Usuario", false),
+        ["role"] = ("Rol", false),
+        ["user_roles"] = ("Roles del usuario", false),
+    };
+
+    private static readonly Dictionary<string, (string Masculine, string Feminine)> Verbs = new(StringComparer.Ordinal)
+    {
+        ["created"] = ("creado", "creada"),
+        ["updated"] = ("actualizado", "actualizada"),
+        ["deleted"] = ("eliminado", "eliminada"),
+        ["activated"] = ("activado", "activada"),
+        ["suspended"] = ("suspendido", "suspendida"),
+        ["invited"] = ("agregado", "agregada"),
+        ["assigned"] = ("asignado", "asignada"),
+    };
+
+    /// <summary>Acción en español, por ejemplo «Punto de emisión creado» en lugar de <c>emission_point.created</c>.</summary>
+    public string ActionText
+    {
+        get
+        {
+            // El verbo es la última parte; la entidad puede tener varias (tenant.settings.updated).
+            var lastDot = Action.LastIndexOf('.');
+            string[] parts = lastDot > 0 ? [Action[..lastDot].Replace('.', '_'), Action[(lastDot + 1)..]] : [Action];
+            if (parts.Length == 2 && Entities.TryGetValue(parts[0], out var entity) && Verbs.TryGetValue(parts[1], out var verb))
+            {
+                // «Datos de…» y «Roles…» van en plural.
+                var plural = entity.Name.StartsWith("Datos", StringComparison.Ordinal) || entity.Name.StartsWith("Roles", StringComparison.Ordinal);
+                var word = entity.Feminine ? verb.Feminine : verb.Masculine;
+                return $"{entity.Name} {(plural ? word + "s" : word)}";
+            }
+            // Acción desconocida: se muestra legible, sin puntos ni guiones bajos.
+            var text = Action.Replace('_', ' ').Replace('.', ' ');
+            return text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+        }
+    }
+
+    /// <summary>Fecha y hora en la zona horaria del equipo.</summary>
+    public DateTime LocalTime => AtUtc.ToLocalTime().DateTime;
+}
 
 public sealed record Taxpayer(
     Guid Id,
@@ -65,6 +122,8 @@ public sealed record PlatformRole(Guid Id, string Name, bool IsSystem, IReadOnly
 public sealed record TenantUser(Guid MembershipId, Guid UserId, string Email, string DisplayName, string Status, IReadOnlyList<Guid> RoleIds)
 {
     public string ActionText => Status == "Active" ? "Suspender acceso" : "Reactivar acceso";
+
+    public bool IsActive => Status == "Active";
 
     /// <summary>Estado de la membresía en español para la interfaz.</summary>
     public string StatusText => Status switch

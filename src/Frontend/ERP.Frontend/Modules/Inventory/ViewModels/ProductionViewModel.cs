@@ -18,7 +18,7 @@ public sealed partial class ProductionViewModel : ViewModelBase
         CanWrite = session.Can("inventory.production.write");
         CanComplete = session.Can("inventory.production.complete");
         CanCancel = session.Can("inventory.production.cancel");
-        OrderDate = DateTimeOffset.Now;
+        OrderDate = DateTime.Today;
         _ = LoadCommand.ExecuteAsync(null);
     }
     public bool CanWrite { get; }
@@ -37,7 +37,7 @@ public sealed partial class ProductionViewModel : ViewModelBase
     [ObservableProperty] public partial decimal ActualQuantity { get; set; } = 1;
     [ObservableProperty] public partial decimal OverheadCost { get; set; }
     [ObservableProperty] public partial string? CancellationReason { get; set; }
-    [ObservableProperty] public partial DateTimeOffset OrderDate { get; set; }
+    [ObservableProperty] public partial DateTime? OrderDate { get; set; }
     [ObservableProperty] public partial ProductionOrder? Detail { get; private set; }
     [ObservableProperty] public partial bool ConfirmCreate { get; set; }
     [ObservableProperty] public partial bool ConfirmComplete { get; set; }
@@ -105,7 +105,7 @@ public sealed partial class ProductionViewModel : ViewModelBase
         {
             _pendingCreateId ??= Guid.NewGuid();
             var order = await _api.CreateAsync(new(_pendingCreateId.Value, SelectedRecipe.Id, SelectedWarehouse.Id,
-                DateOnly.FromDateTime(OrderDate.DateTime), Quantity));
+                DateOnly.FromDateTime(OrderDate ?? DateTime.Today), Quantity));
             _pendingCreateId = null;
             SelectedOrder = order.Order;
             SuccessMessage = $"Orden {order.Order.Id:D} creada como borrador.";
@@ -133,7 +133,7 @@ public sealed partial class ProductionViewModel : ViewModelBase
                 return;
             }
             _pendingCompleteId ??= Guid.NewGuid();
-            Detail = await _api.CompleteAsync(Detail.Order.Id, new(_pendingCompleteId.Value, DateOnly.FromDateTime(OrderDate.DateTime),
+            Detail = await _api.CompleteAsync(Detail.Order.Id, new(_pendingCompleteId.Value, DateOnly.FromDateTime(OrderDate ?? DateTime.Today),
                 ActualQuantity, OverheadCost, Materials.Select(m => new ProductionComponentRequest(m.ProductId, m.Quantity)).ToArray()));
             _pendingCompleteId = null;
             SuccessMessage = "Producción confirmada; se generaron movimientos y asiento.";
@@ -155,7 +155,7 @@ public sealed partial class ProductionViewModel : ViewModelBase
         await RunAsync(async () =>
         {
             _pendingCancelId ??= Guid.NewGuid();
-            Detail = await _api.CancelAsync(Detail.Order.Id, new(_pendingCancelId.Value, DateOnly.FromDateTime(OrderDate.DateTime), CancellationReason.Trim()));
+            Detail = await _api.CancelAsync(Detail.Order.Id, new(_pendingCancelId.Value, DateOnly.FromDateTime(OrderDate ?? DateTime.Today), CancellationReason.Trim()));
             _pendingCancelId = null;
             SuccessMessage = "Orden cancelada con trazabilidad de reversos.";
         });

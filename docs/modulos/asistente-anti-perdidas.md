@@ -62,7 +62,7 @@ La clave **nunca** va en el repositorio ni en los archivos entregados.
 |---|---|---|
 | `Assistant:ApiKey` o `GROQ_API_KEY` | (vacío) | Clave gratuita de console.groq.com, en User Secrets o variable de entorno |
 | `Assistant:BaseUrl` | `https://api.groq.com/openai/v1` | Servicio compatible con OpenAI |
-| `Assistant:Model` | `llama-3.3-70b-versatile` | Modelo con uso de herramientas |
+| `Assistant:Model` | `openai/gpt-oss-120b` | Modelo con uso de herramientas |
 | `Assistant:MaxToolRounds` | 8 | Consultas máximas por respuesta (1 a 20) |
 | `Assistant:Enabled` | true | `false` apaga el chat |
 
