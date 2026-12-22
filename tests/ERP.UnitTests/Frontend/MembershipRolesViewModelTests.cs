@@ -54,16 +54,27 @@ public sealed class MembershipRolesViewModelTests
         var user = vm.Users.Single();
         await vm.ToggleStatusCommand.ExecuteAsync(user);
         Assert.Equal("Suspended", vm.Users.Single().Status);
-        Assert.Contains("suspendida", vm.SuccessMessage, StringComparison.Ordinal);
+        Assert.Equal("Acceso suspendido.", vm.SuccessMessage);
 
-        vm.RoleName = "Ventas";
+        // Los permisos se eligen marcando su descripción, agrupados por módulo.
         var group = Assert.Single(vm.PermissionGroups);
-        Assert.Equal("Ventas", group.Module);
-        group.SelectAllCommand.Execute(null);
+        Assert.Equal("Ventas", group.Name);
+        var option = Assert.Single(group.Options);
+        Assert.Equal("Consultar clientes", option.Description);
+        vm.RoleName = "Ventas";
+        option.IsSelected = true;
+        Assert.Equal("1 permiso marcado", vm.SelectedPermissionText);
         await vm.SaveRoleCommand.ExecuteAsync(null);
         Assert.Single(vm.Roles);
         Assert.Equal(string.Empty, vm.RoleName);
+        Assert.False(option.IsSelected);
         Assert.Equal(["sales.customers.read"], vm.Roles.Single().Permissions);
+        var row = Assert.Single(vm.RoleRows);
+        Assert.Equal("1 permiso en Ventas", row.Summary);
+        Assert.Equal("Consultar clientes", row.Detail);
+        Assert.DoesNotContain("sales.", row.Summary, StringComparison.Ordinal);
+        var sentRole = Assert.Single(requests, request => request.Method == HttpMethod.Post && request.Path.EndsWith("/tenant/roles", StringComparison.Ordinal));
+        Assert.Contains("sales.customers.read", sentRole.Body, StringComparison.Ordinal);
 
         vm.SelectedUser = vm.Users.Single();
         vm.SelectedRole = vm.Roles.Single();
@@ -101,6 +112,52 @@ public sealed class MembershipRolesViewModelTests
         Assert.Single(vm.Users);
         Assert.Equal(role.Id, vm.Roles.Single().Id);
         Assert.Equal("Sin membresía", vm.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task Formularios_incompletos_muestran_el_error_junto_al_campo_sin_llamar_a_la_api()
+    {
+        var writes = 0;
+        var handler = new StubHandler(request =>
+        {
+            if (request.Method != HttpMethod.Get)
+                writes++;
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/tenant/roles/permissions", StringComparison.Ordinal))
+                return JsonResponse(HttpStatusCode.OK, new[]
+                {
+                    new PlatformPermission("accounting.accounts.read", "accounting", "Consultar plan de cuentas"),
+                    new PlatformPermission("treasury.banks.manage", "purchases", "Administrar cuentas bancarias"),
+                });
+            if (path.EndsWith("/tenant/roles", StringComparison.Ordinal))
+                return JsonResponse(HttpStatusCode.OK, new[]
+                {
+                    new PlatformRole(Guid.NewGuid(), "Contador", false, ["accounting.accounts.read", "treasury.banks.manage"]),
+                });
+            return JsonResponse(HttpStatusCode.OK, Array.Empty<TenantUser>());
+        });
+        var vm = CreateViewModel(handler, ["platform.users.manage", "platform.roles.manage"]);
+        await WaitForIdleAsync(vm);
+
+        await vm.InviteCommand.ExecuteAsync(null);
+        await vm.SaveRoleCommand.ExecuteAsync(null);
+        await vm.AssignRoleCommand.ExecuteAsync(null);
+
+        Assert.StartsWith("Escriba el correo", vm.EmailError, StringComparison.Ordinal);
+        Assert.StartsWith("Escriba el nombre del rol", vm.RoleNameError, StringComparison.Ordinal);
+        Assert.Equal("Marque al menos un permiso para el rol.", vm.PermissionsError);
+        Assert.StartsWith("Seleccione el usuario", vm.AssignError, StringComparison.Ordinal);
+        Assert.Equal(0, writes);
+        Assert.Null(vm.ErrorMessage);
+
+        // Tesorería aparece como módulo propio y el resumen nombra los módulos, no los códigos.
+        Assert.Equal(["Contabilidad", "Tesorería"], vm.PermissionGroups.Select(g => g.Name));
+        Assert.Equal("2 permisos en Contabilidad y Tesorería", vm.RoleRows.Single().Summary);
+
+        vm.RoleName = "Auditor";
+        vm.PermissionGroups[0].Options[0].IsSelected = true;
+        Assert.Null(vm.RoleNameError);
+        Assert.Null(vm.PermissionsError);
     }
 
     [Fact]

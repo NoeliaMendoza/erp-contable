@@ -206,16 +206,17 @@ public sealed partial class DashboardViewModel : ViewModelBase
     [ObservableProperty]
     public partial string? SuccessMessage { get; set; }
 
-    public IReadOnlyList<AuditActionOption> AuditActions => AuditEntry.KnownActions;
+    [ObservableProperty]
+    public partial string? AuditActionFilter { get; set; }
 
     [ObservableProperty]
-    public partial AuditActionOption? AuditAction { get; set; } = AuditEntry.KnownActions[0];
+    public partial string? AuditActorFilter { get; set; }
 
     [ObservableProperty]
-    public partial DateTime? AuditFrom { get; set; }
+    public partial string? AuditFromUtc { get; set; }
 
     [ObservableProperty]
-    public partial DateTime? AuditTo { get; set; }
+    public partial string? AuditToUtc { get; set; }
 
     [ObservableProperty]
     public partial string TaxpayerLegalName { get; set; } = string.Empty;
@@ -315,17 +316,66 @@ public sealed partial class DashboardViewModel : ViewModelBase
     });
 
     [RelayCommand]
-    private Task LoadAuditAsync() => RunAsync(async () =>
+    private Task LoadAuditAsync()
     {
-        // Las fechas se eligen en hora local: desde el inicio del primer día hasta el final del último.
-        DateTimeOffset? from = AuditFrom is { } f ? new DateTimeOffset(f.Date, TimeZoneInfo.Local.GetUtcOffset(f.Date)) : null;
-        DateTimeOffset? to = AuditTo is { } t
-            ? new DateTimeOffset(t.Date.AddDays(1).AddTicks(-1), TimeZoneInfo.Local.GetUtcOffset(t.Date))
-            : null;
-        var entries = await _api.GetAuditAsync(from, to, null, AuditAction?.Code);
-        AuditEntries.Clear();
-        foreach (var entry in entries) AuditEntries.Add(entry);
-    });
+        // Fechas como dd/mm/aaaa (también ISO); el «hasta» incluye todo ese día.
+        var fromOk = TryParseAuditDate(AuditFromUtc, endOfDay: false, out var from);
+        var toOk = TryParseAuditDate(AuditToUtc, endOfDay: true, out var to);
+        AuditFilterError = !fromOk || !toOk
+            ? "Escriba las fechas como día/mes/año, por ejemplo 21/12/2026, o déjelas vacías."
+            : from is { } f && to is { } t && f > t ? "La fecha «Desde» no puede ser posterior a «Hasta»." : null;
+        if (AuditFilterError is not null)
+        {
+            return Task.CompletedTask;
+        }
+
+        // El usuario se filtra por correo (o por su identificador); la acción, por su texto en español o su código.
+        var actorText = AuditActorFilter?.Trim();
+        Guid? actor = Guid.TryParse(actorText, out var userId) ? userId : null;
+        var actionText = AuditActionFilter?.Trim();
+        var actionCode = actionText is { Length: > 0 } && actionText.Contains('.', StringComparison.Ordinal) ? actionText : null;
+        return RunAsync(async () =>
+        {
+            var entries = await _api.GetAuditAsync(from, to, actor, actionCode);
+            AuditEntries.Clear();
+            foreach (var entry in entries)
+            {
+                if (actor is null && !string.IsNullOrEmpty(actorText)
+                    && !(entry.ActorEmail ?? string.Empty).Contains(actorText, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (actionCode is null && !string.IsNullOrEmpty(actionText)
+                    && !entry.ActionText.Contains(actionText, StringComparison.CurrentCultureIgnoreCase))
+                    continue;
+                AuditEntries.Add(entry);
+            }
+        });
+    }
+
+    [ObservableProperty]
+    public partial string? AuditFilterError { get; set; }
+
+    internal static bool TryParseAuditDate(string? text, bool endOfDay, out DateTimeOffset? value)
+    {
+        value = null;
+        if (string.IsNullOrWhiteSpace(text))
+            return true;
+        var trimmed = text.Trim();
+        string[] formats = ["d/M/yyyy", "dd/MM/yyyy", "yyyy-MM-dd"];
+        if (DateTime.TryParseExact(trimmed, formats, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var day))
+        {
+            var local = endOfDay ? day.Date.AddDays(1).AddTicks(-1) : day.Date;
+            value = new DateTimeOffset(local, TimeZoneInfo.Local.GetUtcOffset(local));
+            return true;
+        }
+        if (DateTimeOffset.TryParse(trimmed, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal, out var exact))
+        {
+            value = exact;
+            return true;
+        }
+        return false;
+    }
 
     [RelayCommand]
     private Task ToggleEstablishmentAsync(Establishment establishment) => RunAsync(async () =>

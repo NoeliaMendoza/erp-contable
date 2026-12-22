@@ -12,7 +12,7 @@ using ERP.Frontend.Shared.Api;
 
 namespace ERP.UnitTests.Frontend;
 
-/// <summary>Pantallas pulidas para la entrega: Orvi flotante, facturas SRI, sucursales, auditoría y permisos legibles.</summary>
+/// <summary>Pantallas pulidas para la entrega: Orvi flotante y facturas electrónicas SRI.</summary>
 public sealed class PolishedScreensTests
 {
     [Fact]
@@ -116,50 +116,6 @@ public sealed class PolishedScreensTests
         Assert.Equal("Generada", new ElectronicInvoiceRow(Sale("V-9", key, "SimulatedGenerated")).StatusLabel);
         Assert.Equal("V-9", new ElectronicInvoiceRow(Sale("V-9", key, "SimulatedGenerated") with { InvoiceSequential = null }).InvoiceNumber);
         Assert.Equal("123", new ElectronicInvoiceRow(Sale("V-9", "123", "Otro")).AccessKeyLabel);
-    }
-
-    [Fact]
-    public void Sucursal_muestra_estado_accion_y_ciudad_en_espanol()
-    {
-        var active = new Branch(Guid.NewGuid(), "MATRIZ", "Matriz", null, " Santo Domingo ", true);
-        Assert.Equal("Activa", active.StatusLabel);
-        Assert.Equal("Desactivar", active.StatusActionLabel);
-        Assert.Equal("Santo Domingo", active.LocationLabel);
-
-        var inactive = active with { IsActive = false, City = null };
-        Assert.Equal("Inactiva", inactive.StatusLabel);
-        Assert.Equal("Activar", inactive.StatusActionLabel);
-        Assert.Equal("Sin ciudad registrada", inactive.LocationLabel);
-    }
-
-    [Fact]
-    public void Auditoria_traduce_acciones_y_muestra_hora_local()
-    {
-        var at = new DateTimeOffset(2026, 12, 21, 15, 30, 0, TimeSpan.Zero);
-        var entry = new AuditEntry(Guid.NewGuid(), Guid.NewGuid(), null, null, at, "branch.suspended", null);
-
-        Assert.Equal("Desactivó una sucursal", entry.ActionLabel);
-        Assert.Equal("Sistema", entry.ActorLabel);
-        Assert.Equal(at.ToLocalTime().ToString("dd/MM/yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture), entry.WhenLabel);
-        Assert.Equal("otra.accion", (entry with { Action = "otra.accion" }).ActionLabel);
-        Assert.Equal("ana@demo.local", (entry with { ActorEmail = "ana@demo.local" }).ActorLabel);
-
-        Assert.Null(AuditEntry.KnownActions[0].Code);
-        Assert.Equal("Todas las acciones", AuditEntry.KnownActions[0].ToString());
-    }
-
-    [Fact]
-    public void Permisos_se_agrupan_por_modulo_en_espanol()
-    {
-        Assert.Equal("Inventario", PermissionModules.NameOf("inventory.products.read"));
-        Assert.Equal("Asistente Orvi", PermissionModules.NameOf("assistant.use"));
-        Assert.Equal("Bodega", PermissionModules.NameOf("bodega.algo"));
-        Assert.Equal("Otros", PermissionModules.NameOf(""));
-        Assert.True(PermissionModules.OrderOf("Inventario") < PermissionModules.OrderOf("Configuración"));
-        Assert.Equal(9, PermissionModules.OrderOf("Bodega"));
-
-        var role = new PlatformRole(Guid.NewGuid(), "Caja", false, ["sales.customers.read", "inventory.products.read", "sales.invoices.issue"]);
-        Assert.Equal("3 permisos en Inventario y Ventas", role.PermissionsSummary);
     }
 
     private static SaleResponse Sale(string number, string? key, string electronicStatus) =>

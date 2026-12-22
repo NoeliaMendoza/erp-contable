@@ -52,45 +52,37 @@
 
     <Border Classes="card" IsVisible="{Binding CanReadAudit}">
       <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
-        <StackPanel Spacing="2">
-          <TextBlock Classes="h2" Text="Auditoría de la empresa" />
-          <TextBlock Classes="section-caption" Text="Quién cambió los datos de la empresa, sus sucursales y su configuración del SRI, y cuándo." />
-        </StackPanel>
-        <Grid ColumnDefinitions="180,180,*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
-          <controls:FormField Label="Desde">
-            <controls:FormField.FieldContent>
-              <CalendarDatePicker HorizontalAlignment="Stretch" SelectedDate="{Binding AuditFrom}" Watermark="Cualquier fecha" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <controls:FormField Grid.Column="1" Label="Hasta">
-            <controls:FormField.FieldContent>
-              <CalendarDatePicker HorizontalAlignment="Stretch" SelectedDate="{Binding AuditTo}" Watermark="Cualquier fecha" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <controls:FormField Grid.Column="2" Label="Acción">
-            <controls:FormField.FieldContent>
-              <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding AuditActions}" SelectedItem="{Binding AuditAction}" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <Button Grid.Column="3" Classes="primary" VerticalAlignment="Bottom" Content="Buscar" Command="{Binding LoadAuditCommand}" />
-        </Grid>
+        <TextBlock Classes="h2" Text="Auditoría de la empresa" />
+        <Expander Header="Filtros de auditoría" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+          <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
+            <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="{StaticResource ErpSpacingSmall}">
+              <TextBox Text="{Binding AuditFromUtc}" PlaceholderText="Desde (dd/mm/aaaa)" AutomationProperties.Name="Desde" />
+              <TextBox Grid.Column="1" Text="{Binding AuditToUtc}" PlaceholderText="Hasta (dd/mm/aaaa)" AutomationProperties.Name="Hasta" />
+              <TextBox Grid.Column="2" Text="{Binding AuditActorFilter}" PlaceholderText="Correo del usuario" AutomationProperties.Name="Correo del usuario" />
+              <TextBox Grid.Column="3" Text="{Binding AuditActionFilter}" PlaceholderText="Acción, por ejemplo: sucursal creada" AutomationProperties.Name="Acción" />
+            </Grid>
+            <TextBlock Classes="error small" TextWrapping="Wrap" Text="{Binding AuditFilterError}"
+                       IsVisible="{Binding AuditFilterError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <Button Content="Aplicar filtros" Command="{Binding LoadAuditCommand}" HorizontalAlignment="Left" />
+          </StackPanel>
+        </Expander>
         <TableView Classes="dashboard-audit" ItemsSource="{Binding AuditPage.Items}"
                    IsVisible="{Binding !!AuditEntries.Count}" CanUserResizeColumns="True"
                    AutomationProperties.Name="Eventos de auditoría">
           <TableView.Columns>
-            <TableViewColumn x:DataType="api:AuditEntry" Header="Fecha y hora" Width="160"
-                             Binding="{CompiledBinding WhenLabel}" />
-            <TableViewColumn x:DataType="api:AuditEntry" Header="Qué se hizo" Width="*" MinWidth="160"
-                             Binding="{CompiledBinding ActionLabel}" />
-            <TableViewColumn x:DataType="api:AuditEntry" Header="Usuario" Width="*" MinWidth="120"
-                             Binding="{CompiledBinding ActorLabel}" />
+            <TableViewColumn x:DataType="api:AuditEntry" Header="Fecha y hora" Width="180"
+                             Binding="{CompiledBinding LocalTime, StringFormat='{}{0:dd/MM/yyyy HH:mm:ss}'}" />
+            <TableViewColumn x:DataType="api:AuditEntry" Header="Acción" Width="*" MinWidth="120"
+                             Binding="{CompiledBinding ActionText}" />
+            <TableViewColumn x:DataType="api:AuditEntry" Header="Usuario" Width="*" MinWidth="100"
+                             Binding="{CompiledBinding ActorEmail}" />
           </TableView.Columns>
         </TableView>
         <controls:PaginationBar HorizontalAlignment="Right" CurrentPage="{Binding AuditPage.Page}" TotalPages="{Binding AuditPage.TotalPages}"
                                 CanGoPrevious="{Binding AuditPage.CanGoPrevious}" CanGoNext="{Binding AuditPage.CanGoNext}"
                                 PreviousCommand="{Binding AuditPage.PreviousCommand}" NextCommand="{Binding AuditPage.NextCommand}" />
         <TextBlock Classes="muted small" IsVisible="{Binding !AuditEntries.Count}"
-                   Text="No hay cambios registrados en el período elegido." />
+                   Text="No hay eventos de auditoría con estos filtros. Los cambios en la configuración de la empresa aparecerán aquí." />
       </StackPanel>
     </Border>
 
@@ -173,7 +165,7 @@
                       <DataTemplate x:DataType="api:Establishment">
                         <StackPanel>
                           <TextBlock>
-                            <Run Text="Establecimiento " /><Run Text="{Binding Code, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" — " /><Run Text="{Binding Name, Mode=OneWay}" />
+                            <Run Text="Establecimiento " /><Run Text="{Binding Code, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=": " /><Run Text="{Binding Name, Mode=OneWay}" />
                           </TextBlock>
                           <Button x:CompileBindings="False" Content="Cambiar estado" IsVisible="{Binding $parent[UserControl].DataContext.CanManageTaxpayer}"
                               Command="{Binding $parent[UserControl].DataContext.ToggleEstablishmentCommand}"
@@ -203,5 +195,6 @@
         </ItemsControl>
       </StackPanel>
     </Expander>
+    <Button Classes="secondary" Content="Guía visual" Command="{Binding OpenUiGalleryCommand}" HorizontalAlignment="Left" />
   </StackPanel>
 </UserControl>

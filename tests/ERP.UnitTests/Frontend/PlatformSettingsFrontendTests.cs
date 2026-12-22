@@ -79,10 +79,10 @@ public sealed class PlatformSettingsFrontendTests
         await vm.SaveEmissionPointCommand.ExecuteAsync(null);
         await vm.ToggleEmissionPointCommand.ExecuteAsync(point);
 
-        vm.AuditFrom = new DateTime(2026, 12, 4);
-        vm.AuditTo = new DateTime(2026, 12, 5);
-        vm.AuditAction = vm.AuditActions.Single(a => a.Code == "branch.suspended");
-        Assert.Equal("Desactivó una sucursal", vm.AuditAction.Label);
+        vm.AuditFromUtc = "2026-12-04T00:00:00Z";
+        vm.AuditToUtc = "2026-12-05T00:00:00Z";
+        vm.AuditActorFilter = ActorId.ToString();
+        vm.AuditActionFilter = "branch.suspended";
         await vm.LoadAuditCommand.ExecuteAsync(null);
 
         Assert.Contains(requests, request => request.Method == HttpMethod.Put && request.Path == "/api/v1/tenant/current");
@@ -92,7 +92,7 @@ public sealed class PlatformSettingsFrontendTests
         Assert.Contains(requests, request => request.Method == HttpMethod.Post && request.Path == "/api/v1/tenant/taxpayers/emission-points");
         Assert.Contains(requests, request => request.Method == HttpMethod.Put && request.Path == $"/api/v1/tenant/taxpayers/emission-points/{PointId}");
         Assert.Contains(requests, request => request.Path.Contains("fromUtc=", StringComparison.Ordinal)
-            && request.Path.Contains("toUtc=", StringComparison.Ordinal)
+            && request.Path.Contains($"actorUserId={ActorId:D}", StringComparison.Ordinal)
             && request.Path.Contains("action=branch.suspended", StringComparison.Ordinal));
     }
 
@@ -156,6 +156,75 @@ public sealed class PlatformSettingsFrontendTests
         status = HttpStatusCode.Forbidden;
         await vm.ToggleStatusCommand.ExecuteAsync(vm.Branches.Single());
         Assert.Equal("Sin permiso", vm.ErrorMessage);
+    }
+
+    [Theory]
+    [InlineData("emission_point.created", "Punto de emisión creado")]
+    [InlineData("branch.suspended", "Sucursal suspendida")]
+    [InlineData("tenant_settings.updated", "Datos de la empresa actualizados")]
+    [InlineData("taxpayer.updated", "Datos del contribuyente actualizados")]
+    [InlineData("tenant.settings.updated", "Datos de la empresa actualizados")]
+    [InlineData("payroll_run.posted", "Payroll run posted")]
+    public void Auditoria_muestra_la_accion_en_texto_legible(string action, string expected)
+    {
+        var entry = new AuditEntry(Guid.NewGuid(), Guid.NewGuid(), null, null, DateTimeOffset.UtcNow, action, null);
+
+        Assert.Equal(expected, entry.ActionText);
+        Assert.DoesNotContain("_", entry.ActionText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Sucursal_muestra_estado_y_accion_en_espanol()
+    {
+        var active = new Branch(Guid.NewGuid(), "SUC-02", "Sucursal Avenida Quito", null, null, true);
+
+        Assert.Equal("Activa", active.StatusText);
+        Assert.Equal("Suspender", active.ActionText);
+        Assert.Equal("Sin ciudad", active.CityText);
+        Assert.Equal("Suspendida", (active with { IsActive = false }).StatusText);
+        Assert.Equal("Reactivar", (active with { IsActive = false }).ActionText);
+    }
+
+    [Fact]
+    public async Task Filtros_de_auditoria_aceptan_fechas_correo_y_accion_en_espanol()
+    {
+        var requests = new List<string>();
+        var vm = CreateDashboard(new StubHandler(request =>
+        {
+            var path = request.RequestUri!.PathAndQuery;
+            requests.Add(path);
+            if (path.StartsWith("/api/v1/tenant/audit", StringComparison.Ordinal))
+                return JsonResponse(HttpStatusCode.OK, new[]
+                {
+                    new AuditEntry(Guid.NewGuid(), Guid.NewGuid(), ActorId, "ana@example.test", DateTimeOffset.UtcNow, "branch.created", null),
+                    new AuditEntry(Guid.NewGuid(), Guid.NewGuid(), ActorId, "ana@example.test", DateTimeOffset.UtcNow, "taxpayer.updated", null),
+                    new AuditEntry(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "luis@example.test", DateTimeOffset.UtcNow, "branch.created", null),
+                });
+            return Respond(request.Method, request.RequestUri.AbsolutePath, null);
+        }), ["platform.tenant.read", "platform.audit.read"]);
+        await vm.LoadCommand.ExecutionTask!;
+
+        vm.AuditFromUtc = "31/13/2026";
+        await vm.LoadAuditCommand.ExecuteAsync(null);
+        Assert.StartsWith("Escriba las fechas como día/mes/año", vm.AuditFilterError, StringComparison.Ordinal);
+
+        vm.AuditFromUtc = "05/12/2026";
+        vm.AuditToUtc = "01/12/2026";
+        await vm.LoadAuditCommand.ExecuteAsync(null);
+        Assert.Equal("La fecha «Desde» no puede ser posterior a «Hasta».", vm.AuditFilterError);
+
+        vm.AuditToUtc = "21/12/2026";
+        vm.AuditActorFilter = "ANA@example.test";
+        vm.AuditActionFilter = "sucursal";
+        await vm.LoadAuditCommand.ExecuteAsync(null);
+
+        Assert.Null(vm.AuditFilterError);
+        var entry = Assert.Single(vm.AuditEntries);
+        Assert.Equal("Sucursal creada", entry.ActionText);
+        var query = requests.Last(path => path.StartsWith("/api/v1/tenant/audit", StringComparison.Ordinal));
+        Assert.Contains("fromUtc=", query, StringComparison.Ordinal);
+        Assert.Contains("toUtc=", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("action=", query, StringComparison.Ordinal);
     }
 
     private static DashboardViewModel CreateDashboard(HttpMessageHandler handler, IReadOnlyList<string> permissions)

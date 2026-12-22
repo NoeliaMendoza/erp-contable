@@ -11,11 +11,11 @@ public sealed record CurrentTenant(Guid TenantId, string Name, string Status, IR
 
 public sealed record Branch(Guid Id, string Code, string Name, string? Address, string? City, bool IsActive)
 {
-    public string StatusLabel => IsActive ? "Activa" : "Inactiva";
+    public string StatusText => IsActive ? "Activa" : "Suspendida";
 
-    public string StatusActionLabel => IsActive ? "Desactivar" : "Activar";
+    public string ActionText => IsActive ? "Suspender" : "Reactivar";
 
-    public string LocationLabel => string.IsNullOrWhiteSpace(City) ? "Sin ciudad registrada" : City.Trim();
+    public string CityText => string.IsNullOrWhiteSpace(City) ? "Sin ciudad" : City;
 }
 
 public sealed record CreateBranch(string Code, string Name, string? Address, string? City);
@@ -28,38 +28,54 @@ public sealed record CreateEmissionPoint(Guid EstablishmentId, string Code, stri
 public sealed record UpdateEmissionPoint(string Description, bool IsActive);
 public sealed record AuditEntry(Guid Id, Guid TenantId, Guid? ActorUserId, string? ActorEmail, DateTimeOffset AtUtc, string Action, string? Reference)
 {
-    private static readonly Dictionary<string, string> Actions = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, (string Name, bool Feminine)> Entities = new(StringComparer.Ordinal)
     {
-        ["tenant.settings.updated"] = "Cambió los datos de la empresa",
-        ["taxpayer.updated"] = "Actualizó el contribuyente (RUC)",
-        ["branch.created"] = "Creó una sucursal",
-        ["branch.suspended"] = "Desactivó una sucursal",
-        ["branch.activated"] = "Activó una sucursal",
-        ["establishment.created"] = "Creó un establecimiento SRI",
-        ["establishment.updated"] = "Actualizó un establecimiento SRI",
-        ["establishment.suspended"] = "Desactivó un establecimiento SRI",
-        ["emission_point.created"] = "Creó un punto de emisión",
-        ["emission_point.updated"] = "Actualizó un punto de emisión",
-        ["emission_point.suspended"] = "Desactivó un punto de emisión",
+        ["branch"] = ("Sucursal", true),
+        ["establishment"] = ("Establecimiento", false),
+        ["emission_point"] = ("Punto de emisión", false),
+        ["taxpayer"] = ("Datos del contribuyente", false),
+        ["tenant_settings"] = ("Datos de la empresa", false),
+        ["tenant"] = ("Empresa", true),
+        ["membership"] = ("Acceso de usuario", false),
+        ["user"] = ("Usuario", false),
+        ["role"] = ("Rol", false),
+        ["user_roles"] = ("Roles del usuario", false),
     };
 
-    /// <summary>Qué se hizo, en español.</summary>
-    public string ActionLabel => Actions.TryGetValue(Action, out var label) ? label : Action;
+    private static readonly Dictionary<string, (string Masculine, string Feminine)> Verbs = new(StringComparer.Ordinal)
+    {
+        ["created"] = ("creado", "creada"),
+        ["updated"] = ("actualizado", "actualizada"),
+        ["deleted"] = ("eliminado", "eliminada"),
+        ["activated"] = ("activado", "activada"),
+        ["suspended"] = ("suspendido", "suspendida"),
+        ["invited"] = ("agregado", "agregada"),
+        ["assigned"] = ("asignado", "asignada"),
+    };
 
-    /// <summary>Fecha y hora en la zona horaria del equipo, no en UTC.</summary>
-    public string WhenLabel => AtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm", System.Globalization.CultureInfo.GetCultureInfo("es-EC"));
+    /// <summary>Acción en español, por ejemplo «Punto de emisión creado» en lugar de <c>emission_point.created</c>.</summary>
+    public string ActionText
+    {
+        get
+        {
+            // El verbo es la última parte; la entidad puede tener varias (tenant.settings.updated).
+            var lastDot = Action.LastIndexOf('.');
+            string[] parts = lastDot > 0 ? [Action[..lastDot].Replace('.', '_'), Action[(lastDot + 1)..]] : [Action];
+            if (parts.Length == 2 && Entities.TryGetValue(parts[0], out var entity) && Verbs.TryGetValue(parts[1], out var verb))
+            {
+                // «Datos de…» y «Roles…» van en plural.
+                var plural = entity.Name.StartsWith("Datos", StringComparison.Ordinal) || entity.Name.StartsWith("Roles", StringComparison.Ordinal);
+                var word = entity.Feminine ? verb.Feminine : verb.Masculine;
+                return $"{entity.Name} {(plural ? word + "s" : word)}";
+            }
+            // Acción desconocida: se muestra legible, sin puntos ni guiones bajos.
+            var text = Action.Replace('_', ' ').Replace('.', ' ');
+            return text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+        }
+    }
 
-    public string ActorLabel => string.IsNullOrWhiteSpace(ActorEmail) ? "Sistema" : ActorEmail;
-
-    /// <summary>Acciones conocidas, para el filtro.</summary>
-    public static IReadOnlyList<AuditActionOption> KnownActions { get; } =
-        [new(null, "Todas las acciones"), .. Actions.Select(a => new AuditActionOption(a.Key, a.Value))];
-}
-
-/// <summary>Opción del filtro de acciones de auditoría.</summary>
-public sealed record AuditActionOption(string? Code, string Label)
-{
-    public override string ToString() => Label;
+    /// <summary>Fecha y hora en la zona horaria del equipo.</summary>
+    public DateTime LocalTime => AtUtc.ToLocalTime().DateTime;
 }
 
 public sealed record Taxpayer(
@@ -90,55 +106,15 @@ public sealed record EmissionPoint(Guid Id, string Code, string Description, boo
 }
 
 public sealed record PlatformPermission(string Code, string Module, string Description);
-
-/// <summary>Nombre en español del módulo al que pertenece un permiso, tomado del inicio de su código.</summary>
-public static class PermissionModules
-{
-    private static readonly (string Prefix, string Name)[] Known =
-    [
-        ("inventory", "Inventario"), ("sales", "Ventas"), ("purchases", "Compras"), ("treasury", "Tesorería"),
-        ("accounting", "Contabilidad"), ("payroll", "Nómina"), ("reporting", "Reportes"),
-        ("assistant", "Asistente Orvi"), ("platform", "Configuración"),
-    ];
-
-    public static string NameOf(string code)
-    {
-        var prefix = code.Split('.', 2)[0];
-        foreach (var (p, name) in Known)
-            if (string.Equals(p, prefix, StringComparison.OrdinalIgnoreCase)) return name;
-        return prefix.Length == 0 ? "Otros" : char.ToUpperInvariant(prefix[0]) + prefix[1..];
-    }
-
-    public static int OrderOf(string name)
-    {
-        var index = Array.FindIndex(Known, k => k.Name == name);
-        return index < 0 ? Known.Length : index;
-    }
-}
 public sealed record PlatformRole(Guid Id, string Name, bool IsSystem, IReadOnlyList<string> Permissions)
 {
-    /// <summary>Permisos del rol en texto legible: cantidad y módulos que abarca, sin códigos internos.</summary>
+    /// <summary>Permisos del rol en texto legible: cantidad y códigos separados por coma.</summary>
     public string PermissionsSummary => Permissions.Count switch
     {
         0 => "Sin permisos",
-        _ => $"{(Permissions.Count == 1 ? "1 permiso" : $"{Permissions.Count} permisos")} en {ModulesLabel}",
+        1 => $"1 permiso: {Permissions[0]}",
+        _ => $"{Permissions.Count} permisos: {string.Join(", ", Permissions)}",
     };
-
-    /// <summary>Módulos que abarca el rol, en español y en el orden del menú.</summary>
-    public string ModulesLabel
-    {
-        get
-        {
-            var modules = Permissions.Select(PermissionModules.NameOf).Distinct()
-                .OrderBy(PermissionModules.OrderOf).ToList();
-            return modules.Count switch
-            {
-                0 => "ningún módulo",
-                1 => modules[0],
-                _ => $"{string.Join(", ", modules[..^1])} y {modules[^1]}",
-            };
-        }
-    }
 
     public override string ToString() => Name;
 }
@@ -146,6 +122,8 @@ public sealed record PlatformRole(Guid Id, string Name, bool IsSystem, IReadOnly
 public sealed record TenantUser(Guid MembershipId, Guid UserId, string Email, string DisplayName, string Status, IReadOnlyList<Guid> RoleIds)
 {
     public string ActionText => Status == "Active" ? "Suspender acceso" : "Reactivar acceso";
+
+    public bool IsActive => Status == "Active";
 
     /// <summary>Estado de la membresía en español para la interfaz.</summary>
     public string StatusText => Status switch

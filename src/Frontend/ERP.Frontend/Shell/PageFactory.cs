@@ -58,7 +58,7 @@ public sealed class PageFactory(ErpApiClient api, SessionState session, IAuthent
 
     public AtsPreviewViewModel AtsPreview() => new(new AtsApi(api));
 
-    public PayrollViewModel Payroll() => new(new PayrollApi(TenantApi()), session);
+    public PayrollViewModel Payroll() => new(new PayrollApi(TenantApi()), session, PlatformLive());
 
     public ProductionViewModel Production() => new(new ProductionApi(TenantApi()), session);
 

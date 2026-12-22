@@ -3,130 +3,205 @@
              xmlns:vm="using:ERP.Frontend.Modules.Platform.ViewModels"
              xmlns:api="using:ERP.Frontend.Shared.Api"
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             xmlns:icons="using:FluentIcons.Avalonia"
              x:Class="ERP.Frontend.Modules.Platform.Views.MembershipRolesView"
              x:DataType="vm:MembershipRolesViewModel">
   <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
-    <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}" SuccessMessage="{Binding SuccessMessage}" RetryCommand="{Binding LoadCommand}" />
+    <TextBlock Classes="page-lead" TextWrapping="Wrap"
+               Text="Personas con acceso a esta empresa y lo que cada una puede hacer. Un usuario solo ve los menús y acciones que permiten sus roles." />
 
-    <!-- ═════ Usuarios ═════ -->
-    <Border Classes="form-card" IsVisible="{Binding CanManageUsers}">
-      <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
-        <StackPanel Spacing="2">
-          <TextBlock Classes="section-title" Text="Usuarios de la empresa" />
-          <TextBlock Classes="section-caption" Text="Invite a personas que ya tienen cuenta en Orvix y decida qué pueden hacer con sus roles." />
+    <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
+                          SuccessMessage="{Binding SuccessMessage}" RetryCommand="{Binding LoadCommand}" />
+    <TextBlock Classes="section-caption" TextWrapping="Wrap" Text="{Binding Live.ConnectionWarning}"
+               IsVisible="{Binding Live.ConnectionWarning, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+    <!-- Usuarios -->
+    <StackPanel Spacing="{StaticResource ErpSpacingMedium}" IsVisible="{Binding CanManageUsers}">
+      <Border Classes="form-card">
+        <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section-title" Text="Agregar usuario" />
+            <TextBlock Classes="section-caption" TextWrapping="Wrap"
+                       Text="La persona debe tener una cuenta registrada en Orvix. Después asígnele un rol." />
+          </StackPanel>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+            <controls:FormField Label="Correo" ErrorMessage="{Binding EmailError}">
+              <controls:FormField.FieldContent>
+                <TextBox Text="{Binding Email}" PlaceholderText="Por ejemplo: ana.torres@empresa.ec" MaxLength="256"
+                         AutomationProperties.Name="Correo del usuario" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <Button Grid.Column="1" Classes="primary" VerticalAlignment="Top" Margin="0,22,0,0"
+                    Command="{Binding InviteCommand}" IsEnabled="{Binding !IsBusy}">
+              <StackPanel Classes="button-content">
+                <icons:FluentIcon Icon="PersonAdd" />
+                <TextBlock Text="Agregar" />
+              </StackPanel>
+            </Button>
+          </Grid>
         </StackPanel>
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ErpSpacingSmall}" MaxWidth="560" HorizontalAlignment="Left">
-          <TextBox PlaceholderText="Correo de una cuenta registrada" Text="{Binding Email}" AutomationProperties.Name="Correo del usuario" />
-          <Button Grid.Column="1" Classes="primary" Content="Invitar" Command="{Binding InviteCommand}" />
-        </Grid>
-        <ItemsControl ItemsSource="{Binding UsersPage.Items}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="api:TenantUser">
-              <Border Classes="table-row" Padding="12,8">
-                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
-                  <StackPanel Spacing="2" VerticalAlignment="Center">
-                    <TextBlock FontWeight="SemiBold" Text="{Binding DisplayName}" />
-                    <TextBlock Classes="cell-secondary" Text="{Binding Email}" />
-                  </StackPanel>
-                  <Border Grid.Column="1" Classes="status-pill" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding StatusText}" />
-                  </Border>
-                  <Button Grid.Column="2" Classes="secondary" VerticalAlignment="Center" Content="{Binding ActionText}"
-                          Command="{Binding $parent[UserControl].((vm:MembershipRolesViewModel)DataContext).ToggleStatusCommand}" CommandParameter="{Binding}" />
-                </Grid>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <controls:PaginationBar HorizontalAlignment="Right" CurrentPage="{Binding UsersPage.Page}" TotalPages="{Binding UsersPage.TotalPages}"
+      </Border>
+
+      <Border Classes="data-table">
+        <StackPanel>
+          <Border Classes="report-heading">
+            <TextBlock Classes="section-title" Text="Usuarios de la empresa" />
+          </Border>
+          <Border Classes="table-head">
+            <Grid ColumnDefinitions="*,120,170" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+              <TextBlock Text="Usuario" />
+              <TextBlock Grid.Column="1" Text="Estado" />
+              <TextBlock Grid.Column="2" Text="Acciones" TextAlignment="Right" />
+            </Grid>
+          </Border>
+          <StackPanel IsVisible="{Binding IsUserListEmpty}" HorizontalAlignment="Center" Margin="24,28"
+                      Spacing="{StaticResource ErpSpacingSmall}">
+            <icons:FluentIcon Icon="People" Classes="empty-glyph" />
+            <TextBlock Classes="section-title" Text="Aún no hay usuarios en esta empresa" TextAlignment="Center" />
+            <TextBlock Classes="section-caption" TextAlignment="Center" Text="Agregue el primero con su correo." />
+          </StackPanel>
+          <ItemsControl ItemsSource="{Binding UsersPage.Items}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="api:TenantUser">
+                <Border Classes="table-row">
+                  <Grid ColumnDefinitions="*,120,170" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Classes="cell" FontWeight="SemiBold" Text="{Binding DisplayName}" />
+                      <TextBlock Classes="section-caption" Text="{Binding Email}" />
+                    </StackPanel>
+                    <Border Grid.Column="1" Classes="status-pill" Classes.positive="{Binding IsActive}">
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <Ellipse />
+                        <TextBlock Text="{Binding StatusText}" />
+                      </StackPanel>
+                    </Border>
+                    <Button Grid.Column="2" Classes="row-action neutral" HorizontalAlignment="Right" VerticalAlignment="Center"
+                            Content="{Binding ActionText}" CommandParameter="{Binding}"
+                            Command="{Binding $parent[UserControl].((vm:MembershipRolesViewModel)DataContext).ToggleStatusCommand}" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+      <DockPanel>
+        <controls:PaginationBar DockPanel.Dock="Right" CurrentPage="{Binding UsersPage.Page}" TotalPages="{Binding UsersPage.TotalPages}"
                                 CanGoPrevious="{Binding UsersPage.CanGoPrevious}" CanGoNext="{Binding UsersPage.CanGoNext}"
                                 PreviousCommand="{Binding UsersPage.PreviousCommand}" NextCommand="{Binding UsersPage.NextCommand}" />
+        <TextBlock Classes="count-caption" Text="{Binding Users.Count, StringFormat='{}{0:N0} usuarios'}" />
+      </DockPanel>
 
-        <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
-          <controls:FormField Label="Usuario">
-            <controls:FormField.FieldContent>
-              <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}" PlaceholderText="Seleccione un usuario" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <controls:FormField Grid.Column="1" Label="Rol que se le asigna">
-            <controls:FormField.FieldContent>
-              <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole}" PlaceholderText="Seleccione un rol" />
-            </controls:FormField.FieldContent>
-          </controls:FormField>
-          <Button Grid.Column="2" Classes="primary" VerticalAlignment="Bottom" Content="Asignar rol" Command="{Binding AssignRoleCommand}" IsEnabled="{Binding CanManageRoles}" />
-        </Grid>
-      </StackPanel>
-    </Border>
-
-    <!-- ═════ Roles existentes ═════ -->
-    <Border Classes="form-card" IsVisible="{Binding CanManageRoles}">
-      <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
-        <StackPanel Spacing="2">
-          <TextBlock Classes="section-title" Text="Roles de la empresa" />
-          <TextBlock Classes="section-caption" Text="Cada rol agrupa lo que una persona puede ver y hacer en cada módulo." />
+      <Border Classes="form-card" IsVisible="{Binding CanManageRoles}">
+        <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+          <TextBlock Classes="section-title" Text="Asignar rol" />
+          <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+            <controls:FormField Label="Usuario">
+              <controls:FormField.FieldContent>
+                <ComboBox ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}" HorizontalAlignment="Stretch"
+                          PlaceholderText="Seleccione el usuario" AutomationProperties.Name="Usuario" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <controls:FormField Grid.Column="1" Label="Rol">
+              <controls:FormField.FieldContent>
+                <ComboBox ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole}" HorizontalAlignment="Stretch"
+                          PlaceholderText="Seleccione el rol" AutomationProperties.Name="Rol" />
+              </controls:FormField.FieldContent>
+            </controls:FormField>
+            <Button Grid.Column="2" Classes="primary" VerticalAlignment="Top" Margin="0,22,0,0" Content="Asignar"
+                    Command="{Binding AssignRoleCommand}" IsEnabled="{Binding !IsBusy}" />
+          </Grid>
+          <TextBlock Classes="error small" TextWrapping="Wrap" Text="{Binding AssignError}"
+                     IsVisible="{Binding AssignError, Converter={x:Static ObjectConverters.IsNotNull}}" />
         </StackPanel>
-        <ItemsControl ItemsSource="{Binding Roles}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="api:PlatformRole">
-              <Border Classes="table-row" Padding="12,8">
-                <StackPanel Spacing="2">
-                  <TextBlock FontWeight="SemiBold" Text="{Binding Name}" />
-                  <TextBlock Classes="cell-secondary" Text="{Binding PermissionsSummary}" TextWrapping="Wrap" />
-                </StackPanel>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </StackPanel>
-    </Border>
+      </Border>
+    </StackPanel>
 
-    <!-- ═════ Crear rol ═════ -->
-    <Border Classes="form-card" IsVisible="{Binding CanManageRoles}">
-      <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
-        <StackPanel Spacing="2">
-          <TextBlock Classes="section-title" Text="Crear rol" />
-          <TextBlock Classes="section-caption" Text="Póngale un nombre y marque lo que podrá hacer quien lo tenga." />
-        </StackPanel>
-        <controls:FormField Label="Nombre del rol" MaxWidth="560" HorizontalAlignment="Left">
-          <controls:FormField.FieldContent>
-            <TextBox PlaceholderText="Por ejemplo: Cajero" Text="{Binding RoleName}" />
-          </controls:FormField.FieldContent>
-        </controls:FormField>
-        <ItemsControl ItemsSource="{Binding PermissionGroups}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <StackPanel Spacing="{StaticResource ErpSpacingSmall}" />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:PermissionGroup">
-              <Border Classes="table-row" Padding="12,10">
-                <StackPanel Spacing="6">
-                  <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock FontWeight="SemiBold" VerticalAlignment="Center" Text="{Binding Module}" />
-                    <Button Grid.Column="1" Classes="secondary" Content="Marcar todo" Command="{Binding SelectAllCommand}" />
+    <!-- Roles -->
+    <StackPanel Spacing="{StaticResource ErpSpacingMedium}" IsVisible="{Binding CanManageRoles}">
+      <Border Classes="data-table">
+        <StackPanel>
+          <Border Classes="report-heading">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="section-title" Text="Roles y permisos" />
+              <TextBlock Classes="section-caption" Text="Pase el cursor sobre un rol para ver el detalle de sus permisos." />
+            </StackPanel>
+          </Border>
+          <Border Classes="table-head">
+            <Grid ColumnDefinitions="200,140,*" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+              <TextBlock Text="Rol" />
+              <TextBlock Grid.Column="1" Text="Tipo" />
+              <TextBlock Grid.Column="2" Text="Permisos" />
+            </Grid>
+          </Border>
+          <ItemsControl ItemsSource="{Binding RoleRows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:RoleRow">
+                <Border Classes="table-row" Background="Transparent" ToolTip.Tip="{Binding Detail}">
+                  <Grid ColumnDefinitions="200,140,*" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                    <TextBlock Classes="cell" FontWeight="SemiBold" Text="{Binding Name}" />
+                    <TextBlock Grid.Column="1" Classes="cell" Text="{Binding KindText}" />
+                    <TextBlock Grid.Column="2" Classes="cell" Text="{Binding Summary}" TextWrapping="Wrap" />
                   </Grid>
-                  <ItemsControl ItemsSource="{Binding Options}">
-                    <ItemsControl.ItemsPanel>
-                      <ItemsPanelTemplate>
-                        <UniformGrid Columns="3" />
-                      </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="vm:PermissionOption">
-                        <CheckBox IsChecked="{Binding IsSelected}" Margin="0,0,12,0">
-                          <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
-                        </CheckBox>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                </StackPanel>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <Button Classes="primary" Content="Crear rol" Command="{Binding SaveRoleCommand}" HorizontalAlignment="Right" />
-      </StackPanel>
-    </Border>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="form-card">
+        <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section-title" Text="Crear rol" />
+            <TextBlock Classes="section-caption" TextWrapping="Wrap"
+                       Text="Escriba el nombre y marque lo que podrá hacer quien tenga el rol." />
+          </StackPanel>
+          <controls:FormField Label="Nombre del rol" ErrorMessage="{Binding RoleNameError}" MaxWidth="420" HorizontalAlignment="Left">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding RoleName}" MaxLength="100" PlaceholderText="Por ejemplo: Asistente contable"
+                       AutomationProperties.Name="Nombre del rol" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Right" Classes="count-caption" Text="{Binding SelectedPermissionText}" />
+            <TextBlock Classes="section-caption" FontWeight="SemiBold" Text="Permisos" />
+          </DockPanel>
+          <ItemsControl ItemsSource="{Binding PermissionGroups}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel ItemSpacing="{StaticResource ErpSpacingMedium}" LineSpacing="{StaticResource ErpSpacingMedium}" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:PermissionGroup">
+                <Border Classes="data-table" Width="300" Padding="12">
+                  <StackPanel Spacing="4">
+                    <TextBlock Classes="section-title" Text="{Binding Name}" Margin="0,0,0,4" />
+                    <ItemsControl ItemsSource="{Binding Options}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PermissionOption">
+                          <CheckBox IsChecked="{Binding IsSelected}" ToolTip.Tip="{Binding Code}">
+                            <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
+                          </CheckBox>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Classes="error small" TextWrapping="Wrap" Text="{Binding PermissionsError}"
+                     IsVisible="{Binding PermissionsError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          <Button Classes="primary" HorizontalAlignment="Left" Command="{Binding SaveRoleCommand}" IsEnabled="{Binding !IsBusy}">
+            <StackPanel Classes="button-content">
+              <icons:FluentIcon Icon="Save" />
+              <TextBlock Text="Crear rol" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Border>
+    </StackPanel>
   </StackPanel>
 </UserControl>
