@@ -111,6 +111,13 @@ public sealed class PayrollProductionFrontendTests
             DateOnly.FromDateTime(DateTime.Today), null, status == "Posted" ? Guid.NewGuid() : null, null,
             DateTimeOffset.UtcNow, null, status == "Posted" ? DateTimeOffset.UtcNow : null,
             100m, 0m, 0m, 100m, []);
+        // Como el servidor real: después de contabilizar, la consulta devuelve el rol contabilizado.
+        var posted = false;
+        PayrollRun PostRun()
+        {
+            posted = true;
+            return Run("Posted");
+        }
         HttpResponseMessage Respond(HttpRequestMessage request)
         {
             Assert.True(request.Headers.Contains("X-Tenant-Id"));
@@ -119,11 +126,11 @@ public sealed class PayrollProductionFrontendTests
             {
                 (var method, _) when method == HttpMethod.Post && path == "/api/v1/payroll/novelties" => Novelty(),
                 (var method, _) when method == HttpMethod.Post && path == "/api/v1/payroll/runs/generate" => Run("Draft"),
-                (var method, _) when method == HttpMethod.Post && path.EndsWith("/post", StringComparison.Ordinal) => Run("Posted"),
+                (var method, _) when method == HttpMethod.Post && path.EndsWith("/post", StringComparison.Ordinal) => PostRun(),
                 (_, "/api/v1/payroll/employees") => new[] { employee },
                 (_, "/api/v1/payroll/concepts") => new[] { concept },
                 (_, "/api/v1/payroll/novelties") => new[] { Novelty() },
-                (_, "/api/v1/payroll/runs") => new[] { Run("Draft") },
+                (_, "/api/v1/payroll/runs") => new[] { Run(posted ? "Posted" : "Draft") },
                 _ => Array.Empty<PayrollObligation>(),
             };
             return Json(HttpStatusCode.OK, JsonSerializer.Serialize(body, Web));
@@ -135,7 +142,9 @@ public sealed class PayrollProductionFrontendTests
         await WaitForLoadAsync(model);
         model.SelectedEmployee = employee;
         model.SelectedConcept = concept;
-        model.ConfirmNovelty = true;
+        model.SupportReference = "Parte 14";
+        model.PrepareNoveltyCommand.Execute(null);
+        Assert.True(model.ConfirmNovelty);
         await model.CreateNoveltyCommand.ExecuteAsync(null);
         Assert.Equal("Novedad registrada en el período.", model.SuccessMessage);
         Assert.True(model.CanRegisterNovelty);
@@ -206,6 +215,72 @@ public sealed class PayrollProductionFrontendTests
 
         Assert.Equal(0, posts);
         Assert.Null(model.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task Nomina_muestra_el_error_junto_a_cada_campo_y_no_pide_confirmacion_si_falta_un_dato()
+    {
+        var session = CreateSession(Guid.NewGuid(), "payroll.employees.read", "payroll.concepts.read",
+            "payroll.novelties.read", "payroll.novelties.write");
+        var posts = 0;
+        var handler = new SessionHeadersHandler(session)
+        {
+            InnerHandler = new StubHandler(request =>
+            {
+                if (request.Method == HttpMethod.Post)
+                {
+                    posts++;
+                }
+                return Json(HttpStatusCode.OK, "[]");
+            }),
+        };
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") };
+        var model = new PayrollViewModel(new PayrollApi(new ErpApiClient(client)), session);
+        await WaitForLoadAsync(model);
+
+        model.NoveltyQuantity = 0m;
+        model.NoveltyAmount = -5m;
+        model.PrepareNoveltyCommand.Execute(null);
+
+        Assert.False(model.ConfirmNovelty);
+        Assert.Equal("Seleccione el empleado.", model.EmployeeError);
+        Assert.StartsWith("Seleccione el concepto", model.ConceptError, StringComparison.Ordinal);
+        Assert.StartsWith("La cantidad debe ser mayor que 0", model.QuantityError, StringComparison.Ordinal);
+        Assert.StartsWith("El importe debe ser mayor que 0", model.AmountError, StringComparison.Ordinal);
+        Assert.StartsWith("Indique el documento de respaldo", model.SupportError, StringComparison.Ordinal);
+
+        // Al corregir un campo, su mensaje desaparece sin esperar a guardar.
+        model.SelectedEmployee = new(Guid.NewGuid(), "0990000000001", "Ana", "Analista",
+            new DateOnly(2025, 1, 1), null, 900m, "Active");
+        model.NoveltyQuantity = 6m;
+        model.SupportReference = "Hoja de horas";
+        Assert.Null(model.EmployeeError);
+        Assert.Null(model.QuantityError);
+        Assert.Null(model.SupportError);
+        Assert.NotNull(model.ConceptError);
+        Assert.Equal(0, posts);
+    }
+
+    [Fact]
+    public void Nomina_muestra_textos_en_espanol_sin_separadores()
+    {
+        var run = new PayrollRun(Guid.NewGuid(), 2026, 12, 2, "Posted", new DateOnly(2026, 12, 31), null, Guid.NewGuid(),
+            null, DateTimeOffset.UtcNow, null, DateTimeOffset.UtcNow, 100m, 9.45m, 20m, 90.55m, []);
+        var novelty = new PayrollNovelty(Guid.NewGuid(), Guid.NewGuid(), "Ana", Guid.NewGuid(), "HED", "Horas extra",
+            2026, 12, 6m, 1234.5m, "Hoja de horas", null, DateTimeOffset.UtcNow, true);
+        var employee = new PayrollEmployee(Guid.NewGuid(), "0990000000001", "Ana", "Analista",
+            new DateOnly(2025, 1, 1), null, 900m, "Inactive");
+
+        Assert.Equal("12/2026", run.PeriodText);
+        Assert.Equal("Revisión 2", run.RevisionText);
+        Assert.Equal("0 empleados", run.EmployeesText);
+        Assert.True(run.IsPosted);
+        Assert.Equal("Aplicada en el rol", novelty.StatusText);
+        Assert.Equal("USD 1.234,50", novelty.AmountText);
+        Assert.Equal("Se calcula", (novelty with { Amount = null }).AmountText);
+        Assert.Equal("Pendiente", (novelty with { IsConsumed = false }).StatusText);
+        Assert.Equal("Inactivo", employee.StatusText);
+        Assert.DoesNotContain("·", run.PeriodText + run.RevisionText + novelty.StatusText, StringComparison.Ordinal);
     }
 
     [Fact]

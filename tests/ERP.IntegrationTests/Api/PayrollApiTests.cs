@@ -269,6 +269,56 @@ public sealed class PayrollApiTests(PostgresFixture db) : IAsyncLifetime
         Assert.All(movements, x => Assert.Equal(employee.Id, x.EmployeeId));
     }
 
+    [Fact]
+    public async Task Descuento_porcentual_incluye_horas_extra_aunque_se_registre_antes()
+    {
+        var admin = _api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        var expense = await CreateAccountAsync(admin);
+        var payable = await CreateAccountAsync(admin);
+        var withholding = await CreateAccountAsync(admin);
+        await ConfigureBaseSalaryAsync(admin, expense.Code, payable.Code);
+        var year = Random.Shared.Next(2087, 2099);
+        const int month = 8;
+        var from = new DateOnly(year, 1, 1);
+        var employee = await CreateEmployeeAsync(admin, year, "Empleado con horas extra");
+        var overtime = await CreateConceptAsync(admin, "HX", PayrollConceptKind.Income, expense.Code, payable.Code);
+        var social = await CreateConceptAsync(admin, "AP", PayrollConceptKind.Deduction, payable.Code, withholding.Code);
+        await AddParameterAsync(admin, overtime.Id, PayrollCalculationMode.QuantityRate, 10m, null, from);
+        await AddParameterAsync(admin, social.Id, PayrollCalculationMode.GrossIncomePercentage, .1m, null, from);
+
+        // El descuento se registra antes que la hora extra; el cálculo no debe depender de ese orden.
+        await CreateNoveltyAsync(admin, employee.Id, social.Id, year, month, 1m);
+        await CreateNoveltyAsync(admin, employee.Id, overtime.Id, year, month, 5m);
+
+        var generated = await admin.PostAsJsonAsync("/api/v1/payroll/runs/generate",
+            new GeneratePayrollRunRequest(year, month, new DateOnly(year, month, 31)), Ct);
+        Assert.True(generated.IsSuccessStatusCode, await generated.Content.ReadAsStringAsync(Ct));
+        var run = (await generated.Content.ReadFromJsonAsync<PayrollRunResponse>(cancellationToken: Ct))!;
+        var slip = Assert.Single(run.Employees, x => x.EmployeeId == employee.Id);
+        Assert.Equal(1050m, slip.IncomeTotal);
+        Assert.Equal(105m, slip.DeductionTotal);
+        Assert.Equal(945m, slip.NetPay);
+    }
+
+    [Fact]
+    public async Task Tipos_de_nomina_se_envian_como_texto_para_el_escritorio()
+    {
+        var admin = _api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        var expense = await CreateAccountAsync(admin);
+        var payable = await CreateAccountAsync(admin);
+        var concept = await CreateConceptAsync(admin, "TX", PayrollConceptKind.Deduction, expense.Code, payable.Code);
+        await AddParameterAsync(admin, concept.Id, PayrollCalculationMode.FixedMonthly, 10m, null, new DateOnly(2090, 1, 1));
+        await CreateEmployeeAsync(admin, 2090, "Empleado formato texto");
+
+        var concepts = await admin.GetStringAsync("/api/v1/payroll/concepts", Ct);
+        var parameters = await admin.GetStringAsync($"/api/v1/payroll/concepts/{concept.Id}/parameters", Ct);
+        var employees = await admin.GetStringAsync("/api/v1/payroll/employees", Ct);
+
+        Assert.Contains("\"kind\":\"Deduction\"", concepts, StringComparison.Ordinal);
+        Assert.Contains("\"mode\":\"FixedMonthly\"", parameters, StringComparison.Ordinal);
+        Assert.Contains("\"status\":\"Active\"", employees, StringComparison.Ordinal);
+    }
+
     private async Task ConfigureBaseSalaryAsync(HttpClient admin, string debit, string credit)
     {
         var concepts = await admin.GetFromJsonAsync<List<PayrollConceptResponse>>("/api/v1/payroll/concepts", Ct);

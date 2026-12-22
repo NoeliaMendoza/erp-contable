@@ -86,8 +86,9 @@
         </Border>
       </Grid>
 
-      <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource ErpSpacingLarge}">
-        <Border Grid.Column="0" Classes="card">
+      <!-- Ventas y existencias van una debajo de la otra: lado a lado sus columnas se cortaban a 1366x768. -->
+      <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+        <Border Classes="card">
           <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
             <DockPanel>
               <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="{StaticResource ErpSpacingMedium}">
@@ -100,7 +101,7 @@
               </StackPanel>
             </DockPanel>
 
-            <Grid ColumnDefinitions="*,*,2*,*,Auto" ColumnSpacing="{StaticResource ErpSpacingSmall}">
+            <Grid ColumnDefinitions="110,150,*,120,130" ColumnSpacing="{StaticResource ErpSpacingSmall}">
               <TextBlock Classes="table-header" Text="Fecha" />
               <TextBlock Grid.Column="1" Classes="table-header" Text="Número" />
               <TextBlock Grid.Column="2" Classes="table-header" Text="Cliente" />
@@ -114,10 +115,10 @@
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="sales:SalesReportItem">
                   <Border Classes="list-row">
-                    <Grid ColumnDefinitions="*,*,2*,*,Auto"
+                    <Grid ColumnDefinitions="110,150,*,120,130"
                           ColumnSpacing="{StaticResource ErpSpacingSmall}">
                       <TextBlock Text="{Binding SaleDateLabel}" VerticalAlignment="Center" />
-                      <TextBlock Grid.Column="1" Text="{Binding Number}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="{Binding Number}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                       <TextBlock Grid.Column="2" Text="{Binding CustomerName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                       <TextBlock Grid.Column="3" Classes="muted" Text="{Binding StatusLabel}" VerticalAlignment="Center" />
                       <TextBlock Grid.Column="4" Text="{Binding TotalLabel}" TextAlignment="Right" VerticalAlignment="Center" />
@@ -135,11 +136,11 @@
           </StackPanel>
         </Border>
 
-        <Border Grid.Column="1" Classes="card">
+        <Border Classes="card">
           <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
             <StackPanel>
               <TextBlock Classes="h2" Text="Existencias bajo mínimo" />
-              <TextBlock Classes="muted small" Text="Inventario publica el cálculo de existencia y mínimo." />
+              <TextBlock Classes="muted small" Text="Productos activos cuya existencia está por debajo de su stock mínimo." />
             </StackPanel>
             <Grid ColumnDefinitions="*,2*,*,*,Auto" ColumnSpacing="{StaticResource ErpSpacingSmall}">
               <TextBlock Classes="table-header" Text="SKU" />
@@ -169,14 +170,14 @@
             </ItemsControl>
           </StackPanel>
         </Border>
-      </Grid>
+      </StackPanel>
 
       <Border Classes="card">
         <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
           <StackPanel>
             <TextBlock Classes="h2" Text="Libro diario" />
             <TextBlock Classes="muted small"
-                       Text="Asientos de la empresa activa filtrados por fecha contable y paginados por el servidor." />
+                       Text="Asientos contabilizados de la empresa en el periodo seleccionado." />
           </StackPanel>
           <TextBlock Classes="muted" Text="{Binding JournalMessage}"
                      IsVisible="{Binding !JournalEndpointAvailable}" TextWrapping="Wrap" />
@@ -240,7 +241,7 @@
           </StackPanel>
           <controls:EmptyState IsVisible="{Binding IsLedgerEmpty}"
                                Title="Sin movimientos para mostrar"
-                               Message="El mayor se calculará cuando existan asientos en el periodo." />
+                               Message="No hay asientos contabilizados en el periodo seleccionado." />
           <Grid ColumnDefinitions="2*,*,*,*"
                 ColumnSpacing="{StaticResource ErpSpacingSmall}"
                 IsVisible="{Binding JournalEndpointAvailable}">

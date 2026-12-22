@@ -134,6 +134,40 @@ public sealed class ErpApiClientTests
         Assert.Equal("Administración", new PlatformRole(Guid.NewGuid(), "Administración", false, []).ToString());
     }
 
+    [Theory]
+    [InlineData("Active", "Activo")]
+    [InlineData("Suspended", "Suspendido")]
+    [InlineData("Invited", "Invited")]
+    public void Estado_del_usuario_se_muestra_en_espanol(string status, string expected)
+    {
+        var user = new TenantUser(Guid.NewGuid(), Guid.NewGuid(), "ana@example.test", "Ana", status, []);
+        Assert.Equal(expected, user.StatusText);
+    }
+
+    [Fact]
+    public void Permisos_del_rol_se_muestran_como_texto_legible()
+    {
+        Assert.Equal("Sin permisos", new PlatformRole(Guid.NewGuid(), "Vacío", false, []).PermissionsSummary);
+        Assert.Equal("1 permiso: platform.audit.read",
+            new PlatformRole(Guid.NewGuid(), "Auditor", false, ["platform.audit.read"]).PermissionsSummary);
+        Assert.Equal("2 permisos: accounting.accounts.read, payroll.runs.read",
+            new PlatformRole(Guid.NewGuid(), "Consulta", false, ["accounting.accounts.read", "payroll.runs.read"]).PermissionsSummary);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError, "", "El servidor no pudo completar la operación")]
+    [InlineData(HttpStatusCode.Conflict, """{"title":"Conflict","status":409}""", "No se pudo completar la operación")]
+    public async Task Error_sin_detalle_se_explica_sin_codigos_ni_ingles(HttpStatusCode status, string body, string expected)
+    {
+        var client = CreateClient(new SessionState(), _ => Json(status, body));
+
+        var ex = await Assert.ThrowsAsync<ApiException>(() => client.GetBranchesAsync(TestContext.Current.CancellationToken));
+
+        Assert.StartsWith(expected, ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(((int)status).ToString(System.Globalization.CultureInfo.InvariantCulture), ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Conflict", ex.Message, StringComparison.Ordinal);
+    }
+
     private static ErpApiClient CreateClient(
         SessionState session, Func<HttpRequestMessage, HttpResponseMessage> responder, IAccessTokenProvider? tokens = null)
     {

@@ -81,6 +81,7 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var purchase = (await response.Content.ReadFromJsonAsync<PurchaseResponse>(ct))!;
         Assert.Equal("Draft", purchase.Status);
+        Assert.Matches(@"^C-\d{6}$", purchase.Number);
         Assert.Equal(30m, purchase.TotalCost);
         Assert.Null(purchase.StockMovementId);
         Assert.Null(purchase.JournalEntryId);

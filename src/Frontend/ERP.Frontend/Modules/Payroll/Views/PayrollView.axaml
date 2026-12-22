@@ -1,49 +1,471 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:ERP.Frontend.Modules.Payroll.ViewModels" xmlns:pay="using:ERP.Frontend.Modules.Payroll"
-             xmlns:controls="using:ERP.Frontend.Shared.Controls" x:Class="ERP.Frontend.Modules.Payroll.Views.PayrollView"
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ERP.Frontend.Modules.Payroll.ViewModels"
+             xmlns:pay="using:ERP.Frontend.Modules.Payroll"
+             xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             xmlns:icons="using:FluentIcons.Avalonia"
+             x:Class="ERP.Frontend.Modules.Payroll.Views.PayrollView"
              x:DataType="vm:PayrollViewModel">
-  <ScrollViewer><StackPanel Spacing="16">
-    <TextBlock Classes="h1" Text="Nómina" />
-    <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}" SuccessMessage="{Binding SuccessMessage}" RetryCommand="{Binding LoadCommand}" />
-    <Border Classes="card"><StackPanel Spacing="8">
-      <WrapPanel><TextBlock Text="Período" VerticalAlignment="Center" Margin="0,0,8,0"/><DatePicker SelectedDate="{Binding Period}" DayVisible="False"/><Button Content="Actualizar" Command="{Binding LoadCommand}" Margin="8,0,0,0"/></WrapPanel>
-      <TextBlock Text="Resumen preliminar; contabilizar crea el asiento de nómina." TextWrapping="Wrap" />
-      <Button Classes="primary" Content="Calcular rol del período" IsVisible="{Binding CanGenerate}" Click="ConfirmGenerate" />
-      <StackPanel IsVisible="{Binding ConfirmGenerate}" Spacing="8"><TextBlock Text="Se calculará el rol con empleados y novedades del período. Confirme para continuar."/><Button Classes="primary" Content="Confirmar cálculo" Command="{Binding GenerateCommand}" IsEnabled="{Binding !IsBusy}"/><Button Content="Cancelar" Click="CancelGenerate"/></StackPanel>
-    </StackPanel></Border>
-    <TextBlock Classes="h2" Text="Roles del período" />
-    <ItemsControl ItemsSource="{Binding Runs}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="pay:PayrollRun">
-      <Button Classes="card" Click="SelectRun">
-        <StackPanel Spacing="4"><WrapPanel><TextBlock Text="{Binding Month}"/><TextBlock Text="/"/><TextBlock Text="{Binding Year}"/><TextBlock Text=" · revisión " /><TextBlock Text="{Binding Revision}"/><TextBlock Text=" · " /><TextBlock Text="{Binding Status}"/></WrapPanel><TextBlock Text="{Binding NetPay, StringFormat='Neto: {0:C}'}"/></StackPanel>
-      </Button>
-    </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-    <Border Classes="card" IsVisible="{Binding SelectedRun, Converter={x:Static ObjectConverters.IsNotNull}}"><StackPanel Spacing="8">
-      <TextBlock Classes="h2" Text="Detalle del rol"/><TextBlock Text="{Binding SelectedRun.IncomeTotal, StringFormat='Ingresos: {0:C}'}"/><TextBlock Text="{Binding SelectedRun.DeductionTotal, StringFormat='Descuentos: {0:C}'}"/><TextBlock Text="{Binding SelectedRun.ProvisionTotal, StringFormat='Provisiones: {0:C}'}"/><TextBlock Text="{Binding SelectedRun.NetPay, StringFormat='Neto: {0:C}'}"/>
-      <TextBlock Text="{Binding SelectedRun.JournalEntryId, StringFormat='Asiento: {0}'}" IsVisible="{Binding SelectedRun.JournalEntryId, Converter={x:Static ObjectConverters.IsNotNull}}"/>
-      <ItemsControl ItemsSource="{Binding SelectedRun.Employees}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="pay:PayrollSlip"><StackPanel Classes="card"><TextBlock FontWeight="SemiBold" Text="{Binding EmployeeName}"/><TextBlock Text="{Binding NetPay, StringFormat='Neto: {0:C}'}"/><ItemsControl ItemsSource="{Binding Lines}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="pay:PayrollLine"><TextBlock Text="{Binding Description}"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-      <Button Content="Contabilizar rol" IsVisible="{Binding CanPostSelected}" Click="ConfirmPost" IsEnabled="{Binding !IsBusy}"/><StackPanel IsVisible="{Binding ConfirmPost}" Spacing="6"><TextBlock Text="La contabilización tendrá efecto contable y no se puede repetir manualmente."/><Button Classes="primary" Content="Confirmar contabilización" Command="{Binding PostCommand}"/><Button Content="Cancelar" Click="CancelPost"/></StackPanel>
-    </StackPanel></Border>
-    <Border Classes="card"><StackPanel Spacing="8">
-      <TextBlock Classes="h2" Text="Empleados"/>
-      <StackPanel IsVisible="{Binding CanManageEmployees}" Spacing="8">
-        <TextBlock Text="Registrar empleado" FontWeight="SemiBold"/>
-        <WrapPanel ItemSpacing="{StaticResource ErpSpacingSmall}" LineSpacing="{StaticResource ErpSpacingSmall}">
-          <TextBox Width="180" Text="{Binding EmployeeIdentification}" PlaceholderText="Cédula (10 dígitos)" />
-          <TextBox Width="240" Text="{Binding EmployeeFullName}" PlaceholderText="Nombres y apellidos" />
-          <TextBox Width="200" Text="{Binding EmployeePosition}" PlaceholderText="Cargo" />
-          <DatePicker SelectedDate="{Binding EmployeeHireDate}" />
-          <NumericUpDown Width="150" Minimum="0" Value="{Binding EmployeeMonthlySalary}" />
-          <Button Classes="primary" Content="Registrar empleado" Command="{Binding CreateEmployeeCommand}" />
+  <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+    <TextBlock Classes="page-lead" TextWrapping="Wrap"
+               Text="Registre las novedades del mes (horas extra, anticipos), calcule el rol de pagos y contabilícelo. El rol calculado es preliminar: el asiento se crea solo al contabilizar." />
+
+    <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
+                          SuccessMessage="{Binding SuccessMessage}" RetryCommand="{Binding LoadCommand}" />
+    <TextBlock Classes="section-caption" TextWrapping="Wrap" Text="{Binding Live.ConnectionWarning}"
+               IsVisible="{Binding Live.ConnectionWarning, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+    <!-- Período y cálculo del rol -->
+    <Border Classes="form-card">
+      <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+        <StackPanel Spacing="2">
+          <TextBlock Classes="section-title" Text="Período del rol" />
+          <TextBlock Classes="section-caption" TextWrapping="Wrap"
+                     Text="Al cambiar el mes se muestran sus roles, novedades y obligaciones." />
+        </StackPanel>
+        <WrapPanel ItemSpacing="{StaticResource ErpSpacingMedium}" LineSpacing="{StaticResource ErpSpacingSmall}">
+          <controls:FormField Label="Mes y año" Width="340">
+            <controls:FormField.FieldContent>
+              <DatePicker SelectedDate="{Binding Period}" DayVisible="False" HorizontalAlignment="Stretch"
+                          AutomationProperties.Name="Mes y año del rol" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <Button Classes="primary" VerticalAlignment="Bottom" IsVisible="{Binding CanGenerate}" IsEnabled="{Binding !IsBusy}"
+                  Click="ConfirmGenerate" ToolTip.Tip="Calcula un rol preliminar con las novedades y los parámetros vigentes">
+            <StackPanel Classes="button-content">
+              <icons:FluentIcon Icon="Calculator" />
+              <TextBlock Text="Calcular rol del período" />
+            </StackPanel>
+          </Button>
         </WrapPanel>
+        <Border Classes="hint-box" IsVisible="{Binding ConfirmGenerate}">
+          <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
+            <TextBlock TextWrapping="Wrap"
+                       Text="{Binding PeriodLabel, StringFormat='Se calculará un rol preliminar de {0} con las novedades registradas. No se crea ningún asiento hasta contabilizarlo.'}" />
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}">
+              <Button Classes="primary" Content="Confirmar cálculo" Command="{Binding GenerateCommand}" IsEnabled="{Binding !IsBusy}" />
+              <Button Classes="secondary" Content="Cancelar" Click="CancelGenerate" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
       </StackPanel>
-      <TextBlock Text="Sin empleados o sin permiso de consulta." IsVisible="{Binding IsEmployeeListEmpty}"/>
-      <ItemsControl ItemsSource="{Binding Employees}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="pay:PayrollEmployee"><WrapPanel><TextBlock Text="{Binding FullName}" FontWeight="SemiBold" Margin="0,0,10,0"/><TextBlock Text="{Binding Identification}" Margin="0,0,10,0"/><TextBlock Text="{Binding Position}" Margin="0,0,10,0"/><TextBlock Text="{Binding MonthlySalary, StringFormat='{}{0:C}'}"/></WrapPanel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-    </StackPanel></Border>
-    <Border Classes="card"><StackPanel Spacing="8"><TextBlock Classes="h2" Text="Novedades del período"/>
-      <StackPanel IsVisible="{Binding CanRegisterNovelty}" Spacing="6"><TextBlock Text="Registrar novedad" FontWeight="SemiBold"/>
-        <WrapPanel><ComboBox Width="250" ItemsSource="{Binding Employees}" SelectedItem="{Binding SelectedEmployee}" PlaceholderText="Empleado"><ComboBox.ItemTemplate><DataTemplate x:DataType="pay:PayrollEmployee"><TextBlock Text="{Binding FullName}"/></DataTemplate></ComboBox.ItemTemplate></ComboBox><ComboBox Width="250" Margin="8,0,0,0" ItemsSource="{Binding Concepts}" SelectedItem="{Binding SelectedConcept}" PlaceholderText="Concepto"><ComboBox.ItemTemplate><DataTemplate x:DataType="pay:PayrollConcept"><TextBlock Text="{Binding Name}"/></DataTemplate></ComboBox.ItemTemplate></ComboBox><NumericUpDown Width="110" Margin="8,0,0,0" Minimum="0.01" Value="{Binding NoveltyQuantity}"/><NumericUpDown Width="140" Margin="8,0,0,0" Minimum="0" Value="{Binding NoveltyAmount}"/><TextBox Width="180" Margin="8,0,0,0" Text="{Binding SupportReference}" PlaceholderText="Referencia"/></WrapPanel>
-        <Button Content="Preparar registro" Click="ConfirmNovelty"/><StackPanel IsVisible="{Binding ConfirmNovelty}" Spacing="6"><TextBlock Text="La novedad se aplicará al período seleccionado. Verifique los datos y el soporte."/><Button Classes="primary" Content="Confirmar novedad" Command="{Binding CreateNoveltyCommand}" IsEnabled="{Binding !IsBusy}"/><Button Content="Cancelar" Click="CancelNovelty"/></StackPanel></StackPanel>
-      <ItemsControl ItemsSource="{Binding Novelties}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="pay:PayrollNovelty"><WrapPanel><TextBlock Text="{Binding EmployeeName}" Margin="0,0,8,0"/><TextBlock Text="{Binding ConceptName}" Margin="0,0,8,0"/><TextBlock Text="{Binding Quantity}" Margin="0,0,8,0"/><TextBlock Text="{Binding Amount, StringFormat='{}{0:C}'}"/><TextBlock Text=" · consumida" IsVisible="{Binding IsConsumed}"/></WrapPanel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl><controls:EmptyState IsVisible="{Binding IsNoveltyListEmpty}" Title="Sin novedades" Message="No hay novedades registradas para este período."/></StackPanel></Border>
-    <Border Classes="card"><StackPanel Spacing="8"><TextBlock Classes="h2" Text="Obligaciones de pago"/><ItemsControl ItemsSource="{Binding Obligations}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="pay:PayrollObligation"><WrapPanel><TextBlock Text="{Binding EmployeeName}" Margin="0,0,8,0"/><TextBlock Text="{Binding AmountDue, StringFormat='{}{0:C}'}" Margin="0,0,8,0"/><TextBlock Text="{Binding JournalEntryId, StringFormat='Asiento {0}'}"/></WrapPanel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl><controls:EmptyState IsVisible="{Binding IsObligationListEmpty}" Title="Sin obligaciones" Message="No se encontraron obligaciones del período."/></StackPanel></Border>
-  </StackPanel></ScrollViewer>
+    </Border>
+
+    <!-- Roles del período -->
+    <Border Classes="data-table" IsVisible="{Binding CanReadRuns}">
+      <StackPanel>
+        <Border Classes="report-heading">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section-title" Text="Roles del período" />
+            <TextBlock Classes="section-caption" Text="Seleccione un rol para ver su detalle por empleado." />
+          </StackPanel>
+        </Border>
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <controls:TableViewport MinContentWidth="860">
+            <StackPanel>
+              <Border Classes="table-head">
+                <Grid ColumnDefinitions="80,100,120,*,*,*,140,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                  <TextBlock Text="Período" />
+                  <TextBlock Grid.Column="1" Text="Revisión" />
+                  <TextBlock Grid.Column="2" Text="Empleados" />
+                  <TextBlock Grid.Column="3" Text="Ingresos" TextAlignment="Right" />
+                  <TextBlock Grid.Column="4" Text="Descuentos" TextAlignment="Right" />
+                  <TextBlock Grid.Column="5" Text="Neto a pagar" TextAlignment="Right" />
+                  <TextBlock Grid.Column="6" Text="Estado" />
+                  <TextBlock Grid.Column="7" Width="90" />
+                </Grid>
+              </Border>
+              <StackPanel IsVisible="{Binding IsRunListEmpty}" HorizontalAlignment="Center" Margin="24,28"
+                          Spacing="{StaticResource ErpSpacingSmall}">
+                <icons:FluentIcon Icon="Money" Classes="empty-glyph" />
+                <TextBlock Classes="section-title" Text="Aún no hay roles en este período" TextAlignment="Center" />
+                <TextBlock Classes="section-caption" TextAlignment="Center" TextWrapping="Wrap"
+                           Text="Registre las novedades del mes y pulse «Calcular rol del período»." />
+              </StackPanel>
+              <ItemsControl ItemsSource="{Binding Runs}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="pay:PayrollRun">
+                    <Border Classes="table-row">
+                      <Grid ColumnDefinitions="80,100,120,*,*,*,140,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                        <TextBlock Classes="cell-code" Text="{Binding PeriodText}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Classes="cell" Text="{Binding RevisionText}" />
+                        <TextBlock Grid.Column="2" Classes="cell" Text="{Binding EmployeesText}" />
+                        <TextBlock Grid.Column="3" Classes="cell" TextAlignment="Right" Text="{Binding IncomeTotal, StringFormat='USD {0:N2}'}" />
+                        <TextBlock Grid.Column="4" Classes="cell" TextAlignment="Right" Text="{Binding DeductionTotal, StringFormat='USD {0:N2}'}" />
+                        <TextBlock Grid.Column="5" Classes="cell" TextAlignment="Right" FontWeight="SemiBold" Text="{Binding NetPay, StringFormat='USD {0:N2}'}" />
+                        <Border Grid.Column="6" Classes="status-pill" Classes.positive="{Binding IsPosted}" Classes.warning="{Binding !IsPosted}">
+                          <StackPanel Orientation="Horizontal" Spacing="5">
+                            <Ellipse />
+                            <TextBlock Text="{Binding StatusText}" />
+                          </StackPanel>
+                        </Border>
+                        <Button Grid.Column="7" Width="90" Classes="row-action" Content="Ver detalle" CommandParameter="{Binding}"
+                                Command="{Binding $parent[UserControl].((vm:PayrollViewModel)DataContext).SelectRunCommand}" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </controls:TableViewport>
+        </ScrollViewer>
+      </StackPanel>
+    </Border>
+
+    <!-- Detalle del rol seleccionado -->
+    <Border Classes="form-card" IsVisible="{Binding HasSelectedRun}">
+      <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+        <DockPanel>
+          <Border DockPanel.Dock="Right" Classes="status-pill" VerticalAlignment="Top"
+                  Classes.positive="{Binding SelectedRun.IsPosted, FallbackValue=False}"
+                  Classes.warning="{Binding !SelectedRun.IsPosted, FallbackValue=False}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <Ellipse />
+              <TextBlock Text="{Binding SelectedRun.StatusText, FallbackValue=''}" />
+            </StackPanel>
+          </Border>
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section-title" Text="{Binding SelectedRun.PeriodText, StringFormat='Rol de pagos de {0}', FallbackValue=''}" />
+            <TextBlock Classes="section-caption" Text="{Binding SelectedRun.AccountingDate, StringFormat='Fecha contable: {0:dd/MM/yyyy}', FallbackValue=''}" />
+          </StackPanel>
+        </DockPanel>
+
+        <UniformGrid Columns="4" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section-caption" Text="Ingresos" />
+            <TextBlock Classes="section-title" Text="{Binding SelectedRun.IncomeTotal, StringFormat='USD {0:N2}', FallbackValue=''}" />
+          </StackPanel>
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section-caption" Text="Descuentos" />
+            <TextBlock Classes="section-title" Text="{Binding SelectedRun.DeductionTotal, StringFormat='USD {0:N2}', FallbackValue=''}" />
+          </StackPanel>
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section-caption" Text="Provisiones del empleador" />
+            <TextBlock Classes="section-title" Text="{Binding SelectedRun.ProvisionTotal, StringFormat='USD {0:N2}', FallbackValue=''}" />
+          </StackPanel>
+          <StackPanel Spacing="2">
+            <TextBlock Classes="section-caption" Text="Neto a pagar" />
+            <TextBlock Classes="section-title" Text="{Binding SelectedRun.NetPay, StringFormat='USD {0:N2}', FallbackValue=''}" />
+          </StackPanel>
+        </UniformGrid>
+
+        <TextBlock Classes="section-caption" TextWrapping="Wrap" IsVisible="{Binding SelectedRun.IsPosted, FallbackValue=False}"
+                   Text="El asiento de este rol está registrado en el libro diario." />
+
+        <StackPanel Spacing="{StaticResource ErpSpacingSmall}" IsVisible="{Binding CanPostSelected}">
+          <Button Classes="primary" HorizontalAlignment="Left" Click="ConfirmPost" IsEnabled="{Binding !IsBusy}">
+            <StackPanel Classes="button-content">
+              <icons:FluentIcon Icon="CheckmarkCircle" />
+              <TextBlock Text="Contabilizar rol" />
+            </StackPanel>
+          </Button>
+          <Border Classes="hint-box" IsVisible="{Binding ConfirmPost}">
+            <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
+              <TextBlock TextWrapping="Wrap"
+                         Text="Se creará el asiento de nómina en el libro diario. Después, los cambios se hacen con una corrección del rol." />
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}">
+                <Button Classes="primary" Content="Confirmar contabilización" Command="{Binding PostCommand}" IsEnabled="{Binding !IsBusy}" />
+                <Button Classes="secondary" Content="Cancelar" Click="CancelPost" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <ItemsControl ItemsSource="{Binding SelectedRun.Employees, FallbackValue={x:Null}}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Spacing="{StaticResource ErpSpacingMedium}" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="pay:PayrollSlip">
+              <Border Classes="data-table">
+                <StackPanel>
+                  <Border Classes="report-heading">
+                    <DockPanel>
+                      <TextBlock DockPanel.Dock="Right" Classes="section-title" VerticalAlignment="Center"
+                                 Text="{Binding NetPay, StringFormat='Neto: USD {0:N2}'}" />
+                      <StackPanel Spacing="2">
+                        <TextBlock Classes="section-title" Text="{Binding EmployeeName}" />
+                        <TextBlock Classes="section-caption" Text="{Binding Identification, StringFormat='Cédula {0}'}" />
+                      </StackPanel>
+                    </DockPanel>
+                  </Border>
+                  <Border Classes="table-head">
+                    <Grid ColumnDefinitions="*,110,90,120" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                      <TextBlock Text="Concepto" />
+                      <TextBlock Grid.Column="1" Text="Tipo" />
+                      <TextBlock Grid.Column="2" Text="Cantidad" TextAlignment="Right" />
+                      <TextBlock Grid.Column="3" Text="Importe" TextAlignment="Right" />
+                    </Grid>
+                  </Border>
+                  <ItemsControl ItemsSource="{Binding OrderedLines}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="pay:PayrollLine">
+                        <Border Classes="table-row">
+                          <Grid ColumnDefinitions="*,110,90,120" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                            <TextBlock Classes="cell" Text="{Binding Description}" ToolTip.Tip="{Binding Description}" />
+                            <TextBlock Grid.Column="1" Classes="cell" Text="{Binding KindText}" />
+                            <TextBlock Grid.Column="2" Classes="cell" TextAlignment="Right" Text="{Binding Quantity, StringFormat='{}{0:N2}'}" />
+                            <TextBlock Grid.Column="3" Classes="cell" TextAlignment="Right" Text="{Binding Amount, StringFormat='USD {0:N2}'}" />
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
+
+    <!-- Novedades del período -->
+    <Border Classes="form-card" IsVisible="{Binding CanRegisterNovelty}">
+      <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+        <StackPanel Spacing="2">
+          <TextBlock Classes="section-title" Text="Registrar novedad" />
+          <TextBlock Classes="section-caption" TextWrapping="Wrap"
+                     Text="{Binding PeriodLabel, StringFormat='Se aplicará al rol de {0}. Deje el importe vacío para calcularlo con el parámetro vigente.'}" />
+        </StackPanel>
+        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}" RowSpacing="{StaticResource ErpSpacingSmall}">
+          <controls:FormField Label="Empleado" ErrorMessage="{Binding EmployeeError}">
+            <controls:FormField.FieldContent>
+              <ComboBox ItemsSource="{Binding ActiveEmployees}" SelectedItem="{Binding SelectedEmployee}" HorizontalAlignment="Stretch"
+                        PlaceholderText="Seleccione el empleado" AutomationProperties.Name="Empleado">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="pay:PayrollEmployee"><TextBlock Text="{Binding FullName}" /></DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Grid.Column="1" Label="Concepto" ErrorMessage="{Binding ConceptError}">
+            <controls:FormField.FieldContent>
+              <ComboBox ItemsSource="{Binding Concepts}" SelectedItem="{Binding SelectedConcept}" HorizontalAlignment="Stretch"
+                        PlaceholderText="Seleccione el concepto" AutomationProperties.Name="Concepto">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="pay:PayrollConcept"><TextBlock Text="{Binding Name}" /></DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Grid.Row="1" Label="Cantidad" Hint="Horas, días o unidades" ErrorMessage="{Binding QuantityError}">
+            <controls:FormField.FieldContent>
+              <NumericUpDown Value="{Binding NoveltyQuantity}" Minimum="0" Increment="1" FormatString="N2" HorizontalAlignment="Stretch"
+                             AutomationProperties.Name="Cantidad" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Grid.Row="1" Grid.Column="1" Label="Importe en USD (opcional)" ErrorMessage="{Binding AmountError}">
+            <controls:FormField.FieldContent>
+              <NumericUpDown Value="{Binding NoveltyAmount}" Increment="1" FormatString="N2" HorizontalAlignment="Stretch"
+                             PlaceholderText="Se calcula" AutomationProperties.Name="Importe en dólares" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+          <controls:FormField Grid.Row="2" Grid.ColumnSpan="2" Label="Documento de respaldo" ErrorMessage="{Binding SupportError}">
+            <controls:FormField.FieldContent>
+              <TextBox Text="{Binding SupportReference}" MaxLength="300" PlaceholderText="Por ejemplo: Hoja de horas de diciembre"
+                       AutomationProperties.Name="Documento de respaldo" />
+            </controls:FormField.FieldContent>
+          </controls:FormField>
+        </Grid>
+        <Button Classes="primary" HorizontalAlignment="Left" Command="{Binding PrepareNoveltyCommand}" IsEnabled="{Binding !IsBusy}"
+                IsVisible="{Binding !ConfirmNovelty}" IsDefault="{Binding !ConfirmNovelty}">
+          <StackPanel Classes="button-content">
+            <icons:FluentIcon Icon="Add" />
+            <TextBlock Text="Registrar novedad" />
+          </StackPanel>
+        </Button>
+        <Border Classes="hint-box" IsVisible="{Binding ConfirmNovelty}">
+          <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
+            <TextBlock TextWrapping="Wrap"
+                       Text="{Binding SelectedEmployee.FullName, StringFormat='Se registrará la novedad para {0}. Verifique los datos y el documento de respaldo.', FallbackValue=''}" />
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource ErpSpacingSmall}">
+              <Button Classes="primary" Content="Confirmar novedad" Command="{Binding CreateNoveltyCommand}" IsEnabled="{Binding !IsBusy}"
+                      IsDefault="{Binding ConfirmNovelty}" />
+              <Button Classes="secondary" Content="Cancelar" Command="{Binding CancelNoveltyCommand}" IsCancel="{Binding ConfirmNovelty}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Border>
+
+    <StackPanel Spacing="{StaticResource ErpSpacingSmall}" IsVisible="{Binding CanReadNovelties}">
+      <Border Classes="data-table">
+        <StackPanel>
+          <Border Classes="report-heading">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="section-title" Text="Novedades del período" />
+              <TextBlock Classes="section-caption" Text="Cada novedad se aplica una vez, en el primer rol que se calcula después de registrarla." />
+            </StackPanel>
+          </Border>
+          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+            <controls:TableViewport MinContentWidth="860">
+              <StackPanel>
+                <Border Classes="table-head">
+                  <Grid ColumnDefinitions="1.3*,1.4*,80,110,*,150" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                    <TextBlock Text="Empleado" />
+                    <TextBlock Grid.Column="1" Text="Concepto" />
+                    <TextBlock Grid.Column="2" Text="Cantidad" TextAlignment="Right" />
+                    <TextBlock Grid.Column="3" Text="Importe" TextAlignment="Right" />
+                    <TextBlock Grid.Column="4" Text="Respaldo" />
+                    <TextBlock Grid.Column="5" Text="Estado" />
+                  </Grid>
+                </Border>
+                <StackPanel IsVisible="{Binding IsNoveltyListEmpty}" HorizontalAlignment="Center" Margin="24,28"
+                            Spacing="{StaticResource ErpSpacingSmall}">
+                  <icons:FluentIcon Icon="DocumentAdd" Classes="empty-glyph" />
+                  <TextBlock Classes="section-title" Text="Aún no hay novedades en este período" TextAlignment="Center" />
+                  <TextBlock Classes="section-caption" TextAlignment="Center" TextWrapping="Wrap"
+                             Text="Registre la primera con el formulario, por ejemplo las horas extra del mes." />
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding NoveltiesPage.Items}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="pay:PayrollNovelty">
+                      <Border Classes="table-row">
+                        <Grid ColumnDefinitions="1.3*,1.4*,80,110,*,150" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                          <TextBlock Classes="cell" Text="{Binding EmployeeName}" ToolTip.Tip="{Binding EmployeeName}" />
+                          <TextBlock Grid.Column="1" Classes="cell" Text="{Binding ConceptName}" ToolTip.Tip="{Binding ConceptName}" />
+                          <TextBlock Grid.Column="2" Classes="cell" TextAlignment="Right" Text="{Binding Quantity, StringFormat='{}{0:N2}'}" />
+                          <TextBlock Grid.Column="3" Classes="cell" TextAlignment="Right" Text="{Binding AmountText}" />
+                          <TextBlock Grid.Column="4" Classes="cell" Text="{Binding SupportReference}" ToolTip.Tip="{Binding SupportReference}" />
+                          <Border Grid.Column="5" Classes="status-pill" Classes.positive="{Binding IsConsumed}" Classes.warning="{Binding !IsConsumed}">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                              <Ellipse />
+                              <TextBlock Text="{Binding StatusText}" />
+                            </StackPanel>
+                          </Border>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </controls:TableViewport>
+          </ScrollViewer>
+        </StackPanel>
+      </Border>
+      <DockPanel>
+        <controls:PaginationBar DockPanel.Dock="Right" CurrentPage="{Binding NoveltiesPage.Page}" TotalPages="{Binding NoveltiesPage.TotalPages}"
+                                CanGoPrevious="{Binding NoveltiesPage.CanGoPrevious}" CanGoNext="{Binding NoveltiesPage.CanGoNext}"
+                                PreviousCommand="{Binding NoveltiesPage.PreviousCommand}" NextCommand="{Binding NoveltiesPage.NextCommand}" />
+        <TextBlock Classes="count-caption" Text="{Binding Novelties.Count, StringFormat='{}{0:N0} novedades'}" />
+      </DockPanel>
+    </StackPanel>
+
+    <!-- Empleados -->
+    <StackPanel Spacing="{StaticResource ErpSpacingSmall}" IsVisible="{Binding CanReadEmployees}">
+      <Border Classes="data-table">
+        <StackPanel>
+          <Border Classes="report-heading">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="section-title" Text="Empleados" />
+              <TextBlock Classes="section-caption" Text="Solo los empleados activos entran en el rol del mes." />
+            </StackPanel>
+          </Border>
+          <StackPanel Margin="16" Spacing="{StaticResource ErpSpacingSmall}" IsVisible="{Binding CanManageEmployees}">
+            <TextBlock Classes="section-title" Text="Registrar empleado" />
+            <WrapPanel ItemSpacing="{StaticResource ErpSpacingSmall}" LineSpacing="{StaticResource ErpSpacingSmall}">
+              <TextBox Width="180" Text="{Binding EmployeeIdentification}" PlaceholderText="Cédula (10 dígitos)" />
+              <TextBox Width="240" Text="{Binding EmployeeFullName}" PlaceholderText="Nombres y apellidos" />
+              <TextBox Width="200" Text="{Binding EmployeePosition}" PlaceholderText="Cargo" />
+              <DatePicker SelectedDate="{Binding EmployeeHireDate}" />
+              <NumericUpDown Width="150" Minimum="0" Value="{Binding EmployeeMonthlySalary}" />
+              <Button Classes="primary" Content="Registrar empleado" Command="{Binding CreateEmployeeCommand}"
+                      IsEnabled="{Binding !IsBusy}" />
+            </WrapPanel>
+          </StackPanel>
+          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+            <controls:TableViewport MinContentWidth="820">
+              <StackPanel>
+                <Border Classes="table-head">
+                  <Grid ColumnDefinitions="*,120,*,100,120,100" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                    <TextBlock Text="Empleado" />
+                    <TextBlock Grid.Column="1" Text="Cédula" />
+                    <TextBlock Grid.Column="2" Text="Cargo" />
+                    <TextBlock Grid.Column="3" Text="Ingreso" />
+                    <TextBlock Grid.Column="4" Text="Sueldo mensual" TextAlignment="Right" />
+                    <TextBlock Grid.Column="5" Text="Estado" />
+                  </Grid>
+                </Border>
+                <StackPanel IsVisible="{Binding IsEmployeeListEmpty}" HorizontalAlignment="Center" Margin="24,28"
+                            Spacing="{StaticResource ErpSpacingSmall}">
+                  <icons:FluentIcon Icon="People" Classes="empty-glyph" />
+                  <TextBlock Classes="section-title" Text="Aún no hay empleados registrados" TextAlignment="Center" />
+                  <TextBlock Classes="section-caption" TextAlignment="Center" TextWrapping="Wrap"
+                             Text="Pida al administrador que registre a los empleados con su sueldo y fecha de ingreso." />
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding EmployeesPage.Items}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="pay:PayrollEmployee">
+                      <Border Classes="table-row">
+                        <Grid ColumnDefinitions="*,120,*,100,120,100" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                          <TextBlock Classes="cell" Text="{Binding FullName}" ToolTip.Tip="{Binding FullName}" />
+                          <TextBlock Grid.Column="1" Classes="cell-code" Text="{Binding Identification}" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="2" Classes="cell" Text="{Binding Position}" ToolTip.Tip="{Binding Position}" />
+                          <TextBlock Grid.Column="3" Classes="cell" Text="{Binding HireDate, StringFormat='{}{0:dd/MM/yyyy}'}" />
+                          <TextBlock Grid.Column="4" Classes="cell" TextAlignment="Right" Text="{Binding MonthlySalary, StringFormat='USD {0:N2}'}" />
+                          <Border Grid.Column="5" Classes="status-pill" Classes.positive="{Binding IsActive}">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                              <Ellipse />
+                              <TextBlock Text="{Binding StatusText}" />
+                            </StackPanel>
+                          </Border>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </controls:TableViewport>
+          </ScrollViewer>
+        </StackPanel>
+      </Border>
+      <DockPanel>
+        <controls:PaginationBar DockPanel.Dock="Right" CurrentPage="{Binding EmployeesPage.Page}" TotalPages="{Binding EmployeesPage.TotalPages}"
+                                CanGoPrevious="{Binding EmployeesPage.CanGoPrevious}" CanGoNext="{Binding EmployeesPage.CanGoNext}"
+                                PreviousCommand="{Binding EmployeesPage.PreviousCommand}" NextCommand="{Binding EmployeesPage.NextCommand}" />
+        <TextBlock Classes="count-caption" Text="{Binding Employees.Count, StringFormat='{}{0:N0} empleados'}" />
+      </DockPanel>
+    </StackPanel>
+
+    <!-- Obligaciones de pago -->
+    <StackPanel Spacing="{StaticResource ErpSpacingSmall}" IsVisible="{Binding CanReadObligations}">
+      <Border Classes="data-table">
+        <StackPanel>
+          <Border Classes="report-heading">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="section-title" Text="Obligaciones de pago" />
+              <TextBlock Classes="section-caption" Text="Neto por pagar a cada empleado según el rol contabilizado del período." />
+            </StackPanel>
+          </Border>
+          <Border Classes="table-head">
+            <Grid ColumnDefinitions="*,140,140" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+              <TextBlock Text="Empleado" />
+              <TextBlock Grid.Column="1" Text="Cédula" />
+              <TextBlock Grid.Column="2" Text="Por pagar" TextAlignment="Right" />
+            </Grid>
+          </Border>
+          <TextBlock Classes="section-caption" Margin="16,12" TextWrapping="Wrap" IsVisible="{Binding IsObligationListEmpty}"
+                     Text="No hay pagos pendientes. Aparecen aquí cuando se contabiliza el rol del período." />
+          <ItemsControl ItemsSource="{Binding ObligationsPage.Items}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="pay:PayrollObligation">
+                <Border Classes="table-row">
+                  <Grid ColumnDefinitions="*,140,140" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                    <TextBlock Classes="cell" Text="{Binding EmployeeName}" ToolTip.Tip="{Binding EmployeeName}" />
+                    <TextBlock Grid.Column="1" Classes="cell-code" Text="{Binding Identification}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Classes="cell" TextAlignment="Right" Text="{Binding AmountDue, StringFormat='USD {0:N2}'}" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+      <controls:PaginationBar HorizontalAlignment="Right" CurrentPage="{Binding ObligationsPage.Page}" TotalPages="{Binding ObligationsPage.TotalPages}"
+                              CanGoPrevious="{Binding ObligationsPage.CanGoPrevious}" CanGoNext="{Binding ObligationsPage.CanGoNext}"
+                              PreviousCommand="{Binding ObligationsPage.PreviousCommand}" NextCommand="{Binding ObligationsPage.NextCommand}" />
+    </StackPanel>
+  </StackPanel>
 </UserControl>

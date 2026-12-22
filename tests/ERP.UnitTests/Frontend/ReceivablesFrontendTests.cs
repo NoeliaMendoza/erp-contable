@@ -134,7 +134,7 @@ public sealed class ReceivablesFrontendTests
 
         vm.StartCollectionCommand.Execute(vm.Items[0]);
         Assert.Equal("Cobrar 001-001-000000045", vm.CollectTitle);
-        Assert.Equal("120.00", vm.AmountText);
+        Assert.Equal("120,00", vm.AmountText);
         Assert.Equal(BankId, vm.SelectedBank?.Id);
 
         vm.AmountText = "50";
@@ -166,12 +166,49 @@ public sealed class ReceivablesFrontendTests
         Assert.Equal("El cobro no puede superar el saldo de USD 120,00.", vm.AmountError);
         Assert.Equal("Ingrese la referencia del depósito o transferencia.", vm.ReferenceError);
 
-        vm.AmountText = "10,5";
+        vm.AmountText = "10,555";
         vm.Reference = "DEP-1";
         await vm.CollectCommand.ExecuteAsync(null);
-        Assert.Equal("Ingrese un valor mayor a cero, con punto decimal y hasta dos decimales.", vm.AmountError);
+        Assert.Equal("Ingrese un valor mayor a cero, con hasta dos decimales, por ejemplo 74,35.", vm.AmountError);
         Assert.Null(vm.ReferenceError);
         Assert.DoesNotContain(backend.Requests, r => r.Method == HttpMethod.Post);
+    }
+
+    [Fact]
+    public async Task Acepta_coma_decimal_y_borra_el_error_al_corregir_el_monto()
+    {
+        var (vm, backend) = Create();
+        await vm.LoadCommand.ExecuteAsync(null);
+        vm.SelectedCustomer = vm.Customers.Single(c => c.Id == CustomerId);
+        await vm.LoadStatementCommand.ExecuteAsync(null);
+        vm.StartCollectionCommand.Execute(vm.Items[0]);
+
+        vm.AmountText = "abc";
+        vm.Reference = "DEP-104518";
+        await vm.CollectCommand.ExecuteAsync(null);
+        Assert.NotNull(vm.AmountError);
+
+        vm.AmountText = "50,25";
+        Assert.Null(vm.AmountError);
+        vm.CollectionDate = new DateTime(2026, 12, 10);
+        await vm.CollectCommand.ExecuteAsync(null);
+
+        Assert.Null(vm.ErrorMessage);
+        var sent = backend.Requests.Single(r => r.Url.EndsWith("/collections", StringComparison.Ordinal));
+        Assert.Contains("\"amount\":50.25", sent.Body, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("74,35", true, 74.35)]
+    [InlineData("74.35", true, 74.35)]
+    [InlineData(" 10 ", true, 10)]
+    [InlineData("1.234,50", false, 0)]
+    [InlineData("", false, 0)]
+    [InlineData("-5", false, 0)]
+    public void Lee_montos_con_coma_o_punto_sin_separador_de_miles(string text, bool valid, double expected)
+    {
+        Assert.Equal(valid, ReceivablesViewModel.TryParseAmount(text, out var amount));
+        Assert.Equal((decimal)expected, amount);
     }
 
     [Fact]
