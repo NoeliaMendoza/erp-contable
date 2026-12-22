@@ -182,14 +182,17 @@ public sealed partial class MembershipRolesViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private Task AssignRoleAsync()
+    private async Task AssignRoleAsync()
     {
-        if (SelectedUser is null || SelectedRole is null) return;
-        var ids = SelectedUser.RoleIds.Append(SelectedRole.Id).Distinct().ToArray();
-        await _api.AssignUserRolesAsync(SelectedUser.MembershipId, ids);
-        var updated = SelectedUser with { RoleIds = ids };
-        Users[Users.IndexOf(SelectedUser)] = updated;
-        SelectedUser = updated;
-        SuccessMessage = $"Rol {SelectedRole.Name} asignado a {SelectedUser.DisplayName} ({SelectedUser.Email}).";
-    });
+        await RunAsync(async () =>
+        {
+            if (SelectedUser is null || SelectedRole is null) return;
+            var ids = SelectedUser.RoleIds.Append(SelectedRole.Id).Distinct().ToArray();
+            await _api.AssignUserRolesAsync(SelectedUser.MembershipId, ids);
+            var updated = SelectedUser with { RoleIds = ids };
+            Users[Users.IndexOf(SelectedUser)] = updated;
+            SelectedUser = updated;
+            SuccessMessage = $"Rol {SelectedRole.Name} asignado a {SelectedUser.DisplayName} ({SelectedUser.Email}).";
+        });
+    }
 }
