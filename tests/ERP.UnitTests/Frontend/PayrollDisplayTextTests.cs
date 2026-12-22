@@ -15,7 +15,8 @@ public sealed class PayrollDisplayTextTests
             DateTimeOffset.UtcNow, null, null, 0m, 0m, 0m, 0m, []);
 
         Assert.Equal(expected, run.StatusText);
-        Assert.Equal("12/2026 · revisión 1", run.PeriodText);
+        Assert.Equal("12/2026", run.PeriodText);
+        Assert.Equal("Revisión 1", run.RevisionText);
     }
 
     [Theory]

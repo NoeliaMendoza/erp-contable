@@ -150,6 +150,15 @@ public sealed class ErpApiClient(HttpClient http)
         throw await ToExceptionAsync(response, ct);
     }
 
+    /// <summary>Títulos genéricos en inglés que ASP.NET Core agrega solo; no se muestran al usuario.</summary>
+    private static readonly HashSet<string> DefaultEnglishTitles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Bad Request", "Unauthorized", "Forbidden", "Not Found", "Method Not Allowed", "Not Acceptable",
+        "Request Timeout", "Conflict", "Gone", "Precondition Failed", "Unsupported Media Type",
+        "Unprocessable Entity", "Too Many Requests", "Internal Server Error", "Service Unavailable",
+        "An error occurred while processing your request.", "One or more validation errors occurred.",
+    };
+
     internal static async Task<ApiException> ToExceptionAsync(HttpResponseMessage response, CancellationToken ct)
     {
         ProblemDetailsModel? problem = null;
@@ -172,7 +181,12 @@ public sealed class ErpApiClient(HttpClient http)
             HttpStatusCode.NotFound => problem?.Detail ?? "El recurso no existe o no pertenece a la empresa activa.",
             HttpStatusCode.BadRequest when problem?.Errors is { Count: > 0 } errors =>
                 string.Join(Environment.NewLine, errors.SelectMany(e => e.Value)),
-            _ => problem?.Detail ?? problem?.Title ?? $"Error del servidor ({(int)response.StatusCode}).",
+            _ when problem?.Detail is { Length: > 0 } detail => detail,
+            _ when problem?.Title is { Length: > 0 } title && !DefaultEnglishTitles.Contains(title) => title,
+            // Sin detalle del servidor, un mensaje entendible y sin códigos HTTP.
+            _ when (int)response.StatusCode >= 500 =>
+                "El servidor no pudo completar la operación. Intente de nuevo en unos minutos; si continúa, avise al administrador.",
+            _ => "No se pudo completar la operación. Revise los datos e intente de nuevo.",
         };
 
         return new ApiException(response.StatusCode, message, problem);

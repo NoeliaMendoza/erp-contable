@@ -3,62 +3,103 @@
              xmlns:vm="using:ERP.Frontend.Modules.Platform.ViewModels"
              xmlns:api="using:ERP.Frontend.Shared.Api"
              xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             xmlns:icons="using:FluentIcons.Avalonia"
              x:Class="ERP.Frontend.Modules.Platform.Views.BranchesView"
              x:DataType="vm:BranchesViewModel">
-  <StackPanel Spacing="16">
-    <TextBlock Classes="h1" Text="Sucursales" />
+  <StackPanel Spacing="{StaticResource ErpSpacingLarge}">
+    <TextBlock Classes="page-lead" TextWrapping="Wrap"
+               Text="Locales de la empresa. Cada sucursal puede tener sus propias bodegas y establecimientos para facturar." />
+
     <controls:FeedbackBar IsBusy="{Binding IsBusy}"
                           ErrorMessage="{Binding ErrorMessage}"
                           SuccessMessage="{Binding SuccessMessage}"
                           RetryCommand="{Binding LoadCommand}" />
+    <TextBlock Classes="section-caption" TextWrapping="Wrap" Text="{Binding Live.ConnectionWarning}"
+               IsVisible="{Binding Live.ConnectionWarning, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
-    <Border Classes="card" IsVisible="{Binding CanManage}">
-      <StackPanel Spacing="8">
-        <TextBlock Classes="h2" Text="Nueva sucursal" />
-        <Grid ColumnDefinitions="140,*,200" ColumnSpacing="12">
+    <Border Classes="form-card" IsVisible="{Binding CanManage}">
+      <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+        <StackPanel Spacing="2">
+          <TextBlock Classes="section-title" Text="Nueva sucursal" />
+          <TextBlock Classes="section-caption" TextWrapping="Wrap"
+                     Text="El código es corto y único, por ejemplo SUC-02. Solo admite letras, números y guiones." />
+        </StackPanel>
+        <Grid ColumnDefinitions="160,*,220" ColumnSpacing="{StaticResource ErpSpacingMedium}">
           <controls:FormField Grid.Column="0" Label="Código" ErrorMessage="{Binding NewCodeError}">
             <controls:FormField.FieldContent>
-              <TextBox Text="{Binding NewCode}" AutomationProperties.Name="Código" />
+              <TextBox Text="{Binding NewCode}" MaxLength="20" PlaceholderText="SUC-02" AutomationProperties.Name="Código" />
             </controls:FormField.FieldContent>
           </controls:FormField>
           <controls:FormField Grid.Column="1" Label="Nombre" ErrorMessage="{Binding NewNameError}">
             <controls:FormField.FieldContent>
-              <TextBox Text="{Binding NewName}" AutomationProperties.Name="Nombre" />
+              <TextBox Text="{Binding NewName}" MaxLength="200" PlaceholderText="Por ejemplo: Sucursal Avenida Quito"
+                       AutomationProperties.Name="Nombre" />
             </controls:FormField.FieldContent>
           </controls:FormField>
-          <controls:FormField Grid.Column="2" Label="Ciudad" Hint="Opcional">
+          <controls:FormField Grid.Column="2" Label="Ciudad (opcional)">
             <controls:FormField.FieldContent>
-              <TextBox Text="{Binding NewCity}" AutomationProperties.Name="Ciudad" />
+              <TextBox Text="{Binding NewCity}" MaxLength="100" AutomationProperties.Name="Ciudad" />
             </controls:FormField.FieldContent>
           </controls:FormField>
         </Grid>
-        <Button Classes="primary" Content="Crear" Command="{Binding CreateCommand}" HorizontalAlignment="Left" />
+        <Button Classes="primary" HorizontalAlignment="Left" Command="{Binding CreateCommand}" IsEnabled="{Binding !IsBusy}">
+          <StackPanel Classes="button-content">
+            <icons:FluentIcon Icon="Add" />
+            <TextBlock Text="Crear sucursal" />
+          </StackPanel>
+        </Button>
       </StackPanel>
     </Border>
 
-    <Border Classes="card">
-      <StackPanel Spacing="12">
-        <ItemsControl ItemsSource="{Binding BranchesPage.Items}" IsVisible="{Binding HasBranches}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="api:Branch">
-              <Grid ColumnDefinitions="120,*,120,120" Margin="0,4">
-                <TextBlock Grid.Column="0" FontWeight="SemiBold" Text="{Binding Code}" />
-                <TextBlock Grid.Column="1" Text="{Binding Name}" />
-                <TextBlock Grid.Column="2" Classes="muted" Text="{Binding IsActive}" />
-                <Button Grid.Column="3" Content="Cambiar estado"
-                        Command="{Binding $parent[UserControl].DataContext.ToggleStatusCommand}"
-                        CommandParameter="{Binding}" IsVisible="{Binding $parent[UserControl].DataContext.CanManage}" />
-              </Grid>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <controls:PaginationBar HorizontalAlignment="Right" CurrentPage="{Binding BranchesPage.Page}" TotalPages="{Binding BranchesPage.TotalPages}"
+    <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
+      <Border Classes="data-table">
+        <StackPanel>
+          <Border Classes="table-head">
+            <Grid ColumnDefinitions="120,*,180,120,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+              <TextBlock Text="Código" />
+              <TextBlock Grid.Column="1" Text="Nombre" />
+              <TextBlock Grid.Column="2" Text="Ciudad" />
+              <TextBlock Grid.Column="3" Text="Estado" />
+              <TextBlock Grid.Column="4" Width="110" Text="Acciones" TextAlignment="Right" IsVisible="{Binding CanManage}" />
+            </Grid>
+          </Border>
+          <StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" Margin="24,28"
+                      Spacing="{StaticResource ErpSpacingSmall}">
+            <icons:FluentIcon Icon="Building" Classes="empty-glyph" />
+            <TextBlock Classes="section-title" Text="Aún no hay sucursales" TextAlignment="Center" />
+            <TextBlock Classes="section-caption" TextAlignment="Center" Text="Registre la primera con el formulario." />
+          </StackPanel>
+          <ItemsControl ItemsSource="{Binding BranchesPage.Items}" IsVisible="{Binding HasBranches}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="api:Branch">
+                <Border Classes="table-row">
+                  <Grid ColumnDefinitions="120,*,180,120,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                    <TextBlock Classes="cell-code" Text="{Binding Code}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Classes="cell" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" />
+                    <TextBlock Grid.Column="2" Classes="cell" Text="{Binding CityText}" />
+                    <Border Grid.Column="3" Classes="status-pill" Classes.positive="{Binding IsActive}">
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <Ellipse />
+                        <TextBlock Text="{Binding StatusText}" />
+                      </StackPanel>
+                    </Border>
+                    <Button Grid.Column="4" Width="110" Classes="row-action neutral" HorizontalAlignment="Right"
+                            Content="{Binding ActionText}" CommandParameter="{Binding}"
+                            Command="{Binding $parent[UserControl].((vm:BranchesViewModel)DataContext).ToggleStatusCommand}"
+                            IsVisible="{Binding $parent[UserControl].((vm:BranchesViewModel)DataContext).CanManage}" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+      <DockPanel>
+        <controls:PaginationBar DockPanel.Dock="Right" CurrentPage="{Binding BranchesPage.Page}" TotalPages="{Binding BranchesPage.TotalPages}"
                                 CanGoPrevious="{Binding BranchesPage.CanGoPrevious}" CanGoNext="{Binding BranchesPage.CanGoNext}"
                                 PreviousCommand="{Binding BranchesPage.PreviousCommand}" NextCommand="{Binding BranchesPage.NextCommand}" />
-        <controls:EmptyState Title="No hay sucursales"
-                             Message="Registre la primera sucursal o cambie el texto de búsqueda."
-                             IsVisible="{Binding IsEmpty}" />
-      </StackPanel>
-    </Border>
+        <TextBlock Classes="count-caption" Text="{Binding Branches.Count, StringFormat='{}{0:N0} sucursales'}" />
+      </DockPanel>
+    </StackPanel>
   </StackPanel>
 </UserControl>
