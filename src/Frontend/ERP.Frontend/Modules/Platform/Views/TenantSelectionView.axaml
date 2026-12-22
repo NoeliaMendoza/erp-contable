@@ -56,7 +56,7 @@
       <StackPanel MaxWidth="{StaticResource TenantPanelWidth}" Spacing="{StaticResource ErpSpacingSection}">
         <ui:OrvixLogo Height="{StaticResource ErpLogoHeight}" />
         <StackPanel Spacing="{StaticResource ErpSpacingTiny}">
-          <TextBlock IsVisible="{Binding HasCompanies}" Text="Elige una empresa"
+          <TextBlock IsVisible="{Binding HasCompanies}" Text="Seleccione una empresa"
                      FontSize="{StaticResource ErpFontSizeHero}" FontWeight="SemiBold" TextWrapping="Wrap" />
           <TextBlock IsVisible="{Binding !HasCompanies}" Text="Sin acceso a empresas"
                      FontSize="{StaticResource ErpFontSizeHero}" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -64,7 +64,7 @@
         </StackPanel>
 
         <TextBlock IsVisible="{Binding !HasCompanies}" Classes="muted" TextWrapping="Wrap"
-                   Text="Tu cuenta aún no tiene acceso a una empresa. Pide a un administrador que te asigne una." />
+                   Text="Su cuenta aún no tiene acceso a una empresa. Pida al administrador que le asigne una." />
 
         <ListBox Classes="company-list" ItemsSource="{Binding Memberships}" SelectedItem="{Binding Selected, Mode=TwoWay}"
                  MaxHeight="{StaticResource TenantListHeight}" IsVisible="{Binding HasCompanies}"
