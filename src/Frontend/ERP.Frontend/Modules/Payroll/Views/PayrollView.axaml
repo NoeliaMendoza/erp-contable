@@ -363,6 +363,18 @@
               <TextBlock Classes="section-caption" Text="Solo los empleados activos entran en el rol del mes." />
             </StackPanel>
           </Border>
+          <StackPanel Margin="16" Spacing="{StaticResource ErpSpacingSmall}" IsVisible="{Binding CanManageEmployees}">
+            <TextBlock Classes="section-title" Text="Registrar empleado" />
+            <WrapPanel ItemSpacing="{StaticResource ErpSpacingSmall}" LineSpacing="{StaticResource ErpSpacingSmall}">
+              <TextBox Width="180" Text="{Binding EmployeeIdentification}" PlaceholderText="Cédula (10 dígitos)" />
+              <TextBox Width="240" Text="{Binding EmployeeFullName}" PlaceholderText="Nombres y apellidos" />
+              <TextBox Width="200" Text="{Binding EmployeePosition}" PlaceholderText="Cargo" />
+              <DatePicker SelectedDate="{Binding EmployeeHireDate}" />
+              <NumericUpDown Width="150" Minimum="0" Value="{Binding EmployeeMonthlySalary}" />
+              <Button Classes="primary" Content="Registrar empleado" Command="{Binding CreateEmployeeCommand}"
+                      IsEnabled="{Binding !IsBusy}" />
+            </WrapPanel>
+          </StackPanel>
           <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
             <controls:TableViewport MinContentWidth="820">
               <StackPanel>

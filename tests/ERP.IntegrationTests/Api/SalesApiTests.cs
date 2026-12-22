@@ -1007,6 +1007,19 @@ public sealed class SalesApiTests(PostgresFixture db)
             Assert.Equal("001", sale.EmissionPointCode);
         });
 
+        var simulated = await andina.GetFromJsonAsync<PagedResult<SimulatedInvoiceSummary>>(
+            "/api/v1/sales/simulated-invoices?page=1&pageSize=100", Ct);
+        Assert.All(sales, sale => Assert.Contains(simulated!.Items, item => item.SaleId == sale.Id
+            && item.AccessKey == sale.AccessKey && item.SchemaVersion == "2.1.0"));
+        var detail = await andina.GetFromJsonAsync<SimulatedInvoiceDetail>(
+            $"/api/v1/sales/{sales[0].Id:D}/simulated-invoice", Ct);
+        Assert.Equal(sales[0].Number, detail!.SaleNumber);
+        Assert.Contains("<factura id=\"comprobante\"", detail.Xml, StringComparison.Ordinal);
+        using (var missing = await andina.GetAsync($"/api/v1/sales/{Guid.NewGuid():D}/simulated-invoice", Ct))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        }
+
         await using var tenantScope = api.Services.CreateAsyncScope();
         var tenantSession = tenantScope.ServiceProvider.GetRequiredService<TenantSession>();
         tenantSession.ConfirmTenant(DevelopmentSeeder.TenantAndinaId, []);

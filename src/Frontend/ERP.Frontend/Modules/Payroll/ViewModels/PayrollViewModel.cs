@@ -19,6 +19,7 @@ public sealed partial class PayrollViewModel : ViewModelBase
         _session = session;
         Live = live ?? new();
         CanReadEmployees = session.Can("payroll.employees.read");
+        CanWriteEmployees = session.Can("payroll.employees.write");
         CanReadRuns = session.Can("payroll.runs.read");
         CanReadNovelties = session.Can("payroll.novelties.read");
         CanReadConcepts = session.Can("payroll.concepts.read");
@@ -39,6 +40,8 @@ public sealed partial class PayrollViewModel : ViewModelBase
     internal Task RefreshLiveAsync(CancellationToken ct) => ct.IsCancellationRequested ? Task.CompletedTask : LoadCommand.ExecuteAsync(null);
 
     public bool CanReadEmployees { get; }
+    public bool CanWriteEmployees { get; }
+    public bool CanManageEmployees => CanReadEmployees && CanWriteEmployees;
     public bool CanReadRuns { get; }
     public bool CanReadNovelties { get; }
     public bool CanReadConcepts { get; }
@@ -69,6 +72,11 @@ public sealed partial class PayrollViewModel : ViewModelBase
     [ObservableProperty] public partial decimal NoveltyQuantity { get; set; } = 1;
     [ObservableProperty] public partial decimal? NoveltyAmount { get; set; }
     [ObservableProperty] public partial string? SupportReference { get; set; }
+    [ObservableProperty] public partial string EmployeeIdentification { get; set; } = string.Empty;
+    [ObservableProperty] public partial string EmployeeFullName { get; set; } = string.Empty;
+    [ObservableProperty] public partial string EmployeePosition { get; set; } = string.Empty;
+    [ObservableProperty] public partial DateTimeOffset? EmployeeHireDate { get; set; } = DateTimeOffset.Now;
+    [ObservableProperty] public partial decimal EmployeeMonthlySalary { get; set; }
     [ObservableProperty] public partial string? SuccessMessage { get; set; }
 
     // Errores junto a cada campo del formulario de novedades.
@@ -101,6 +109,50 @@ public sealed partial class PayrollViewModel : ViewModelBase
     partial void OnSupportReferenceChanged(string? value) => SupportError = null;
 
     [RelayCommand] private void SelectRun(PayrollRun? run) => SelectedRun = run;
+
+    [RelayCommand]
+    private async Task CreateEmployeeAsync()
+    {
+        if (!CanManageEmployees || IsBusy)
+        {
+            return;
+        }
+
+        var identification = EmployeeIdentification.Trim();
+        var fullName = EmployeeFullName.Trim();
+        var position = EmployeePosition.Trim();
+        if (identification.Length is not 10 || !identification.All(char.IsAsciiDigit))
+        {
+            ErrorMessage = "Ingrese una cédula ecuatoriana de 10 dígitos.";
+            return;
+        }
+        if (fullName.Length == 0 || position.Length == 0 || EmployeeHireDate is null || EmployeeMonthlySalary <= 0m)
+        {
+            ErrorMessage = "Complete nombres, cargo, fecha de ingreso y sueldo mensual mayor que cero.";
+            return;
+        }
+
+        await RunAsync(async () =>
+        {
+            await _api.CreateEmployeeAsync(new SavePayrollEmployee(
+                identification,
+                fullName,
+                position,
+                DateOnly.FromDateTime(EmployeeHireDate.Value.DateTime),
+                null,
+                EmployeeMonthlySalary));
+            SuccessMessage = $"Empleado {fullName} registrado.";
+            EmployeeIdentification = string.Empty;
+            EmployeeFullName = string.Empty;
+            EmployeePosition = string.Empty;
+            EmployeeHireDate = DateTimeOffset.Now;
+            EmployeeMonthlySalary = 0m;
+        });
+        if (ErrorMessage is null)
+        {
+            await LoadCommand.ExecuteAsync(null);
+        }
+    }
 
     [RelayCommand]
     private Task LoadAsync()

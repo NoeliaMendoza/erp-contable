@@ -87,6 +87,19 @@ public sealed class SalesController(SaleService service) : ApiControllerBase
         [FromQuery] string? search = null, [FromQuery] Guid? customerId = null, CancellationToken ct = default) =>
         service.ListAsync(new PageRequest(page, pageSize, search), ct, customerId, overdueOnly: true);
 
+    [HttpGet("simulated-invoices")]
+    [RequirePermission(SalesPermissions.InvoicesRead)]
+    public Task<PagedResult<SimulatedInvoiceSummary>> ListSimulatedInvoices(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = PageRequest.DefaultPageSize,
+        CancellationToken ct = default) =>
+        service.ListSimulatedInvoicesAsync(new PageRequest(page, pageSize), ct);
+
+    [HttpGet("{id:guid}/simulated-invoice")]
+    [RequirePermission(SalesPermissions.InvoicesRead)]
+    public Task<SimulatedInvoiceDetail> GetSimulatedInvoice(Guid id, CancellationToken ct) =>
+        service.GetSimulatedInvoiceAsync(id, ct);
+
     [HttpGet("customers/{customerId:guid}/statement")]
     [RequirePermission(SalesPermissions.ReceivablesRead)]
     public Task<CustomerStatement> CustomerStatement(Guid customerId, CancellationToken ct) =>

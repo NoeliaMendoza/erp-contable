@@ -65,6 +65,74 @@ public sealed class LoginFlowFrontendTests
         };
 
     [Fact]
+    public async Task Crear_cuenta_registra_la_empresa_y_entra_con_el_mismo_correo()
+    {
+        string? body = null;
+        var auth = new ScriptedAuth(_ => Task.FromResult(new SignInResult(SignInStatus.Succeeded, null)));
+        var (pages, session, navigator) = Create(auth, request =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/account/register")
+            {
+                body = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+                return Json(HttpStatusCode.Created, $$"""
+                    { "userId": "{{Guid.NewGuid()}}", "tenantId": "{{Andina}}", "email": "rosa@espiga.ec", "companyName": "Panadería La Espiga" }
+                    """);
+            }
+
+            return Profile(request, (Andina, "Panadería La Espiga"));
+        });
+        var login = pages.Login();
+
+        login.ShowRegisterCommand.Execute(null);
+        Assert.True(login.IsRegistering);
+        await login.RegisterCommand.ExecuteAsync(null);
+        Assert.Equal("Complete su nombre, correo, contraseña, el nombre de su empresa y el RUC.", login.ErrorMessage);
+
+        login.DisplayName = " Rosa Andrade ";
+        login.Email = "rosa@espiga.ec";
+        login.Password = "Emprende2026";
+        login.CompanyName = "Panadería La Espiga";
+        login.Ruc = "1712345678001";
+        await login.RegisterCommand.ExecuteAsync(null);
+
+        Assert.Contains("\"displayName\":\"Rosa Andrade\"", body, StringComparison.Ordinal);
+        Assert.Contains("\"city\":null", body, StringComparison.Ordinal);
+        Assert.False(login.IsRegistering);
+        Assert.Equal(string.Empty, login.Ruc);
+        Assert.IsType<ShellViewModel>(navigator.Current);
+        Assert.Equal(Andina, session.TenantId);
+
+        login.ShowRegisterCommand.Execute(null);
+        login.ShowSignInCommand.Execute(null);
+        Assert.False(login.IsRegistering);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Conflict, "Ya existe una cuenta con ese correo. Inicie sesión o use otro correo.")]
+    [InlineData(HttpStatusCode.TooManyRequests, "Se hicieron demasiados registros desde este equipo. Espere unos minutos e intente de nuevo.")]
+    public async Task Crear_cuenta_rechazada_muestra_el_motivo_y_no_entra(HttpStatusCode status, string message)
+    {
+        var (pages, _, navigator) = Create(new StubAuth(), _ => Json(status, status == HttpStatusCode.Conflict
+            ? """{ "title": "Conflicto", "detail": "Ya existe una cuenta con ese correo. Inicie sesión o use otro correo." }"""
+            : "{}"));
+        var login = pages.Login();
+        login.ShowRegisterCommand.Execute(null);
+        login.DisplayName = "Rosa Andrade";
+        login.Email = "rosa@espiga.ec";
+        login.Password = "Emprende2026";
+        login.CompanyName = "Panadería La Espiga";
+        login.Ruc = "1712345678001";
+        login.City = "Quito";
+
+        await login.RegisterCommand.ExecuteAsync(null);
+
+        Assert.Equal(message, login.ErrorMessage);
+        Assert.True(login.IsRegistering);
+        Assert.False(login.IsBusy);
+        Assert.Null(navigator.Current);
+    }
+
+    [Fact]
     public async Task Inicio_de_sesion_exige_correo_y_contrasena()
     {
         var (pages, _, _) = Create(new StubAuth(), RespondHealthy);

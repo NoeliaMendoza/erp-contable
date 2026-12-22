@@ -1,0 +1,65 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ERP.Frontend.Modules.Sales.ViewModels" xmlns:sales="using:ERP.Frontend.Modules.Sales"
+             xmlns:controls="using:ERP.Frontend.Shared.Controls"
+             x:Class="ERP.Frontend.Modules.Sales.Views.SriIssuanceView" x:DataType="vm:SriIssuanceViewModel">
+  <ScrollViewer>
+    <StackPanel Spacing="16">
+      <TextBlock Classes="h1" Text="Emisión electrónica SRI" />
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Simulación local" />
+          <TextBlock Text="Esta pantalla permite revisar facturas generadas por el simulador. No firma, no transmite al SRI y una autorización simulada no tiene validez tributaria."
+                     TextWrapping="Wrap" />
+          <controls:FeedbackBar IsBusy="{Binding IsBusy}" ErrorMessage="{Binding ErrorMessage}"
+                                SuccessMessage="{Binding SuccessMessage}" RetryCommand="{Binding LoadCommand}" />
+          <Button Classes="secondary" Content="Actualizar" Command="{Binding LoadCommand}"
+                  IsVisible="{Binding CanRead}" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+      <controls:EmptyState IsVisible="{Binding IsEmpty}" Title="Sin facturas simuladas"
+                           Message="Confirme una venta con la opción de factura electrónica simulada para generar un XML local." />
+      <Border Classes="data-table" IsVisible="{Binding Invoices.Count}">
+        <StackPanel Spacing="10">
+          <TextBlock Classes="h2" Text="Facturas simuladas" />
+          <ItemsControl ItemsSource="{Binding Invoices}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="sales:SimulatedInvoiceSummary">
+                <Button Classes="card" HorizontalContentAlignment="Stretch"
+                        Command="{Binding $parent[UserControl].((vm:SriIssuanceViewModel)DataContext).SelectInvoiceCommand}"
+                        CommandParameter="{Binding}">
+                  <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="16">
+                    <TextBlock FontWeight="SemiBold" Text="{Binding SaleNumber}" />
+                    <TextBlock Grid.Column="1" Text="{Binding Total, StringFormat='USD {0:N2}'}" />
+                    <TextBlock Grid.Row="1" Text="{Binding CustomerName}" />
+                    <TextBlock Grid.Row="2" Classes="muted" Text="{Binding ElectronicStatusLabel}" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" Classes="muted"
+                               Text="{Binding IssueDate, StringFormat='{}{0:dd/MM/yyyy}'}" />
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+            <Button Content="Anterior" Command="{Binding PreviousPageCommand}" IsEnabled="{Binding CanGoPrevious}" />
+            <TextBlock VerticalAlignment="Center" Text="{Binding Page, StringFormat='Página {0} de '}" />
+            <TextBlock VerticalAlignment="Center" Text="{Binding TotalPages}" />
+            <Button Content="Siguiente" Command="{Binding NextPageCommand}" IsEnabled="{Binding CanGoNext}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      <Border Classes="card" IsVisible="{Binding HasSelectedInvoice}">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Detalle de factura" />
+          <TextBlock Text="{Binding SelectedDetails.SaleNumber, StringFormat='Venta: {0}'}" />
+          <TextBlock Text="{Binding SelectedDetails.CustomerName, StringFormat='Cliente: {0}'}" />
+          <TextBlock Text="{Binding SelectedDetails.ElectronicStatusLabel, StringFormat='Estado: {0}'}" />
+          <TextBlock Text="{Binding SelectedDetails.AccessKey, StringFormat='Clave de acceso: {0}'}" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding SelectedDetails.SchemaVersion, StringFormat='XSD: {0}'}" />
+          <TextBlock Text="XML generado (sin firma)" FontWeight="SemiBold" />
+          <TextBox Text="{Binding SelectedDetails.Xml}" IsReadOnly="True" AcceptsReturn="True"
+                   TextWrapping="NoWrap" MinHeight="280" FontFamily="Consolas" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

@@ -145,6 +145,47 @@ public sealed record SaleResponse(Guid Id, string Number, string CustomerName, G
     };
 }
 
+public sealed record SimulatedInvoiceSummary(
+    Guid SaleId,
+    string SaleNumber,
+    string CustomerName,
+    DateOnly IssueDate,
+    decimal Total,
+    string ElectronicStatus,
+    long InvoiceSequential,
+    string AccessKey,
+    string EstablishmentCode,
+    string EmissionPointCode,
+    string SchemaVersion)
+{
+    public string ElectronicStatusLabel => SimulatedInvoiceStatusLabel(ElectronicStatus);
+
+    internal static string SimulatedInvoiceStatusLabel(string status) => status switch
+    {
+        "SimulatedGenerated" => "XML generado (simulación)",
+        "SimulatedSigned" => "Firma simulada",
+        "SimulatedAuthorized" => "Autorización simulada; sin envío al SRI",
+        _ => "Estado simulado",
+    };
+}
+
+public sealed record SimulatedInvoiceDetail(
+    Guid SaleId,
+    string SaleNumber,
+    string CustomerName,
+    DateOnly IssueDate,
+    decimal Total,
+    string ElectronicStatus,
+    long InvoiceSequential,
+    string AccessKey,
+    string EstablishmentCode,
+    string EmissionPointCode,
+    string SchemaVersion,
+    string Xml)
+{
+    public string ElectronicStatusLabel => SimulatedInvoiceSummary.SimulatedInvoiceStatusLabel(ElectronicStatus);
+}
+
 public sealed record ReceivableItem(Guid SaleId, string Number, DateOnly SaleDate, DateOnly DueDate,
     decimal Amount, int DaysOverdue, string Status)
 {
@@ -376,6 +417,14 @@ public sealed class SalesApi(ErpApiClient api)
 
     public Task<SaleResponse> GetAsync(Guid id, CancellationToken ct = default) =>
         api.GetAsync<SaleResponse>($"api/v1/sales/{id}", ct);
+
+    public Task<PagedResult<SimulatedInvoiceSummary>> ListSimulatedInvoicesAsync(int page, int pageSize,
+        CancellationToken ct = default) =>
+        api.GetAsync<PagedResult<SimulatedInvoiceSummary>>(
+            $"api/v1/sales/simulated-invoices?page={page}&pageSize={pageSize}", ct);
+
+    public Task<SimulatedInvoiceDetail> GetSimulatedInvoiceAsync(Guid saleId, CancellationToken ct = default) =>
+        api.GetAsync<SimulatedInvoiceDetail>($"api/v1/sales/{saleId:D}/simulated-invoice", ct);
 
     public Task<List<ReceivedWithholdingItem>> ListReceivedWithholdingsAsync(Guid saleId, CancellationToken ct = default) =>
         api.GetAsync<List<ReceivedWithholdingItem>>($"api/v1/sales/{saleId:D}/received-withholdings", ct);

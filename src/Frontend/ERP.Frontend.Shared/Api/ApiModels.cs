@@ -152,3 +152,9 @@ public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount, int 
 {
     public int TotalPages => PageSize <= 0 ? 0 : (TotalCount + PageSize - 1) / PageSize;
 }
+
+/// <summary>Datos para crear una cuenta nueva con su empresa.</summary>
+public sealed record RegisterAccount(string DisplayName, string Email, string Password, string CompanyName, string Ruc, string? City);
+
+/// <summary>Cuenta y empresa recién creadas.</summary>
+public sealed record RegisteredAccount(Guid UserId, Guid TenantId, string Email, string CompanyName);

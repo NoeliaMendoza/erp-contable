@@ -8,7 +8,6 @@ using ERP.Modules.Purchases.Data;
 using ERP.Modules.Purchases.Dtos;
 using ERP.Modules.Purchases.Models;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 
 namespace ERP.Modules.Purchases.Services;
 
@@ -23,7 +22,6 @@ public sealed class PurchaseService(
     IInventoryReturnService inventoryReturns,
     IAccountingPostingService accounting,
     SharedTenantTransactionContext sharedTransaction,
-    IConfiguration configuration,
     IPostingAccountMap postingAccounts)
 {
     private static readonly TimeZoneInfo EcuadorTimeZone = TimeZoneInfo.FindSystemTimeZoneById("America/Guayaquil");
@@ -150,7 +148,7 @@ public sealed class PurchaseService(
                 return ToResponse(purchase);
 
             var isCredit = purchase.DueDate.HasValue;
-            var (inventoryAccount, creditAccount) = await ResolveAccountsAsync(tenantId, isCredit, token);
+            var (inventoryAccount, creditAccount) = await ResolveAccountsAsync(isCredit, token);
 
             var movement = await inventory.RegisterAsync(new InventoryMovementRequest(
                 purchase.ReceiptIdempotencyKey, PurchasesModule.Module, "receipt", purchase.Id,
@@ -180,7 +178,7 @@ public sealed class PurchaseService(
             return ToResponse(purchase);
         }, ct);
 
-    private async Task<(string Inventory, string Credit)> ResolveAccountsAsync(Guid tenantId, bool isCredit, CancellationToken ct)
+    private async Task<(string Inventory, string Credit)> ResolveAccountsAsync(bool isCredit, CancellationToken ct)
     {
         if (isCredit)
         {
