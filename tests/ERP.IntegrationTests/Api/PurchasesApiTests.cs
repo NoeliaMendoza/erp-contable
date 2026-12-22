@@ -218,6 +218,50 @@ public sealed partial class PurchasesApiTests(PostgresFixture db)
         Assert.Equal(HttpStatusCode.NotFound, foreignFiscal.StatusCode);
     }
 
+    [Fact]
+    public async Task Completar_datos_fiscales_solo_permite_una_compra_confirmada_y_sin_comprobante()
+    {
+        await using var api = new ErpApiFactory(db);
+        using var andina = api.ClientFor(DevelopmentSeeder.AnaEmail, DevelopmentSeeder.TenantAndinaId);
+        using var pacifico = api.ClientFor(DevelopmentSeeder.BrunoEmail, DevelopmentSeeder.TenantPacificoId);
+        var purchaseDate = new DateOnly(2067, 4, 12);
+        await CreatePeriodAsync(andina, purchaseDate.Year, purchaseDate.Month);
+
+        var inventoryCode = $"INV-{Guid.NewGuid():N}"[..24];
+        var cashCode = $"CAJA-{Guid.NewGuid():N}"[..24];
+        await CreateAccountAsync(andina, inventoryCode);
+        await CreateAccountAsync(andina, cashCode);
+        await using var accountMap = await ConfigurePostingAccountsAsync(andina,
+            ("Inventory", inventoryCode), ("Cash", cashCode));
+
+        var (purchase, _) = await CreateDraftAsync(andina, purchaseDate);
+        var path = $"/api/v1/purchases/{purchase.Id:D}/fiscal-document";
+        var request = new PurchaseFiscalDocumentRequest("01", "06", purchaseDate, "001", "001", "000000001", "1234567890",
+            0m, 0m, 30m, 0m, 0m, 0m, 30m, ["01"],
+            AtsClassification: new PurchaseAtsClassification(false, true, true));
+
+        using var draftAttempt = await andina.PutAsJsonAsync(path, request, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, draftAttempt.StatusCode);
+        Assert.Equal("purchase_fiscal_document_requires_confirmed_purchase",
+            (await draftAttempt.Content.ReadFromJsonAsync<JsonObject>(Ct))?["code"]?.GetValue<string>());
+
+        await ConfirmAsync(andina, $"/api/v1/purchases/{purchase.Id:D}/confirm");
+        using var foreignAttempt = await pacifico.PutAsJsonAsync(path, request, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, foreignAttempt.StatusCode);
+
+        using var response = await andina.PutAsJsonAsync(path, request, Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var saved = (await response.Content.ReadFromJsonAsync<PurchaseResponse>(Ct))!;
+        Assert.Equal(request.DocumentTotal, saved.FiscalDocument!.DocumentTotal);
+        Assert.Equal(request.PaymentMethodCodes, saved.FiscalDocument.PaymentMethodCodes);
+        Assert.True(saved.FiscalDocument.ResidentPayment);
+
+        using var duplicate = await andina.PutAsJsonAsync(path, request, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        Assert.Equal("purchase_fiscal_document_already_registered",
+            (await duplicate.Content.ReadFromJsonAsync<JsonObject>(Ct))?["code"]?.GetValue<string>());
+    }
+
     [Theory]
     [InlineData(true, "inventory_product_inactive")]
     [InlineData(false, "posting_account_not_configured")]

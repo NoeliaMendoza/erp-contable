@@ -323,6 +323,109 @@ public sealed class PurchasesFrontendTests
         Assert.Null(vm.PendingConfirmation);
     }
 
+    [Fact]
+    public async Task Completa_datos_fiscales_de_compra_confirmada_y_actualiza_la_lista()
+    {
+        var requests = new List<HttpRequestMessage>();
+        var purchase = DraftPurchase() with { Status = "Confirmed" };
+        var fiscal = new PurchaseFiscalDocumentRecord("01", "06", purchase.PurchaseDate, "001", "001", "000000001",
+            "1234567890", 0m, 0m, purchase.TotalCost, 0m, 0m, 0m, purchase.TotalCost, "06", "AB123",
+            [], RelatedParty: false, ResidentPayment: true, WithholdingsComplete: true);
+        var updated = purchase with { FiscalDocument = fiscal };
+        var api = CreateApi(["purchases.documents.read", "purchases.documents.register"], requests, request =>
+            request.Method == HttpMethod.Put
+                ? Json(HttpStatusCode.OK, JsonSerializer.Serialize(updated))
+                : PurchasePage(request, purchase), out var session);
+        var vm = new PurchasesViewModel(new PurchasesApi(api), new InventoryApi(api), session);
+        await WaitForIdleAsync(vm);
+
+        var currentPurchase = Assert.Single(vm.Purchases);
+        vm.ViewingPurchase = currentPurchase;
+        vm.OpenFiscalCorrectionCommand.Execute(currentPurchase);
+        Assert.Equal(purchase.PurchaseDate.ToDateTime(TimeOnly.MinValue), vm.FiscalCorrectionForm.IssueDate);
+        Assert.Equal(vm.FiscalCorrectionForm.IssueDate, vm.FiscalCorrectionForm.RegistrationDate);
+
+        await vm.CompleteFiscalDocumentCommand.ExecuteAsync(null);
+        Assert.Contains("Complete los datos del comprobante fiscal", vm.ErrorMessage, StringComparison.Ordinal);
+        Assert.DoesNotContain(requests, request => request.Method == HttpMethod.Put);
+
+        var form = vm.FiscalCorrectionForm;
+        form.IncomeWithholding.Include = true;
+        await vm.CompleteFiscalDocumentCommand.ExecuteAsync(null);
+        Assert.Contains("Complete cada retención", vm.ErrorMessage, StringComparison.Ordinal);
+        Assert.DoesNotContain(requests, request => request.Method == HttpMethod.Put);
+
+        form.DocumentType = "01";
+        form.SupportCode = "06";
+        form.Establishment = "001";
+        form.EmissionPoint = "001";
+        form.Sequential = "000000001";
+        form.Authorization = "1234567890";
+        form.NotSubjectBase = 0m;
+        form.ZeroRateBase = 0m;
+        form.TaxedBase = purchase.TotalCost;
+        form.ExemptBase = 0m;
+        form.Ice = 0m;
+        form.Vat = 0m;
+        form.DocumentTotal = purchase.TotalCost;
+        form.IncludeAtsClassification = true;
+        form.RelatedParty = "No";
+        form.ResidentPayment = form.YesNoOptions[0];
+        form.WithholdingsComplete = true;
+        var incomeWithholding = form.IncomeWithholding;
+        incomeWithholding.IssueDate = purchase.PurchaseDate.ToDateTime(TimeOnly.MinValue);
+        incomeWithholding.Establishment = "001";
+        incomeWithholding.EmissionPoint = "001";
+        incomeWithholding.Sequential = "000000002";
+        incomeWithholding.Authorization = "1234567891";
+        incomeWithholding.Code = "312";
+        incomeWithholding.Basis = purchase.TotalCost;
+        incomeWithholding.Rate = 1m;
+        incomeWithholding.Amount = 0.30m;
+        incomeWithholding.AddLineCommand.Execute(null);
+
+        await vm.CompleteFiscalDocumentCommand.ExecuteAsync(null);
+
+        var put = Assert.Single(requests, request => request.Method == HttpMethod.Put);
+        Assert.Equal($"/api/v1/purchases/{purchase.Id:D}/fiscal-document", put.RequestUri!.AbsolutePath);
+        using var body = JsonDocument.Parse(await put.Content!.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("01", body.RootElement.GetProperty("documentType").GetString());
+        Assert.Equal(purchase.TotalCost, body.RootElement.GetProperty("documentTotal").GetDecimal());
+        Assert.True(body.RootElement.GetProperty("atsClassification").GetProperty("residentPayment").GetBoolean());
+        Assert.Equal("312", Assert.Single(body.RootElement.GetProperty("incomeWithholding").GetProperty("lines").EnumerateArray())
+            .GetProperty("code").GetString());
+        Assert.Null(vm.CompletingFiscalPurchase);
+        Assert.NotNull(Assert.Single(vm.Purchases).FiscalDocument);
+        Assert.NotNull(vm.ViewingPurchase?.FiscalDocument);
+        Assert.Contains(purchase.Number, vm.SuccessMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task No_abre_correccion_fiscal_sin_permiso_y_cancelar_limpia_el_formulario()
+    {
+        var requests = new List<HttpRequestMessage>();
+        var purchase = DraftPurchase() with { Status = "Confirmed" };
+        var api = CreateApi(["purchases.documents.read"], requests,
+            request => PurchasePage(request, purchase), out var session);
+        var vm = new PurchasesViewModel(new PurchasesApi(api), new InventoryApi(api), session);
+        await WaitForIdleAsync(vm);
+
+        vm.OpenFiscalCorrectionCommand.Execute(purchase);
+        Assert.Null(vm.CompletingFiscalPurchase);
+
+        var writableApi = CreateApi(["purchases.documents.read", "purchases.documents.register"], requests,
+            request => PurchasePage(request, purchase), out var writableSession);
+        var writableVm = new PurchasesViewModel(new PurchasesApi(writableApi), new InventoryApi(writableApi), writableSession);
+        await WaitForIdleAsync(writableVm);
+        writableVm.OpenFiscalCorrectionCommand.Execute(Assert.Single(writableVm.Purchases));
+        Assert.Equal(purchase.Id, writableVm.CompletingFiscalPurchase!.Id);
+        writableVm.FiscalCorrectionForm.DocumentType = "01";
+        writableVm.CancelFiscalCorrectionCommand.Execute(null);
+
+        Assert.Null(writableVm.CompletingFiscalPurchase);
+        Assert.Null(writableVm.FiscalCorrectionForm.DocumentType);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
