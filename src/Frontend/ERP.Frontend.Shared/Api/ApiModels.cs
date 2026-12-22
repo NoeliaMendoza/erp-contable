@@ -9,7 +9,14 @@ public sealed record Membership(Guid TenantId, string TenantName);
 
 public sealed record CurrentTenant(Guid TenantId, string Name, string Status, IReadOnlyList<string> EnabledFeatures, IReadOnlyList<string> MyPermissions);
 
-public sealed record Branch(Guid Id, string Code, string Name, string? Address, string? City, bool IsActive);
+public sealed record Branch(Guid Id, string Code, string Name, string? Address, string? City, bool IsActive)
+{
+    public string StatusLabel => IsActive ? "Activa" : "Inactiva";
+
+    public string StatusActionLabel => IsActive ? "Desactivar" : "Activar";
+
+    public string LocationLabel => string.IsNullOrWhiteSpace(City) ? "Sin ciudad registrada" : City.Trim();
+}
 
 public sealed record CreateBranch(string Code, string Name, string? Address, string? City);
 public sealed record UpdateTenantSettings(string Name);
@@ -19,7 +26,41 @@ public sealed record CreateEstablishment(Guid TaxpayerId, Guid? BranchId, string
 public sealed record UpdateEstablishment(Guid? BranchId, string Name, string? Address, bool IsActive);
 public sealed record CreateEmissionPoint(Guid EstablishmentId, string Code, string Description);
 public sealed record UpdateEmissionPoint(string Description, bool IsActive);
-public sealed record AuditEntry(Guid Id, Guid TenantId, Guid? ActorUserId, string? ActorEmail, DateTimeOffset AtUtc, string Action, string? Reference);
+public sealed record AuditEntry(Guid Id, Guid TenantId, Guid? ActorUserId, string? ActorEmail, DateTimeOffset AtUtc, string Action, string? Reference)
+{
+    private static readonly Dictionary<string, string> Actions = new(StringComparer.Ordinal)
+    {
+        ["tenant.settings.updated"] = "Cambió los datos de la empresa",
+        ["taxpayer.updated"] = "Actualizó el contribuyente (RUC)",
+        ["branch.created"] = "Creó una sucursal",
+        ["branch.suspended"] = "Desactivó una sucursal",
+        ["branch.activated"] = "Activó una sucursal",
+        ["establishment.created"] = "Creó un establecimiento SRI",
+        ["establishment.updated"] = "Actualizó un establecimiento SRI",
+        ["establishment.suspended"] = "Desactivó un establecimiento SRI",
+        ["emission_point.created"] = "Creó un punto de emisión",
+        ["emission_point.updated"] = "Actualizó un punto de emisión",
+        ["emission_point.suspended"] = "Desactivó un punto de emisión",
+    };
+
+    /// <summary>Qué se hizo, en español.</summary>
+    public string ActionLabel => Actions.TryGetValue(Action, out var label) ? label : Action;
+
+    /// <summary>Fecha y hora en la zona horaria del equipo, no en UTC.</summary>
+    public string WhenLabel => AtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm", System.Globalization.CultureInfo.GetCultureInfo("es-EC"));
+
+    public string ActorLabel => string.IsNullOrWhiteSpace(ActorEmail) ? "Sistema" : ActorEmail;
+
+    /// <summary>Acciones conocidas, para el filtro.</summary>
+    public static IReadOnlyList<AuditActionOption> KnownActions { get; } =
+        [new(null, "Todas las acciones"), .. Actions.Select(a => new AuditActionOption(a.Key, a.Value))];
+}
+
+/// <summary>Opción del filtro de acciones de auditoría.</summary>
+public sealed record AuditActionOption(string? Code, string Label)
+{
+    public override string ToString() => Label;
+}
 
 public sealed record Taxpayer(
     Guid Id,

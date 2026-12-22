@@ -206,17 +206,16 @@ public sealed partial class DashboardViewModel : ViewModelBase
     [ObservableProperty]
     public partial string? SuccessMessage { get; set; }
 
-    [ObservableProperty]
-    public partial string? AuditActionFilter { get; set; }
+    public IReadOnlyList<AuditActionOption> AuditActions => AuditEntry.KnownActions;
 
     [ObservableProperty]
-    public partial string? AuditActorFilter { get; set; }
+    public partial AuditActionOption? AuditAction { get; set; } = AuditEntry.KnownActions[0];
 
     [ObservableProperty]
-    public partial string? AuditFromUtc { get; set; }
+    public partial DateTime? AuditFrom { get; set; }
 
     [ObservableProperty]
-    public partial string? AuditToUtc { get; set; }
+    public partial DateTime? AuditTo { get; set; }
 
     [ObservableProperty]
     public partial string TaxpayerLegalName { get; set; } = string.Empty;
@@ -318,10 +317,12 @@ public sealed partial class DashboardViewModel : ViewModelBase
     [RelayCommand]
     private Task LoadAuditAsync() => RunAsync(async () =>
     {
-        Guid? actor = Guid.TryParse(AuditActorFilter, out var userId) ? userId : null;
-        DateTimeOffset? from = DateTimeOffset.TryParse(AuditFromUtc, out var fromValue) ? fromValue : null;
-        DateTimeOffset? to = DateTimeOffset.TryParse(AuditToUtc, out var toValue) ? toValue : null;
-        var entries = await _api.GetAuditAsync(from, to, actor, AuditActionFilter);
+        // Las fechas se eligen en hora local: desde el inicio del primer día hasta el final del último.
+        DateTimeOffset? from = AuditFrom is { } f ? new DateTimeOffset(f.Date, TimeZoneInfo.Local.GetUtcOffset(f.Date)) : null;
+        DateTimeOffset? to = AuditTo is { } t
+            ? new DateTimeOffset(t.Date.AddDays(1).AddTicks(-1), TimeZoneInfo.Local.GetUtcOffset(t.Date))
+            : null;
+        var entries = await _api.GetAuditAsync(from, to, null, AuditAction?.Code);
         AuditEntries.Clear();
         foreach (var entry in entries) AuditEntries.Add(entry);
     });

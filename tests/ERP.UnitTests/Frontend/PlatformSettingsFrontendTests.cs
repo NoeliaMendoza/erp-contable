@@ -79,10 +79,10 @@ public sealed class PlatformSettingsFrontendTests
         await vm.SaveEmissionPointCommand.ExecuteAsync(null);
         await vm.ToggleEmissionPointCommand.ExecuteAsync(point);
 
-        vm.AuditFromUtc = "2026-12-04T00:00:00Z";
-        vm.AuditToUtc = "2026-12-05T00:00:00Z";
-        vm.AuditActorFilter = ActorId.ToString();
-        vm.AuditActionFilter = "branch.suspended";
+        vm.AuditFrom = new DateTime(2026, 12, 4);
+        vm.AuditTo = new DateTime(2026, 12, 5);
+        vm.AuditAction = vm.AuditActions.Single(a => a.Code == "branch.suspended");
+        Assert.Equal("Desactivó una sucursal", vm.AuditAction.Label);
         await vm.LoadAuditCommand.ExecuteAsync(null);
 
         Assert.Contains(requests, request => request.Method == HttpMethod.Put && request.Path == "/api/v1/tenant/current");
@@ -92,7 +92,7 @@ public sealed class PlatformSettingsFrontendTests
         Assert.Contains(requests, request => request.Method == HttpMethod.Post && request.Path == "/api/v1/tenant/taxpayers/emission-points");
         Assert.Contains(requests, request => request.Method == HttpMethod.Put && request.Path == $"/api/v1/tenant/taxpayers/emission-points/{PointId}");
         Assert.Contains(requests, request => request.Path.Contains("fromUtc=", StringComparison.Ordinal)
-            && request.Path.Contains($"actorUserId={ActorId:D}", StringComparison.Ordinal)
+            && request.Path.Contains("toUtc=", StringComparison.Ordinal)
             && request.Path.Contains("action=branch.suspended", StringComparison.Ordinal));
     }
 

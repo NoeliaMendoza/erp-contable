@@ -67,7 +67,7 @@ public sealed class ShellNavigationFrontendTests
         Assert.Contains(entries, entry => entry.Title == "Anexo ATS");
         Assert.Contains(entries, entry => entry.Title == "Producción");
         Assert.Contains(entries, entry => entry.Title == "Roles y novedades");
-        Assert.Contains(entries, entry => entry.Title == "Emisión electrónica SRI");
+        Assert.Contains(entries, entry => entry.Title == "Facturas electrónicas SRI");
 
         foreach (var entry in entries)
         {
