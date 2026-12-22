@@ -72,6 +72,20 @@ public sealed partial class SaleService(
         IReadOnlyList<OrderPriceSnapshot> priceSnapshots, CancellationToken ct) =>
         ConfirmCoreAsync(request, priceSnapshots, ct);
 
+    /// <summary>
+    /// Número interno correlativo por empresa (V-000001). El bloqueo dura hasta el commit compartido,
+    /// así dos ventas simultáneas nunca reciben el mismo número.
+    /// </summary>
+    private async Task<string> NextSaleNumberAsync(Guid tenantId, CancellationToken ct)
+    {
+        var lockKey = $"{tenantId:D}|sales:number";
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", ct);
+        var last = await db.Sales
+            .Where(s => s.Number.Length == DocumentNumbers.Length && s.Number.StartsWith(DocumentNumbers.SalePrefix))
+            .MaxAsync(s => (string?)s.Number, ct);
+        return DocumentNumbers.Next(DocumentNumbers.SalePrefix, last);
+    }
+
     private async Task<SaleResponse> ConfirmCoreAsync(ConfirmSaleRequest request,
         IReadOnlyList<OrderPriceSnapshot>? priceSnapshots, CancellationToken ct)
     {
@@ -120,7 +134,8 @@ public sealed partial class SaleService(
                     transactionCt)
                 : null;
 
-            var sale = Sale.Create(Guid.CreateVersion7(), tenantId, $"V-{Guid.CreateVersion7():N}".Substring(0, 30),
+            var number = await NextSaleNumberAsync(tenantId, transactionCt);
+            var sale = Sale.Create(Guid.CreateVersion7(), tenantId, number,
                 customer.Name, customer.Id, saleDate, request.IdempotencyKey, clock.GetUtcNow(), tenant.UserId,
                 request.IsCredit, request.DueDate);
             db.Sales.Add(sale);

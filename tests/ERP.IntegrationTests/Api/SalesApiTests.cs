@@ -373,6 +373,7 @@ public sealed class SalesApiTests(PostgresFixture db)
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var sale = (await response.Content.ReadFromJsonAsync<SaleResponse>(Ct))!;
         Assert.Equal("Confirmed", sale.Status);
+        Assert.Matches(@"^V-\d{6}$", sale.Number);
         Assert.Equal(customer.Id, sale.CustomerId);
         Assert.Equal(customer.Name, sale.CustomerName);
         Assert.Equal(20m, sale.Total);
@@ -384,6 +385,7 @@ public sealed class SalesApiTests(PostgresFixture db)
         Assert.Equal(HttpStatusCode.OK, retryResponse.StatusCode);
         var retry = (await retryResponse.Content.ReadFromJsonAsync<SaleResponse>(Ct))!;
         Assert.Equal(sale.Id, retry.Id);
+        Assert.Equal(sale.Number, retry.Number);
         Assert.Equal(sale.StockMovementId, retry.StockMovementId);
         Assert.Equal(sale.JournalEntryId, retry.JournalEntryId);
         Assert.Single(retry.Lines);
