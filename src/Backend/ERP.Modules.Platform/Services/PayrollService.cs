@@ -183,7 +183,10 @@ public sealed class PayrollService(
             foreach (var employee in employees)
             {
                 lines.Add(MakeLine(tenantId, run, employee, baseConcept, null, null, "Sueldo mensual", employee.MonthlySalary, employee.MonthlySalary, 1m));
-                foreach (var novelty in novelties.Where(x => x.EmployeeId == employee.Id))
+                // Los ingresos van primero: descuentos y provisiones porcentuales se calculan sobre el ingreso total del mes.
+                var employeeNovelties = novelties.Where(x => x.EmployeeId == employee.Id)
+                    .OrderBy(x => concepts.Single(c => c.Id == x.ConceptId).Kind).ThenBy(x => x.RecordedAtUtc);
+                foreach (var novelty in employeeNovelties)
                 {
                     var concept = concepts.Single(x => x.Id == novelty.ConceptId);
                     var parameter = parameters.Where(x => x.ConceptId == concept.Id && x.EffectiveFrom <= start && (x.EffectiveTo == null || x.EffectiveTo >= end)).OrderByDescending(x => x.Version).FirstOrDefault();

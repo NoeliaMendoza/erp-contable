@@ -51,12 +51,28 @@ public sealed record EmissionPoint(Guid Id, string Code, string Description, boo
 public sealed record PlatformPermission(string Code, string Module, string Description);
 public sealed record PlatformRole(Guid Id, string Name, bool IsSystem, IReadOnlyList<string> Permissions)
 {
+    /// <summary>Permisos del rol en texto legible: cantidad y códigos separados por coma.</summary>
+    public string PermissionsSummary => Permissions.Count switch
+    {
+        0 => "Sin permisos",
+        1 => $"1 permiso: {Permissions[0]}",
+        _ => $"{Permissions.Count} permisos: {string.Join(", ", Permissions)}",
+    };
+
     public override string ToString() => Name;
 }
 
 public sealed record TenantUser(Guid MembershipId, Guid UserId, string Email, string DisplayName, string Status, IReadOnlyList<Guid> RoleIds)
 {
     public string ActionText => Status == "Active" ? "Suspender acceso" : "Reactivar acceso";
+
+    /// <summary>Estado de la membresía en español para la interfaz.</summary>
+    public string StatusText => Status switch
+    {
+        "Active" => "Activo",
+        "Suspended" => "Suspendido",
+        _ => Status,
+    };
 
     public override string ToString() => DisplayName;
 }

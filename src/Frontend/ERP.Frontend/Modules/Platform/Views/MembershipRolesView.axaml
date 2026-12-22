@@ -18,12 +18,12 @@
         <ItemsControl ItemsSource="{Binding UsersPage.Items}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="api:TenantUser">
-              <Grid ColumnDefinitions="*,120,120" Margin="0,4">
+              <Grid ColumnDefinitions="*,120,Auto" Margin="0,4">
                 <StackPanel>
                   <TextBlock FontWeight="SemiBold" Text="{Binding DisplayName}" />
                   <TextBlock Classes="muted" Text="{Binding Email}" />
                 </StackPanel>
-                <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{Binding Status}" />
+                <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{Binding StatusText}" />
                 <Button Grid.Column="2" Content="{Binding ActionText}" Command="{Binding $parent[UserControl].DataContext.ToggleStatusCommand}" CommandParameter="{Binding}" />
               </Grid>
             </DataTemplate>
@@ -48,7 +48,7 @@
             <DataTemplate x:DataType="api:PlatformRole">
               <StackPanel Margin="0,4">
                 <TextBlock FontWeight="SemiBold" Text="{Binding Name}" />
-                <TextBlock Classes="muted" Text="{Binding Permissions}" TextWrapping="Wrap" />
+                <TextBlock Classes="muted" Text="{Binding PermissionsSummary}" TextWrapping="Wrap" />
               </StackPanel>
             </DataTemplate>
           </ItemsControl.ItemTemplate>

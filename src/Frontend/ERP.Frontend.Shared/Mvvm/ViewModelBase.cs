@@ -25,6 +25,11 @@ public abstract partial class ViewModelBase : ObservableObject
         {
             ErrorMessage = ex.Message;
         }
+        catch (System.Text.Json.JsonException)
+        {
+            // Una respuesta con otro formato no debe cerrar la aplicación.
+            ErrorMessage = "La respuesta del servidor no tiene el formato esperado. Actualice Orvix o avise al administrador.";
+        }
         catch (OperationCanceledException)
         {
             // Cancelado por el usuario o por navegación: no es un error.

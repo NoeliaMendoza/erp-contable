@@ -1,11 +1,17 @@
+using System.Text.Json.Serialization;
 using ERP.BuildingBlocks.Domain;
 using ERP.BuildingBlocks.Tenancy;
 
 namespace ERP.Modules.Platform.Models;
 
+// La API los expone como texto ("Income", "Draft"), igual que los demás módulos; también acepta el número al recibirlos.
+[JsonConverter(typeof(JsonStringEnumConverter<PayrollEmployeeStatus>))]
 public enum PayrollEmployeeStatus { Active, Inactive, Terminated }
+[JsonConverter(typeof(JsonStringEnumConverter<PayrollConceptKind>))]
 public enum PayrollConceptKind { Income, Deduction, Provision }
+[JsonConverter(typeof(JsonStringEnumConverter<PayrollCalculationMode>))]
 public enum PayrollCalculationMode { SalaryPercentage, GrossIncomePercentage, FixedMonthly, QuantityRate, ManualAmount }
+[JsonConverter(typeof(JsonStringEnumConverter<PayrollRunStatus>))]
 public enum PayrollRunStatus { Draft, Posted, Corrected }
 
 /// <summary>Empleado de la empresa activa. Identificación y sueldo solo se exponen a permisos de nómina.</summary>

@@ -47,6 +47,7 @@ public sealed class FixedAssetsApiTests(PostgresFixture db) : IAsyncLifetime
         var retry = await PostDepreciationAsync(_ana, asset.Id, 2047, 2);
         Assert.Equal(first.Id, retry.Id);
         Assert.Equal(first.JournalEntryId, retry.JournalEntryId);
+        Assert.DoesNotContain(await PreviewAsync(_ana, 2047, 2), x => x.AssetId == asset.Id);
 
         await PostDepreciationAsync(_ana, asset.Id, 2047, 3);
         await PostDepreciationAsync(_ana, asset.Id, 2047, 4);
