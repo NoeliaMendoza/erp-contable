@@ -69,7 +69,14 @@ public sealed class PurchaseService(
                 ? PurchaseFiscalDocumentRegistration.Create(fiscal, supplier, purchaseDate)
                 : null;
             var id = Guid.CreateVersion7();
-            var purchase = Purchase.Create(id, tenant.RequireTenantId(), $"C-{id:N}"[..30], supplier.Id, supplier.Name,
+            var tenantId = tenant.RequireTenantId();
+            // Número interno correlativo por empresa (C-000001); el bloqueo dura hasta el commit.
+            var lockKey = $"{tenantId:D}|purchases:number";
+            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", token);
+            var last = await db.Purchases
+                .Where(x => x.Number.Length == DocumentNumbers.Length && x.Number.StartsWith(DocumentNumbers.PurchasePrefix))
+                .MaxAsync(x => (string?)x.Number, token);
+            var purchase = Purchase.Create(id, tenantId, DocumentNumbers.Next(DocumentNumbers.PurchasePrefix, last), supplier.Id, supplier.Name,
                 purchaseDate, warehouse.WarehouseId,
                 request.Lines.Select(line => new PurchaseLineData(
                     productById[line.ProductId],
