@@ -169,46 +169,45 @@ function Initialize-QaTransactions {
     $warehouse = $warehouses | Where-Object isDefault -eq $true | Select-Object -First 1
     if (-not $warehouse) { throw 'Falta la bodega principal.' }
 
-    $purchasePlans = @(
-        @{ day = 3; supplier = 'HOLCIM ECUADOR S.A.'; lines = @(
-            @{ sku = 'CEM-GU-50'; quantity = 60; cost = 7.8 }
-            @{ sku = 'VAR-12-12M'; quantity = 20; cost = 9.4 }
-        ) }
-        @{ day = 6; supplier = 'Distribuidora Ferretera Río Toachi Cía. Ltda.'; lines = @(
-            @{ sku = 'PVC-TUB-12-3M'; quantity = 40; cost = 3.2 }
-            @{ sku = 'CERR-CIL-60MM'; quantity = 15; cost = 14.2 }
-        ) }
-        @{ day = 9; supplier = 'Comercializadora El Colorado S.A.'; lines = @(
-            @{ sku = 'CAB-THHN-12-M'; quantity = 250; cost = 0.8 }
-            @{ sku = 'INT-TERM-20A'; quantity = 20; cost = 6.2 }
-        ) }
-        @{ day = 12; supplier = 'Distribuidora Ferretera Río Toachi Cía. Ltda.'; lines = @(
-            @{ sku = 'PIN-LAT-BLA-GAL'; quantity = 18; cost = 15.75 }
-            @{ sku = 'CIN-MAS-50M'; quantity = 35; cost = 1.55 }
-        ) }
-    )
+    $purchasePlans = @'
+day;supplier;sku;quantity;cost
+3;HOLCIM ECUADOR S.A.;CEM-GU-50;60;7.8
+3;HOLCIM ECUADOR S.A.;VAR-12-12M;20;9.4
+6;Distribuidora Ferretera Río Toachi Cía. Ltda.;PVC-TUB-12-3M;40;3.2
+6;Distribuidora Ferretera Río Toachi Cía. Ltda.;CERR-CIL-60MM;15;14.2
+9;Comercializadora El Colorado S.A.;CAB-THHN-12-M;250;0.8
+9;Comercializadora El Colorado S.A.;INT-TERM-20A;20;6.2
+12;Distribuidora Ferretera Río Toachi Cía. Ltda.;PIN-LAT-BLA-GAL;18;15.75
+12;Distribuidora Ferretera Río Toachi Cía. Ltda.;CIN-MAS-50M;35;1.55
+'@ | ConvertFrom-Csv -Delimiter ';' | Group-Object day | Sort-Object { [int]$_.Name }
     $purchases = @(Get-QaRows 'purchases')
-    foreach ($plan in $purchasePlans) {
-        $date = $monthStart.AddDays($plan.day - 1).ToString('yyyy-MM-dd')
+    foreach ($group in $purchasePlans) {
+        $plan = $group.Group[0]
+        $day = [int]$plan.day
+        $date = $monthStart.AddDays($day - 1).ToString('yyyy-MM-dd')
         $supplier = $supplierByName[$plan.supplier]
         if (-not $supplier) { throw "Falta el proveedor $($plan.supplier)." }
-        $lines = @($plan.lines | ForEach-Object {
+        $lines = @($group.Group | ForEach-Object {
             if (-not $productBySku.ContainsKey($_.sku)) { throw "Falta el artículo $($_.sku)." }
-            @{ productId = $productBySku[$_.sku].id; quantity = $_.quantity; unitCost = $_.cost }
+            @{
+                productId = $productBySku[$_.sku].id
+                quantity = [int]$_.quantity
+                unitCost = [decimal]::Parse($_.cost, [Globalization.CultureInfo]::InvariantCulture)
+            }
         })
         $purchase = $purchases | Where-Object {
             $candidate = $_
-            $matches = @($lines | Where-Object {
+            $matchingLines = @($lines | Where-Object {
                 $line = $_
                 $candidate.lines | Where-Object { $_.productId -eq $line.productId -and $_.quantity -eq $line.quantity }
             })
             $candidate.supplierId -eq $supplier.id -and $candidate.purchaseDate -eq $date -and
-            $candidate.lines.Count -eq $lines.Count -and $matches.Count -eq $lines.Count
+            $candidate.lines.Count -eq $lines.Count -and $matchingLines.Count -eq $lines.Count
         } | Select-Object -First 1
         if (-not $purchase) {
             $purchase = Invoke-QaApi 'purchases' 'Post' @{
                 supplierId = $supplier.id; warehouseId = $warehouse.id; purchaseDate = $date
-                dueDate = $monthStart.AddDays($plan.day + 29).ToString('yyyy-MM-dd'); lines = $lines
+                dueDate = $monthStart.AddDays($day + 29).ToString('yyyy-MM-dd'); lines = $lines
             }
             $purchases += $purchase
         }
