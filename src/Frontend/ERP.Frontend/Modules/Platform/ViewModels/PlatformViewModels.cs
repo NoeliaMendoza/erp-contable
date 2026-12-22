@@ -102,6 +102,76 @@ public sealed partial class LoginViewModel(
     /// <summary>Cancela el intento en curso.</summary>
     [RelayCommand]
     private void CancelSignIn() => _signIn?.Cancel();
+
+    /// <summary>Muestra el formulario para que un emprendedor nuevo cree su cuenta y su empresa.</summary>
+    [ObservableProperty]
+    public partial bool IsRegistering { get; set; }
+
+    [ObservableProperty]
+    public partial string DisplayName { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string CompanyName { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string Ruc { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string City { get; set; } = string.Empty;
+
+    [RelayCommand]
+    private void ShowRegister()
+    {
+        ErrorMessage = null;
+        Notice = null;
+        IsRegistering = true;
+    }
+
+    [RelayCommand]
+    private void ShowSignIn()
+    {
+        ErrorMessage = null;
+        Notice = null;
+        IsRegistering = false;
+    }
+
+    /// <summary>Crea la cuenta y la empresa; si todo sale bien, entra de una vez con el correo y la contraseña elegidos.</summary>
+    [RelayCommand]
+    private async Task RegisterAsync()
+    {
+        ErrorMessage = null;
+        Notice = null;
+        if (DisplayName.Trim().Length == 0 || Email.Trim().Length == 0 || Password.Length == 0
+            || CompanyName.Trim().Length == 0 || Ruc.Trim().Length == 0)
+        {
+            ErrorMessage = "Complete su nombre, correo, contraseña, el nombre de su empresa y el RUC.";
+            return;
+        }
+
+        ShowPassword = false;
+        IsBusy = true;
+        try
+        {
+            var created = await api.RegisterAccountAsync(new RegisterAccount(DisplayName.Trim(), Email.Trim(), Password,
+                CompanyName.Trim(), Ruc.Trim(), City.Trim().Length == 0 ? null : City.Trim()));
+            IsRegistering = false;
+            DisplayName = CompanyName = Ruc = City = string.Empty;
+            Notice = $"Su cuenta y la empresa {created.CompanyName} quedaron creadas. Entrando...";
+        }
+        catch (ApiException ex)
+        {
+            ErrorMessage = ex.Status == System.Net.HttpStatusCode.TooManyRequests
+                ? "Se hicieron demasiados registros desde este equipo. Espere unos minutos e intente de nuevo."
+                : ex.Message;
+            return;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+
+        await SignInAsync();
+    }
 }
 
 public sealed partial class TenantSelectionViewModel(

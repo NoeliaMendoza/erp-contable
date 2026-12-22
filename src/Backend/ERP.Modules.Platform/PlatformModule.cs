@@ -34,6 +34,7 @@ public static class PlatformModule
         services.AddScoped<IAtsInformantProvider, AtsInformantProvider>();
         services.AddScoped<IAtsExportAudit, AtsExportAudit>();
         services.AddScoped<MembershipRoleService>();
+        services.AddScoped<AccountRegistrationService>();
         services.AddScoped<PayrollService>();
         services.AddSingleton<IPermissionProvider, PlatformPermissionProvider>();
         services.AddSingleton<IPermissionProvider, PayrollPermissionProvider>();

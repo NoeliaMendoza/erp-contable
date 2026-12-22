@@ -53,6 +53,7 @@ builder.Services.AddScoped<TenantSession>();
 builder.Services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantSession>());
 builder.Services.AddErpAuthentication(builder.Configuration, builder.Environment);
 builder.Services.AddErpAuthorization();
+builder.Services.AddRegistrationRateLimit(builder.Configuration);
 builder.Services.AddSignalR();
 builder.Services.AddScoped<TenantCommitNotifications>();
 builder.Services.AddSingleton<ITenantCommitSink, DashboardCommitSink>();
@@ -102,6 +103,7 @@ app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseMiddleware<TenantResolutionMiddleware>();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 if (app.Environment.IsDevelopment())
 {
