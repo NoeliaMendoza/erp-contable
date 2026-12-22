@@ -190,29 +190,11 @@ public sealed class PurchaseService(
             return (inventory, payable);
         }
 
-        string? inventoryAccount;
-        string? cashAccount;
-        try
-        {
-            var accounts = await postingAccounts.ResolveAsync([PostingAccountFunction.Inventory, PostingAccountFunction.Cash], ct);
-            inventoryAccount = accounts[PostingAccountFunction.Inventory];
-            cashAccount = accounts[PostingAccountFunction.Cash];
-        }
-        catch (PostingAccountNotConfiguredException)
-        {
-            var cashAccounts = configuration.GetSection($"Purchases:PostingAccounts:{tenantId:D}");
-            inventoryAccount = cashAccounts["Inventory"]?.Trim().ToUpperInvariant();
-            cashAccount = cashAccounts["Cash"]?.Trim().ToUpperInvariant();
-            if (string.IsNullOrEmpty(inventoryAccount) || string.IsNullOrEmpty(cashAccount))
-                throw;
-
-            // La configuración anterior solo aplica a empresas que aún no han asignado estas funciones.
-            var assignments = await postingAccounts.GetAllAsync(ct);
-            if (assignments.Any(a => a.AccountCode is not null &&
-                a.Function is PostingAccountFunction.Inventory or PostingAccountFunction.Cash))
-                throw;
-        }
-        if (string.IsNullOrEmpty(inventoryAccount) || string.IsNullOrEmpty(cashAccount) || inventoryAccount == cashAccount)
+        var cashAccounts = await postingAccounts.ResolveAsync(
+            [PostingAccountFunction.Inventory, PostingAccountFunction.Cash], ct);
+        var inventoryAccount = cashAccounts[PostingAccountFunction.Inventory];
+        var cashAccount = cashAccounts[PostingAccountFunction.Cash];
+        if (inventoryAccount == cashAccount)
             throw new DomainException("purchase_posting_accounts_invalid", "Configure cuentas distintas de Inventario y Caja para la empresa.");
         return (inventoryAccount, cashAccount);
     }
