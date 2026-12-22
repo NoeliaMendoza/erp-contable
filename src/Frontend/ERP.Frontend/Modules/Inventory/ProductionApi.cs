@@ -13,7 +13,23 @@ public sealed record ProductionMaterial(Guid ProductId, string Code, string Name
     decimal? ActualQuantity, decimal? ActualUnitCost, decimal? ActualCost, decimal? QuantityVariance, decimal? ActualLossQuantity);
 public sealed record ProductionOrderSummary(Guid Id, Guid RecipeId, string RecipeCode, int RecipeVersion, Guid ProductId,
     string ProductCode, string ProductName, Guid WarehouseId, string WarehouseName, DateOnly Date, string Status,
-    decimal PlannedQuantity, decimal ExpectedCost, decimal? ActualQuantity, decimal? TotalCost, DateTimeOffset CreatedAtUtc);
+    decimal PlannedQuantity, decimal ExpectedCost, decimal? ActualQuantity, decimal? TotalCost, DateTimeOffset CreatedAtUtc)
+{
+    private static readonly System.Globalization.CultureInfo Ecuador = System.Globalization.CultureInfo.GetCultureInfo("es-EC");
+
+    /// <summary>Estado en español para la pantalla.</summary>
+    public string StatusLabel => Status switch
+    {
+        "Draft" => "Borrador",
+        "Completed" => "Cerrada",
+        "Cancelled" => "Cancelada",
+        _ => Status,
+    };
+
+    /// <summary>Resumen de la orden en una línea: receta, bodega, fecha, cantidad y costo.</summary>
+    public string DetailLabel =>
+        $"Receta {RecipeCode}, {WarehouseName}, {Date.ToString("dd/MM/yyyy", Ecuador)}. Cantidad {PlannedQuantity.ToString("N2", Ecuador)}, costo estimado USD {ExpectedCost.ToString("N2", Ecuador)}";
+}
 public sealed record ProductionOrder(ProductionOrderSummary Order, IReadOnlyList<ProductionMaterial> Materials,
     decimal ExpectedOverheadCost, decimal? OverheadCost, decimal? MaterialCost, decimal? UnitCost, decimal? CostVariance,
     decimal? OutputVariance, DateOnly? CompletionDate, Guid? ConsumptionMovementId, Guid? ReceiptMovementId, Guid? JournalEntryId,
