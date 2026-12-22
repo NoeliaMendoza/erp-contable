@@ -56,11 +56,13 @@
         <Expander Header="Filtros de auditoría" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
           <StackPanel Spacing="{StaticResource ErpSpacingSmall}">
             <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="{StaticResource ErpSpacingSmall}">
-              <TextBox Text="{Binding AuditFromUtc}" PlaceholderText="Desde (UTC, opcional)" />
-              <TextBox Grid.Column="1" Text="{Binding AuditToUtc}" PlaceholderText="Hasta (UTC, opcional)" />
-              <TextBox Grid.Column="2" Text="{Binding AuditActorFilter}" PlaceholderText="ID de usuario" />
-              <TextBox Grid.Column="3" Text="{Binding AuditActionFilter}" PlaceholderText="Acción" />
+              <TextBox Text="{Binding AuditFromUtc}" PlaceholderText="Desde (dd/mm/aaaa)" AutomationProperties.Name="Desde" />
+              <TextBox Grid.Column="1" Text="{Binding AuditToUtc}" PlaceholderText="Hasta (dd/mm/aaaa)" AutomationProperties.Name="Hasta" />
+              <TextBox Grid.Column="2" Text="{Binding AuditActorFilter}" PlaceholderText="Correo del usuario" AutomationProperties.Name="Correo del usuario" />
+              <TextBox Grid.Column="3" Text="{Binding AuditActionFilter}" PlaceholderText="Acción, por ejemplo: sucursal creada" AutomationProperties.Name="Acción" />
             </Grid>
+            <TextBlock Classes="error small" TextWrapping="Wrap" Text="{Binding AuditFilterError}"
+                       IsVisible="{Binding AuditFilterError, Converter={x:Static ObjectConverters.IsNotNull}}" />
             <Button Content="Aplicar filtros" Command="{Binding LoadAuditCommand}" HorizontalAlignment="Left" />
           </StackPanel>
         </Expander>
@@ -68,10 +70,10 @@
                    IsVisible="{Binding !!AuditEntries.Count}" CanUserResizeColumns="True"
                    AutomationProperties.Name="Eventos de auditoría">
           <TableView.Columns>
-            <TableViewColumn x:DataType="api:AuditEntry" Header="Fecha (UTC)" Width="180"
-                             Binding="{CompiledBinding AtUtc, StringFormat='{}{0:dd/MM/yyyy HH:mm:ss}'}" />
+            <TableViewColumn x:DataType="api:AuditEntry" Header="Fecha y hora" Width="180"
+                             Binding="{CompiledBinding LocalTime, StringFormat='{}{0:dd/MM/yyyy HH:mm:ss}'}" />
             <TableViewColumn x:DataType="api:AuditEntry" Header="Acción" Width="*" MinWidth="120"
-                             Binding="{CompiledBinding Action}" />
+                             Binding="{CompiledBinding ActionText}" />
             <TableViewColumn x:DataType="api:AuditEntry" Header="Usuario" Width="*" MinWidth="100"
                              Binding="{CompiledBinding ActorEmail}" />
           </TableView.Columns>
@@ -80,7 +82,7 @@
                                 CanGoPrevious="{Binding AuditPage.CanGoPrevious}" CanGoNext="{Binding AuditPage.CanGoNext}"
                                 PreviousCommand="{Binding AuditPage.PreviousCommand}" NextCommand="{Binding AuditPage.NextCommand}" />
         <TextBlock Classes="muted small" IsVisible="{Binding !AuditEntries.Count}"
-                   Text="No hay eventos de auditoría para mostrar." />
+                   Text="No hay eventos de auditoría con estos filtros. Los cambios en la configuración de la empresa aparecerán aquí." />
       </StackPanel>
     </Border>
 
@@ -163,7 +165,7 @@
                       <DataTemplate x:DataType="api:Establishment">
                         <StackPanel>
                           <TextBlock>
-                            <Run Text="Establecimiento " /><Run Text="{Binding Code, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" — " /><Run Text="{Binding Name, Mode=OneWay}" />
+                            <Run Text="Establecimiento " /><Run Text="{Binding Code, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=": " /><Run Text="{Binding Name, Mode=OneWay}" />
                           </TextBlock>
                           <Button x:CompileBindings="False" Content="Cambiar estado" IsVisible="{Binding $parent[UserControl].DataContext.CanManageTaxpayer}"
                               Command="{Binding $parent[UserControl].DataContext.ToggleEstablishmentCommand}"

@@ -1,23 +1,29 @@
 using Avalonia.Controls;
+using Avalonia.Interactivity;
+using ERP.Frontend.Modules.Inventory.ViewModels;
 using ERP.Frontend.Modules.Payroll.ViewModels;
 
 namespace ERP.Frontend.Modules.Payroll.Views;
 
 public partial class PayrollView : UserControl
 {
-    public PayrollView() => InitializeComponent();
-    private void ConfirmGenerate(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    public PayrollView()
+    {
+        InitializeComponent();
+        // Los datos se refrescan solos cuando cambian, también si otra ventana registra una novedad o un rol.
+        InventoryLiveRefresh.Bind<PayrollViewModel>(this, model => model.Live, model => model.IsBusy,
+            (model, ct) => model.RefreshLiveAsync(ct));
+    }
+
+    private void ConfirmGenerate(object? sender, RoutedEventArgs e)
     { if (DataContext is PayrollViewModel vm) vm.ConfirmGenerate = true; }
-    private void CancelGenerate(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+
+    private void CancelGenerate(object? sender, RoutedEventArgs e)
     { if (DataContext is PayrollViewModel vm) vm.ConfirmGenerate = false; }
-    private void ConfirmPost(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+
+    private void ConfirmPost(object? sender, RoutedEventArgs e)
     { if (DataContext is PayrollViewModel vm) vm.ConfirmPost = true; }
-    private void CancelPost(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+
+    private void CancelPost(object? sender, RoutedEventArgs e)
     { if (DataContext is PayrollViewModel vm) vm.ConfirmPost = false; }
-    private void SelectRun(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
-    { if (DataContext is PayrollViewModel vm && sender is Button { DataContext: ERP.Frontend.Modules.Payroll.PayrollRun run }) vm.SelectedRun = run; }
-    private void ConfirmNovelty(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
-    { if (DataContext is PayrollViewModel vm) vm.ConfirmNovelty = true; }
-    private void CancelNovelty(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
-    { if (DataContext is PayrollViewModel vm) vm.ConfirmNovelty = false; }
 }

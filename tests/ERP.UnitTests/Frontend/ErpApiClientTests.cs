@@ -154,6 +154,20 @@ public sealed class ErpApiClientTests
             new PlatformRole(Guid.NewGuid(), "Consulta", false, ["accounting.accounts.read", "payroll.runs.read"]).PermissionsSummary);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError, "", "El servidor no pudo completar la operación")]
+    [InlineData(HttpStatusCode.Conflict, """{"title":"Conflict","status":409}""", "No se pudo completar la operación")]
+    public async Task Error_sin_detalle_se_explica_sin_codigos_ni_ingles(HttpStatusCode status, string body, string expected)
+    {
+        var client = CreateClient(new SessionState(), _ => Json(status, body));
+
+        var ex = await Assert.ThrowsAsync<ApiException>(() => client.GetBranchesAsync(TestContext.Current.CancellationToken));
+
+        Assert.StartsWith(expected, ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(((int)status).ToString(System.Globalization.CultureInfo.InvariantCulture), ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Conflict", ex.Message, StringComparison.Ordinal);
+    }
+
     private static ErpApiClient CreateClient(
         SessionState session, Func<HttpRequestMessage, HttpResponseMessage> responder, IAccessTokenProvider? tokens = null)
     {
