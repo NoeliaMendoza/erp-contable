@@ -208,11 +208,26 @@
               </Button>
             </Grid>
             <Border Classes="hint-box" IsVisible="{Binding DraftPreview, Converter={x:Static ObjectConverters.IsNotNull}}">
-              <StackPanel Spacing="2">
-                <TextBlock FontWeight="SemiBold" Text="{Binding DraftPreview.PriceLabel}" />
-                <TextBlock Text="{Binding DraftPreview.PeriodLabel}" />
-                <TextBlock Text="{Binding DraftPreview.MarginLabel}" />
-              </StackPanel>
+              <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="kpi-label" Text="Precio normal" />
+                  <TextBlock FontWeight="SemiBold" Text="{Binding DraftPreview.RegularPriceLabel}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="2">
+                  <TextBlock Classes="kpi-label" Text="Precio con oferta" />
+                  <TextBlock FontWeight="SemiBold" Foreground="{StaticResource ErpPrimaryBrush}" Text="{Binding DraftPreview.OfferPriceLabel}" />
+                  <TextBlock Classes="muted small" Text="{Binding DraftPreview.DiscountLabel}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="2">
+                  <TextBlock Classes="kpi-label" Text="Vigencia" />
+                  <TextBlock FontWeight="SemiBold" Text="{Binding DraftPreview.PeriodLabel}" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Grid.Column="3" Spacing="2">
+                  <TextBlock Classes="kpi-label" Text="Ganancia por unidad" />
+                  <TextBlock FontWeight="SemiBold" Text="{Binding DraftPreview.MarginValueLabel}" />
+                  <TextBlock Classes="muted small" Text="Nunca por debajo del costo" />
+                </StackPanel>
+              </Grid>
             </Border>
             <TextBlock Classes="error" Text="{Binding DraftError}" TextWrapping="Wrap"
                        IsVisible="{Binding DraftError, Converter={x:Static ObjectConverters.IsNotNull}}" />

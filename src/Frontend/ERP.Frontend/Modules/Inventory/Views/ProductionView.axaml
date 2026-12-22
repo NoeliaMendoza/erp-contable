@@ -13,7 +13,7 @@
             <TextBlock Classes="section-title" Text="Nueva orden de producción" />
             <TextBlock Classes="section-caption" Text="La orden se crea como borrador y no descuenta existencias hasta que se cierra." />
           </StackPanel>
-          <Grid ColumnDefinitions="2*,1.5*,150,Auto" ColumnSpacing="{StaticResource ErpSpacingMedium}">
+          <Grid ColumnDefinitions="2*,1.5*,150,180" ColumnSpacing="{StaticResource ErpSpacingMedium}">
             <controls:FormField Label="Receta">
               <controls:FormField.FieldContent>
                 <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Recipes}" SelectedItem="{Binding SelectedRecipe}" PlaceholderText="Seleccione una receta activa"
@@ -32,12 +32,12 @@
             </controls:FormField>
             <controls:FormField Grid.Column="2" Label="Cantidad">
               <controls:FormField.FieldContent>
-                <NumericUpDown HorizontalAlignment="Stretch" Minimum="0.01" FormatString="N2" Value="{Binding Quantity}" AutomationProperties.Name="Cantidad a producir" />
+                <NumericUpDown ShowButtonSpinner="False" HorizontalAlignment="Stretch" Minimum="0.01" FormatString="N2" Value="{Binding Quantity}" AutomationProperties.Name="Cantidad a producir" />
               </controls:FormField.FieldContent>
             </controls:FormField>
             <controls:FormField Grid.Column="3" Label="Fecha">
               <controls:FormField.FieldContent>
-                <DatePicker SelectedDate="{Binding OrderDate}" AutomationProperties.Name="Fecha de la orden" />
+                <CalendarDatePicker HorizontalAlignment="Stretch" SelectedDate="{Binding OrderDate}" AutomationProperties.Name="Fecha de la orden" />
               </controls:FormField.FieldContent>
             </controls:FormField>
           </Grid>
@@ -98,7 +98,7 @@
                       <TextBlock Classes="cell-secondary" Text="{Binding Available, StringFormat='Disponible {0:N2}'}" />
                       <TextBlock Classes="cell-secondary" Text="{Binding Missing, StringFormat='Faltante {0:N2}'}" />
                     </StackPanel>
-                    <NumericUpDown Grid.Column="2" Minimum="0" FormatString="N2" Value="{Binding Quantity}" VerticalAlignment="Center"
+                    <NumericUpDown ShowButtonSpinner="False" Grid.Column="2" Minimum="0" FormatString="N2" Value="{Binding Quantity}" VerticalAlignment="Center"
                                    AutomationProperties.Name="Cantidad real consumida" />
                   </Grid>
                 </Border>
@@ -109,12 +109,12 @@
           <Grid ColumnDefinitions="180,180,*" ColumnSpacing="{StaticResource ErpSpacingMedium}">
             <controls:FormField Label="Cantidad producida">
               <controls:FormField.FieldContent>
-                <NumericUpDown HorizontalAlignment="Stretch" FormatString="N2" Value="{Binding ActualQuantity}" AutomationProperties.Name="Cantidad producida" />
+                <NumericUpDown ShowButtonSpinner="False" HorizontalAlignment="Stretch" FormatString="N2" Value="{Binding ActualQuantity}" AutomationProperties.Name="Cantidad producida" />
               </controls:FormField.FieldContent>
             </controls:FormField>
             <controls:FormField Grid.Column="1" Label="Costos indirectos (USD)">
               <controls:FormField.FieldContent>
-                <NumericUpDown HorizontalAlignment="Stretch" FormatString="N2" Value="{Binding OverheadCost}" AutomationProperties.Name="Costos indirectos" />
+                <NumericUpDown ShowButtonSpinner="False" HorizontalAlignment="Stretch" FormatString="N2" Value="{Binding OverheadCost}" AutomationProperties.Name="Costos indirectos" />
               </controls:FormField.FieldContent>
             </controls:FormField>
             <controls:FormField Grid.Column="2" Label="Motivo de cancelación">

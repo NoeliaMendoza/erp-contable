@@ -33,9 +33,11 @@ public sealed partial class MembershipRolesViewModel : ViewModelBase
     public ObservableCollection<PlatformRole> Roles { get; } = [];
     public ObservableCollection<PlatformPermission> Permissions { get; } = [];
 
+    /// <summary>Permisos del catálogo agrupados por módulo, para marcarlos con casillas al crear un rol.</summary>
+    public ObservableCollection<PermissionGroup> PermissionGroups { get; } = [];
+
     [ObservableProperty] public partial string Email { get; set; } = string.Empty;
     [ObservableProperty] public partial string RoleName { get; set; } = string.Empty;
-    [ObservableProperty] public partial string PermissionCodes { get; set; } = string.Empty;
     [ObservableProperty] public partial TenantUser? SelectedUser { get; set; }
     [ObservableProperty] public partial PlatformRole? SelectedRole { get; set; }
     [ObservableProperty] public partial string? SuccessMessage { get; set; }
@@ -60,6 +62,13 @@ public sealed partial class MembershipRolesViewModel : ViewModelBase
             foreach (var role in roles) Roles.Add(role);
             Permissions.Clear();
             foreach (var permission in permissions) Permissions.Add(permission);
+            PermissionGroups.Clear();
+            foreach (var group in permissions
+                         .GroupBy(p => PermissionModules.NameOf(p.Code))
+                         .OrderBy(g => PermissionModules.OrderOf(g.Key)))
+                PermissionGroups.Add(new PermissionGroup(group.Key,
+                    group.OrderBy(p => p.Description, StringComparer.CurrentCulture)
+                        .Select(p => new PermissionOption(p.Code, p.Description)).ToList()));
         }
     });
 
@@ -86,11 +95,17 @@ public sealed partial class MembershipRolesViewModel : ViewModelBase
     [RelayCommand]
     private Task SaveRoleAsync() => RunAsync(async () =>
     {
-        var codes = PermissionCodes.Split([';', ',', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToArray();
+        var codes = PermissionGroups.SelectMany(g => g.Options).Where(o => o.IsSelected).Select(o => o.Code).Distinct().ToArray();
+        if (string.IsNullOrWhiteSpace(RoleName) || codes.Length == 0)
+        {
+            ErrorMessage = "Escriba el nombre del rol y marque al menos un permiso.";
+            return;
+        }
+
         var role = await _api.SavePlatformRoleAsync(null, new SavePlatformRole(RoleName.Trim(), codes));
         Roles.Add(role);
         RoleName = string.Empty;
-        PermissionCodes = string.Empty;
+        foreach (var option in PermissionGroups.SelectMany(g => g.Options)) option.IsSelected = false;
         SuccessMessage = $"Rol {role.Name} creado.";
     });
 
@@ -105,4 +120,26 @@ public sealed partial class MembershipRolesViewModel : ViewModelBase
         SelectedUser = updated;
         SuccessMessage = $"Rol {SelectedRole.Name} asignado.";
     });
+}
+
+/// <summary>Un permiso del catálogo que se puede marcar al crear un rol.</summary>
+public sealed partial class PermissionOption(string code, string description) : ObservableObject
+{
+    public string Code { get; } = code;
+    public string Description { get; } = description;
+    [ObservableProperty] public partial bool IsSelected { get; set; }
+}
+
+/// <summary>Permisos de un mismo módulo, con atajo para marcarlos o desmarcarlos todos.</summary>
+public sealed partial class PermissionGroup(string module, IReadOnlyList<PermissionOption> options) : ObservableObject
+{
+    public string Module { get; } = module;
+    public IReadOnlyList<PermissionOption> Options { get; } = options;
+
+    [RelayCommand]
+    private void SelectAll()
+    {
+        var value = !Options.All(o => o.IsSelected);
+        foreach (var option in Options) option.IsSelected = value;
+    }
 }

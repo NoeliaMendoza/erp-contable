@@ -206,7 +206,7 @@ cada integrante los cambia a su gusto en *Configuración → Empresa y auditorí
 ### Orvi, el asistente anti-pérdidas
 
 El panel anti-pérdidas funciona sin configurar nada. El chat con Orvi usa una IA gratuita en la nube
-([Groq](https://console.groq.com), modelo `llama-3.3-70b-versatile`, sin tarjeta). Cree una clave gratuita en
+([Groq](https://console.groq.com), modelo `openai/gpt-oss-120b`, sin tarjeta). Cree una clave gratuita en
 console.groq.com y guárdela **solo en su equipo** (nunca en el repositorio ni en el ZIP):
 
 ```powershell

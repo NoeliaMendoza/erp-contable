@@ -49,15 +49,55 @@ public sealed record EmissionPoint(Guid Id, string Code, string Description, boo
 }
 
 public sealed record PlatformPermission(string Code, string Module, string Description);
+
+/// <summary>Nombre en español del módulo al que pertenece un permiso, tomado del inicio de su código.</summary>
+public static class PermissionModules
+{
+    private static readonly (string Prefix, string Name)[] Known =
+    [
+        ("inventory", "Inventario"), ("sales", "Ventas"), ("purchases", "Compras"), ("treasury", "Tesorería"),
+        ("accounting", "Contabilidad"), ("payroll", "Nómina"), ("reporting", "Reportes"),
+        ("assistant", "Asistente Orvi"), ("platform", "Configuración"),
+    ];
+
+    public static string NameOf(string code)
+    {
+        var prefix = code.Split('.', 2)[0];
+        foreach (var (p, name) in Known)
+            if (string.Equals(p, prefix, StringComparison.OrdinalIgnoreCase)) return name;
+        return prefix.Length == 0 ? "Otros" : char.ToUpperInvariant(prefix[0]) + prefix[1..];
+    }
+
+    public static int OrderOf(string name)
+    {
+        var index = Array.FindIndex(Known, k => k.Name == name);
+        return index < 0 ? Known.Length : index;
+    }
+}
 public sealed record PlatformRole(Guid Id, string Name, bool IsSystem, IReadOnlyList<string> Permissions)
 {
-    /// <summary>Permisos del rol en texto legible: cantidad y códigos separados por coma.</summary>
+    /// <summary>Permisos del rol en texto legible: cantidad y módulos que abarca, sin códigos internos.</summary>
     public string PermissionsSummary => Permissions.Count switch
     {
         0 => "Sin permisos",
-        1 => $"1 permiso: {Permissions[0]}",
-        _ => $"{Permissions.Count} permisos: {string.Join(", ", Permissions)}",
+        _ => $"{(Permissions.Count == 1 ? "1 permiso" : $"{Permissions.Count} permisos")} en {ModulesLabel}",
     };
+
+    /// <summary>Módulos que abarca el rol, en español y en el orden del menú.</summary>
+    public string ModulesLabel
+    {
+        get
+        {
+            var modules = Permissions.Select(PermissionModules.NameOf).Distinct()
+                .OrderBy(PermissionModules.OrderOf).ToList();
+            return modules.Count switch
+            {
+                0 => "ningún módulo",
+                1 => modules[0],
+                _ => $"{string.Join(", ", modules[..^1])} y {modules[^1]}",
+            };
+        }
+    }
 
     public override string ToString() => Name;
 }

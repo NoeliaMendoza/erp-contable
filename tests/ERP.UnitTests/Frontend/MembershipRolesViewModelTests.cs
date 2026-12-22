@@ -57,7 +57,9 @@ public sealed class MembershipRolesViewModelTests
         Assert.Contains("suspendida", vm.SuccessMessage, StringComparison.Ordinal);
 
         vm.RoleName = "Ventas";
-        vm.PermissionCodes = "sales.customers.read; sales.customers.read";
+        var group = Assert.Single(vm.PermissionGroups);
+        Assert.Equal("Ventas", group.Module);
+        group.SelectAllCommand.Execute(null);
         await vm.SaveRoleCommand.ExecuteAsync(null);
         Assert.Single(vm.Roles);
         Assert.Equal(string.Empty, vm.RoleName);

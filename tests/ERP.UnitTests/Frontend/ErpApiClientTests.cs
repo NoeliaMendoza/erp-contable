@@ -148,9 +148,9 @@ public sealed class ErpApiClientTests
     public void Permisos_del_rol_se_muestran_como_texto_legible()
     {
         Assert.Equal("Sin permisos", new PlatformRole(Guid.NewGuid(), "Vacío", false, []).PermissionsSummary);
-        Assert.Equal("1 permiso: platform.audit.read",
+        Assert.Equal("1 permiso en Configuración",
             new PlatformRole(Guid.NewGuid(), "Auditor", false, ["platform.audit.read"]).PermissionsSummary);
-        Assert.Equal("2 permisos: accounting.accounts.read, payroll.runs.read",
+        Assert.Equal("2 permisos en Contabilidad y Nómina",
             new PlatformRole(Guid.NewGuid(), "Consulta", false, ["accounting.accounts.read", "payroll.runs.read"]).PermissionsSummary);
     }
 
