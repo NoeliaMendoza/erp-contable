@@ -35,12 +35,13 @@ public sealed record TaxpayerResponse(
     DateOnly ValidFrom,
     IReadOnlyList<EstablishmentResponse> Establishments);
 
-public sealed record UpdateTaxpayerRequest(string Ruc, string LegalName, string? TradeName, bool KeepsAccounting,
-    bool IsWithholdingAgent, string? SpecialTaxpayerResolution, string? TaxRegimeCode);
-public sealed record UpdateEstablishmentRequest(Guid? BranchId, string Name, string? Address, bool IsActive);
-public sealed record CreateEstablishmentRequest(Guid TaxpayerId, Guid? BranchId, string Code, string Name, string? Address);
-public sealed record UpdateEmissionPointRequest(string Description, bool IsActive);
-public sealed record CreateEmissionPointRequest(Guid EstablishmentId, string Code, string Description);
+public sealed record UpdateTaxpayerRequest(string Ruc, string LegalName, string? TradeName, [property: JsonRequired] bool KeepsAccounting,
+    [property: JsonRequired] bool IsWithholdingAgent, string? SpecialTaxpayerResolution, string? TaxRegimeCode);
+public sealed record UpdateEstablishmentRequest(Guid? BranchId, string Name, string? Address,
+    [property: JsonRequired] bool IsActive);
+public sealed record CreateEstablishmentRequest([property: JsonRequired] Guid TaxpayerId, Guid? BranchId, string Code, string Name, string? Address);
+public sealed record UpdateEmissionPointRequest(string Description, [property: JsonRequired] bool IsActive);
+public sealed record CreateEmissionPointRequest([property: JsonRequired] Guid EstablishmentId, string Code, string Description);
 
 public sealed record EstablishmentResponse(Guid Id, string Code, string Name, string? Address, Guid? BranchId, bool IsActive,
     IReadOnlyList<EmissionPointResponse> EmissionPoints);
