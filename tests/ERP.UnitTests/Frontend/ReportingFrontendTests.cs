@@ -174,7 +174,8 @@ public sealed class ReportingFrontendTests
         await WaitForIdleAsync(vm);
 
         Assert.False(vm.JournalEndpointAvailable);
-        Assert.Contains("ACC-03", vm.JournalMessage, StringComparison.Ordinal);
+        Assert.Equal("El libro diario no está disponible para su usuario en esta empresa.", vm.JournalMessage);
+        Assert.DoesNotContain("ACC-03", vm.JournalMessage, StringComparison.Ordinal);
         Assert.Single(vm.SalesRows);
         Assert.Single(vm.LowStockItems);
 
@@ -398,7 +399,7 @@ public sealed class ReportingFrontendTests
         Assert.Equal("Servicio de reportes no disponible.", vm.ErrorMessage);
         Assert.Empty(vm.SalesRows);
         Assert.Empty(vm.LowStockItems);
-        Assert.Equal("—", vm.SalesTodayLabel);
+        Assert.Equal("Sin datos", vm.SalesTodayLabel);
     }
 
     [Fact]
@@ -425,6 +426,45 @@ public sealed class ReportingFrontendTests
         Assert.Equal(DateTime.Today, vm.ToDate!.Value.Date);
         Assert.NotEmpty(requests);
         Assert.NotNull(vm.SuccessMessage);
+    }
+
+    [Fact]
+    public async Task Dashboard_muestra_el_periodo_y_la_paginacion_sin_guiones_ni_puntos_medios()
+    {
+        var handler = new StubHandler(ReportingResponse);
+        var api = new ErpApiClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") });
+        var vm = new ReportingDashboardViewModel(new SalesApi(api), new InventoryApi(api), new JournalReportApi(api));
+        await WaitForIdleAsync(vm);
+
+        vm.FromDate = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+        vm.ToDate = new DateTimeOffset(2026, 12, 31, 0, 0, 0, TimeSpan.Zero);
+        await vm.ApplyFiltersCommand.ExecuteAsync(null);
+
+        Assert.Equal("del 01/12/2026 al 31/12/2026", vm.SelectedRangeLabel);
+        Assert.Equal("Datos actualizados del 01/12/2026 al 31/12/2026.", vm.SuccessMessage);
+        Assert.Equal("Página 1 de 2, 21 asientos", vm.JournalPageLabel);
+        foreach (var text in new[] { vm.SelectedRangeLabel, vm.SuccessMessage!, vm.JournalPageLabel, vm.SalesTodayLabel, vm.LowStockLabel })
+        {
+            Assert.DoesNotContain('—', text);
+            Assert.DoesNotContain('–', text);
+            Assert.DoesNotContain('·', text);
+        }
+    }
+
+    [Theory]
+    [InlineData("sales", "collection", "Cobro a cliente de Ventas")]
+    [InlineData("purchases", "payment", "Pago a proveedor de Compras")]
+    [InlineData("accounting", "manual", "Asiento manual de Contabilidad")]
+    [InlineData("payroll", "payroll-run", "Rol de pagos de Nómina")]
+    [InlineData("sales", "otro-tipo", "Documento de Ventas")]
+    [InlineData("modulo-nuevo", "codigo-raro", "Documento de otro módulo")]
+    public void Diario_describe_el_origen_del_asiento_sin_codigos_internos(string module, string type, string expected)
+    {
+        var entry = new JournalEntryReportItem(Guid.NewGuid(), new DateOnly(2026, 12, 21), "Cobro", "Posted",
+            module, type, Guid.NewGuid(), DateTimeOffset.UnixEpoch, 10m, 10m, []);
+
+        Assert.Equal(expected, entry.SourceLabel);
+        Assert.DoesNotContain('·', entry.SourceLabel);
     }
 
     private static async Task WaitForIdleAsync(ViewModelBase viewModel)

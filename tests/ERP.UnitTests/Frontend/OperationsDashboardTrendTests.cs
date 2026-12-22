@@ -115,7 +115,9 @@ public sealed class OperationsDashboardTrendTests
         Assert.False(dashboard.HasSalesDelta);
         Assert.Equal(string.Empty, dashboard.SalesDeltaLabel);
         Assert.Equal("Sin ventas para promediar", dashboard.AverageTicket);
-        Assert.Equal("—", dashboard.SalesCountValue);
+        Assert.Equal("Sin datos", dashboard.SalesCountValue);
+        Assert.Equal("Sin datos", dashboard.SalesTotal);
+        Assert.Equal("sin datos", dashboard.SalesTaxTotal);
         await dashboard.ReloadForTestAsync();
 
         Assert.Equal(comparison, dashboard.ComparisonName);

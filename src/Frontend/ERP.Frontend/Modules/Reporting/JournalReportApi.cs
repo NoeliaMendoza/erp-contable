@@ -40,7 +40,8 @@ public sealed record JournalEntryReportItem(
 {
     public string DateLabel => AccountingDate.ToString("dd/MM/yyyy", EcuadorCulture);
 
-    public string SourceLabel => $"{SourceModule} · {SourceDocumentType}";
+    /// <summary>Origen del asiento en palabras del usuario, sin los códigos internos de los módulos.</summary>
+    public string SourceLabel => JournalSourceLabels.Describe(SourceModule, SourceDocumentType);
 
     public string StatusLabel => Status switch
     {
@@ -53,6 +54,48 @@ public sealed record JournalEntryReportItem(
     public string TotalLabel => $"USD {TotalDebit.ToString("N2", EcuadorCulture)}";
 
     private static readonly CultureInfo EcuadorCulture = CultureInfo.GetCultureInfo("es-EC");
+}
+
+/// <summary>Traduce el módulo y el tipo de documento de origen de un asiento a un texto en español.</summary>
+internal static class JournalSourceLabels
+{
+    private static readonly Dictionary<string, string> Modules = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["accounting"] = "Contabilidad",
+        ["sales"] = "Ventas",
+        ["purchases"] = "Compras",
+        ["inventory"] = "Inventario",
+        ["payroll"] = "Nómina",
+        ["production"] = "Producción",
+    };
+
+    private static readonly Dictionary<string, string> Documents = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["manual"] = "Asiento manual",
+        ["opening"] = "Asiento de apertura",
+        ["sale"] = "Venta",
+        ["collection"] = "Cobro a cliente",
+        ["receipt"] = "Recepción de compra",
+        ["payment"] = "Pago a proveedor",
+        ["adjustment"] = "Ajuste de inventario",
+        ["payroll-run"] = "Rol de pagos",
+        ["order"] = "Orden de producción",
+        ["reversal"] = "Reverso",
+        ["partial-reversal"] = "Reverso parcial",
+    };
+
+    public static string Describe(string? module, string? documentType)
+    {
+        var moduleLabel = module is not null && Modules.TryGetValue(module, out var m) ? m : null;
+        var documentLabel = documentType is not null && Documents.TryGetValue(documentType, out var d) ? d : null;
+        return (moduleLabel, documentLabel) switch
+        {
+            (not null, not null) => $"{documentLabel} de {moduleLabel}",
+            (null, not null) => documentLabel,
+            (not null, null) => $"Documento de {moduleLabel}",
+            _ => "Documento de otro módulo",
+        };
+    }
 }
 
 /// <summary>Saldo agrupado por cuenta para el libro mayor del periodo seleccionado.</summary>
