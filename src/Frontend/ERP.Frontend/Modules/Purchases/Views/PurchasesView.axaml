@@ -345,6 +345,22 @@
     </Grid>
 
     <!-- ═════ Historial de compras ═════ -->
+    <Border Classes="form-card" IsVisible="{Binding !!CompletingFiscalPurchase}">
+      <StackPanel Spacing="{StaticResource ErpSpacingMedium}">
+        <StackPanel Spacing="2">
+          <TextBlock Classes="section-title" Text="Completar comprobante fiscal" />
+          <TextBlock Classes="section-caption" Text="Compra seleccionada:" />
+          <TextBlock Classes="cell-primary" Text="{Binding CompletingFiscalPurchase.Number}" />
+          <TextBlock Classes="section-caption" Text="Ingrese los datos del comprobante y sus retenciones para incluirla en el ATS." />
+        </StackPanel>
+        <views:PurchaseFiscalEditorView DataContext="{Binding FiscalCorrectionForm}" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="{StaticResource ErpSpacingSmall}">
+          <Button Classes="secondary" Content="Cancelar" Command="{Binding CancelFiscalCorrectionCommand}" />
+          <Button Classes="primary" Content="Guardar datos fiscales" Command="{Binding CompleteFiscalDocumentCommand}"
+                  IsEnabled="{Binding !IsBusy}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
     <Border Classes="data-table" IsVisible="{Binding CanViewPurchases}">
       <StackPanel>
         <StackPanel Margin="20,16" Spacing="{StaticResource ErpSpacingMedium}">
@@ -423,6 +439,16 @@
                       <Button.IsVisible>
                         <MultiBinding Converter="{x:Static BoolConverters.And}">
                           <Binding Path="IsConfirmed" />
+                          <Binding Path="$parent[UserControl].((vm:PurchasesViewModel)DataContext).CanRegister" />
+                        </MultiBinding>
+                      </Button.IsVisible>
+                    </Button>
+                    <Button Classes="row-action neutral" Content="Completar datos fiscales" CommandParameter="{Binding}"
+                            Command="{Binding $parent[UserControl].((vm:PurchasesViewModel)DataContext).OpenFiscalCorrectionCommand}"
+                            IsEnabled="{Binding !$parent[UserControl].((vm:PurchasesViewModel)DataContext).IsBusy}">
+                      <Button.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                          <Binding Path="NeedsFiscalDocument" />
                           <Binding Path="$parent[UserControl].((vm:PurchasesViewModel)DataContext).CanRegister" />
                         </MultiBinding>
                       </Button.IsVisible>

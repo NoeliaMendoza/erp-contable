@@ -103,6 +103,19 @@ public sealed class Purchase : ITenantOwned
         PayableAccountCode = payableAccountCode;
         Status = PurchaseStatus.Confirmed;
     }
+
+    public void CompleteFiscalDocument(PurchaseFiscalDocument fiscalDocument)
+    {
+        if (Status != PurchaseStatus.Confirmed)
+            throw new DomainException("purchase_fiscal_document_requires_confirmed_purchase",
+                "Complete los datos fiscales de una compra confirmada.");
+        if (FiscalDocument is not null)
+            throw new ConflictException("purchase_fiscal_document_already_registered",
+                "La compra ya tiene un comprobante fiscal registrado.");
+
+        FiscalDocument = fiscalDocument ?? throw new DomainException("purchase_fiscal_document_required",
+            "Indique los datos del comprobante fiscal.");
+    }
 }
 
 public sealed class PurchaseLine : ITenantOwned

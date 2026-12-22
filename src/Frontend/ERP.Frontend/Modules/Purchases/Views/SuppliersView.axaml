@@ -48,7 +48,7 @@
             <ItemsControl ItemsSource="{Binding Suppliers}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="pur:SupplierItem">
-                  <Border Classes="table-row">
+                  <Border Classes="table-row" MinHeight="56" Padding="16,8">
                     <Grid ColumnDefinitions="2*,1.4*,110,190" ColumnSpacing="{StaticResource ErpSpacingMedium}">
                       <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                         <Border Classes="icon-tile">
@@ -61,8 +61,11 @@
                         </StackPanel>
                       </StackPanel>
                       <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
-                        <TextBlock Classes="cell-code" Text="{Binding IdentificationNumber}" />
-                        <TextBlock Classes="cell-secondary" Text="{Binding IdentificationTypeLabel}" />
+                        <TextBlock Classes="cell-code" Text="{Binding IdentificationNumber}"
+                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding IdentificationNumber}" />
+                        <TextBlock Classes="cell-secondary" Text="{Binding IdentificationTypeLabel}"
+                                   TextWrapping="NoWrap" />
                       </StackPanel>
                       <Border Grid.Column="2" Classes="status-pill" Classes.positive="{Binding IsActive}">
                         <StackPanel Orientation="Horizontal" Spacing="5">

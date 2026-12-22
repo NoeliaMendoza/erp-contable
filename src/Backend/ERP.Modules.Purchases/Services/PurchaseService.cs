@@ -131,6 +131,24 @@ public sealed class PurchaseService(
             return ToResponse(purchase);
         }, ct);
 
+    public Task<PurchaseResponse> CompleteFiscalDocumentAsync(Guid id, PurchaseFiscalDocumentRequest request, CancellationToken ct) =>
+        db.InTenantTransactionAsync(async token =>
+        {
+            var purchase = await db.Purchases
+                .Include(x => x.Lines).ThenInclude(line => line.Lots)
+                .Include(x => x.Lines).ThenInclude(line => line.Serials)
+                .AsSplitQuery()
+                .SingleOrDefaultAsync(x => x.Id == id, token)
+                ?? throw new NotFoundException("Compra", id);
+            var supplier = await db.Suppliers.AsNoTracking()
+                .SingleOrDefaultAsync(x => x.Id == purchase.SupplierId, token)
+                ?? throw new NotFoundException("Proveedor", purchase.SupplierId);
+            var fiscalDocument = PurchaseFiscalDocumentRegistration.Create(request, supplier, purchase.PurchaseDate);
+            purchase.CompleteFiscalDocument(fiscalDocument);
+            await db.SaveChangesAsync(token);
+            return ToResponse(purchase);
+        }, ct);
+
     public Task<PurchaseResponse> ConfirmAsync(Guid id, CancellationToken ct) =>
         db.InSharedTenantTransactionAsync(sharedTransaction, async token =>
         {
