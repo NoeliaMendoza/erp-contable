@@ -63,6 +63,9 @@ public sealed class FixedAssetService(AccountingDbContext db, ITenantContext ten
                 if (asset.IsLand || new DateOnly(period.Year, period.Month, 1) <= new DateOnly(asset.AcquisitionDate.Year, asset.AcquisitionDate.Month, 1))
                     continue;
                 if (await IsDisposedAsync(asset.Id, token)) continue;
+                // Lo ya contabilizado en este mes no queda pendiente (salvo que se haya reversado).
+                if (await db.FixedAssetDepreciations.AnyAsync(d => d.AssetId == asset.Id && d.Period == period && d.ReversalJournalEntryId == null, token))
+                    continue;
                 var posted = await NetDepreciationAsync(asset.Id, period, token);
                 var remaining = Math.Max(0m, asset.DepreciableAmount - posted);
                 var amount = Math.Min(asset.MonthlyDepreciation, remaining);

@@ -7,13 +7,36 @@ public sealed record PayrollEmployee(Guid Id, string Identification, string Full
 public sealed record PayrollConcept(Guid Id, string Code, string Name, string Kind, string DebitAccountCode, string CreditAccountCode, bool IsActive);
 public sealed record PayrollLine(Guid Id, Guid EmployeeId, string EmployeeName, string Identification,
     string ConceptCode, string Description, string Kind, decimal BasisAmount, decimal Quantity,
-    decimal Amount, string DebitAccountCode, string CreditAccountCode);
+    decimal Amount, string DebitAccountCode, string CreditAccountCode)
+{
+    /// <summary>Tipo de línea en español para el desglose del rol.</summary>
+    public string KindText => Kind switch
+    {
+        "Income" => "Ingreso",
+        "Deduction" => "Descuento",
+        "Provision" => "Provisión",
+        _ => Kind,
+    };
+}
 public sealed record PayrollSlip(Guid EmployeeId, string EmployeeName, string Identification,
     decimal IncomeTotal, decimal DeductionTotal, decimal ProvisionTotal, decimal NetPay, IReadOnlyList<PayrollLine> Lines);
 public sealed record PayrollRun(Guid Id, int Year, int Month, int Revision, string Status,
     DateOnly AccountingDate, Guid? CorrectsRunId, Guid? JournalEntryId, Guid? ReversalJournalEntryId,
     DateTimeOffset CreatedAtUtc, Guid? CreatedBy, DateTimeOffset? PostedAtUtc,
-    decimal IncomeTotal, decimal DeductionTotal, decimal ProvisionTotal, decimal NetPay, IReadOnlyList<PayrollSlip> Employees);
+    decimal IncomeTotal, decimal DeductionTotal, decimal ProvisionTotal, decimal NetPay, IReadOnlyList<PayrollSlip> Employees)
+{
+    /// <summary>Estado del rol en español.</summary>
+    public string StatusText => Status switch
+    {
+        "Draft" => "Borrador",
+        "Posted" => "Contabilizado",
+        "Corrected" => "Corregido",
+        _ => Status,
+    };
+
+    /// <summary>Período y revisión, por ejemplo «12/2026 · revisión 1».</summary>
+    public string PeriodText => $"{Month:00}/{Year} · revisión {Revision}";
+}
 public sealed record PayrollNovelty(Guid Id, Guid EmployeeId, string EmployeeName, Guid ConceptId,
     string ConceptCode, string ConceptName, int Year, int Month, decimal Quantity, decimal? Amount,
     string SupportReference, Guid? RecordedBy, DateTimeOffset RecordedAtUtc, bool IsConsumed);
