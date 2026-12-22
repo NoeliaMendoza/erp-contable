@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using ERP.BuildingBlocks.Tenancy;
+using ERP.Modules.Accounting.Services;
 using ERP.Modules.Platform.Models;
+using ERP.Modules.Platform.Services;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
@@ -30,6 +32,7 @@ internal static class OidcEndpoints
     public const string TokenPath = "/connect/token";
     public const string LoginPath = "/account/login";
     public const string DesktopLoginPath = "/account/desktop/login";
+    public const string RegisterPath = "/account/register";
 
     /// <summary>Marca que agrega la página de inicio de sesión cuando el usuario pulsa Cancelar.</summary>
     internal const string CancelParameter = "erp_cancel";
@@ -41,6 +44,8 @@ internal static class OidcEndpoints
         endpoints.MapGet(LoginPath, ShowLogin).ExcludeFromDescription();
         endpoints.MapPost(LoginPath, SubmitLoginAsync).ExcludeFromDescription();
         endpoints.MapPost(DesktopLoginPath, SubmitDesktopLoginAsync).AllowAnonymous().ExcludeFromDescription();
+        endpoints.MapPost(RegisterPath, RegisterAsync).AllowAnonymous()
+            .RequireRateLimiting(RegistrationRateLimit.PolicyName).ExcludeFromDescription();
         return endpoints;
     }
 
@@ -197,6 +202,41 @@ internal static class OidcEndpoints
 
         await StartAuthorizationSessionAsync(context, userId, TimeSpan.FromMinutes(2));
         return Results.NoContent();
+    }
+
+    /// <summary>
+    /// Alta pública de un emprendedor: crea su cuenta y su empresa y lo deja como administrador. Luego inicia sesión
+    /// con el formulario normal. Solo por HTTPS y con límite de intentos por dirección IP.
+    /// </summary>
+    private static async Task<IResult> RegisterAsync(
+        HttpContext context,
+        AccountRegistration input,
+        AccountRegistrationService registration,
+        IServiceProvider services,
+        TimeProvider clock,
+        ILoggerFactory loggers)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        if (!context.Request.IsHttps)
+        {
+            return Results.BadRequest();
+        }
+
+        var result = await registration.RegisterAsync(input, context.RequestAborted);
+
+        // Los doce meses contables del año quedan abiertos para que pueda vender y comprar desde el primer día.
+        try
+        {
+            await services.GetRequiredService<AccountingPeriodService>()
+                .GenerateYearAsync(clock.GetUtcNow().Year, context.RequestAborted);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            loggers.CreateLogger(typeof(OidcEndpoints)).LogWarning(ex,
+                "La empresa {TenantId} se creó sin períodos contables; se generan desde Contabilidad.", result.TenantId);
+        }
+
+        return Results.Created($"/api/v1/tenant/current", new { result.UserId, result.TenantId, result.Email, result.CompanyName });
     }
 
     private static async Task<(Guid UserId, SignInResult Result)> VerifyCredentialsAsync(

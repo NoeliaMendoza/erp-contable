@@ -18,6 +18,19 @@
   </UserControl.Resources>
 
   <UserControl.Styles>
+    <Style Selector="Button.login-link">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="2,0" />
+      <Setter Property="Foreground" Value="{StaticResource ErpPrimaryDarkBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.login-link:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{StaticResource ErpPrimaryBrush}" />
+      <Setter Property="TextBlock.TextDecorations" Value="Underline" />
+    </Style>
     <Style Selector="TextBox.login-input">
       <Setter Property="MinHeight" Value="{StaticResource LoginFieldHeight}" />
       <Setter Property="CornerRadius" Value="{StaticResource ErpRadius}" />
@@ -76,10 +89,19 @@
         <StackPanel Spacing="{StaticResource ErpSpacingSection}">
           <StackPanel Spacing="{StaticResource ErpSpacingTiny}">
             <ui:OrvixLogo Height="{StaticResource ErpLogoHeight}" Margin="{StaticResource LoginBrandMargin}" />
-            <TextBlock Text="Iniciar sesión" FontSize="{StaticResource ErpFontSizeHero}"
+            <TextBlock Text="Iniciar sesión" FontSize="{StaticResource ErpFontSizeHero}" IsVisible="{Binding !IsRegistering}"
                        Foreground="{StaticResource ErpTextBrush}" FontWeight="SemiBold" />
+            <TextBlock Text="Crear cuenta" FontSize="{StaticResource ErpFontSizeHero}" IsVisible="{Binding IsRegistering}"
+                       Foreground="{StaticResource ErpTextBrush}" FontWeight="SemiBold" />
+            <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding IsRegistering}"
+                       Text="Registre su negocio. Usted quedará como administrador y luego podrá invitar a su personal." />
           </StackPanel>
           <StackPanel IsEnabled="{Binding !IsBusy}" Spacing="{StaticResource ErpSpacingLarge}">
+            <StackPanel Spacing="{StaticResource ErpSpacingTiny}" IsVisible="{Binding IsRegistering}">
+              <TextBlock Classes="field-label" Text="Nombre y apellido" />
+              <TextBox Classes="login-input" Text="{Binding DisplayName, Mode=TwoWay}" MaxLength="120"
+                       PlaceholderText="Rosa Andrade" AutomationProperties.Name="Nombre y apellido" />
+            </StackPanel>
             <StackPanel Spacing="{StaticResource ErpSpacingTiny}">
               <TextBlock Classes="field-label" Text="Correo electrónico" />
               <TextBox x:Name="EmailField" Classes="login-input" Text="{Binding Email, Mode=TwoWay}"
@@ -101,9 +123,40 @@
                 </TextBox.InnerRightContent>
               </TextBox>
             </StackPanel>
-            <Button Classes="primary" Content="Entrar" Command="{Binding SignInCommand}" IsDefault="True"
+            <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding IsRegistering}"
+                       Text="Al menos 10 caracteres, con mayúsculas, minúsculas y números." />
+            <StackPanel Spacing="{StaticResource ErpSpacingTiny}" IsVisible="{Binding IsRegistering}">
+              <TextBlock Classes="field-label" Text="Nombre de la empresa o negocio" />
+              <TextBox Classes="login-input" Text="{Binding CompanyName, Mode=TwoWay}" MaxLength="150"
+                       PlaceholderText="Panadería La Espiga" AutomationProperties.Name="Nombre de la empresa" />
+            </StackPanel>
+            <Grid ColumnDefinitions="*,12,*" IsVisible="{Binding IsRegistering}">
+              <StackPanel Spacing="{StaticResource ErpSpacingTiny}">
+                <TextBlock Classes="field-label" Text="RUC" />
+                <TextBox Classes="login-input" Text="{Binding Ruc, Mode=TwoWay}" MaxLength="13"
+                         PlaceholderText="13 dígitos" AutomationProperties.Name="RUC" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="{StaticResource ErpSpacingTiny}">
+                <TextBlock Classes="field-label" Text="Ciudad (opcional)" />
+                <TextBox Classes="login-input" Text="{Binding City, Mode=TwoWay}" MaxLength="80"
+                         PlaceholderText="Santo Domingo" AutomationProperties.Name="Ciudad" />
+              </StackPanel>
+            </Grid>
+            <Button Classes="primary" Content="Entrar" Command="{Binding SignInCommand}" IsDefault="{Binding !IsRegistering}"
+                    IsVisible="{Binding !IsRegistering}" MinHeight="{StaticResource LoginFieldHeight}"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+            <Button Classes="primary" Content="Crear cuenta y entrar" Command="{Binding RegisterCommand}"
+                    IsDefault="{Binding IsRegistering}" IsVisible="{Binding IsRegistering}"
                     MinHeight="{StaticResource LoginFieldHeight}"
                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4" IsVisible="{Binding !IsRegistering}">
+              <TextBlock Classes="muted" Text="¿Es nuevo en Orvix?" VerticalAlignment="Center" />
+              <Button Classes="login-link" Content="Cree su cuenta" Command="{Binding ShowRegisterCommand}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4" IsVisible="{Binding IsRegistering}">
+              <TextBlock Classes="muted" Text="¿Ya tiene cuenta?" VerticalAlignment="Center" />
+              <Button Classes="login-link" Content="Inicie sesión" Command="{Binding ShowSignInCommand}" />
+            </StackPanel>
           </StackPanel>
         </StackPanel>
         <StackPanel>

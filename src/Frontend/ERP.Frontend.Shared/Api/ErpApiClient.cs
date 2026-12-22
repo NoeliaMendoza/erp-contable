@@ -23,6 +23,10 @@ public sealed class ErpApiClient(HttpClient http)
 
     public ErpApiClient ForTenant(Guid tenantId) => new(http) { _pinnedTenant = tenantId };
 
+    /// <summary>Alta pública de un emprendedor: crea su cuenta y su empresa. No necesita sesión iniciada.</summary>
+    public Task<RegisteredAccount> RegisterAccountAsync(RegisterAccount request, CancellationToken ct = default) =>
+        SendJsonAsync<RegisteredAccount>(HttpMethod.Post, "account/register", request, ct);
+
     public Task<MyProfile> GetMyProfileAsync(CancellationToken ct = default) => GetAsync<MyProfile>("api/v1/me", ct);
 
     public Task<CurrentTenant> GetCurrentTenantAsync(CancellationToken ct = default) => GetAsync<CurrentTenant>("api/v1/tenant/current", ct);
