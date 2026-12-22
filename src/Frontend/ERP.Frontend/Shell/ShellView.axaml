@@ -117,6 +117,9 @@
       <ScrollViewer x:Name="PageScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <ContentControl x:Name="PageContent" Content="{Binding Content}" Margin="{StaticResource ErpPagePadding}" />
       </ScrollViewer>
+      <!-- Capa para paneles flotantes (Orvi): queda encima de la página y no se desplaza con ella.
+           Sin fondo, deja pasar los clics a la página salvo sobre sus propios paneles. -->
+      <Canvas x:Name="FloatingLayer" Grid.Row="1" ClipToBounds="True" />
     </Grid>
   </Grid>
 </UserControl>

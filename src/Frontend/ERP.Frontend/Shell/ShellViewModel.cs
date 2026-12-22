@@ -126,7 +126,7 @@ public sealed partial class ShellViewModel : ViewModelBase
         {
             if (session.Can("sales.invoices.read") || session.Can("sales.invoices.issue"))
             {
-                AddEntry(sales, "Emisión electrónica SRI", Icon.Document, pages.SriIssuancePending);
+                AddEntry(sales, "Facturas electrónicas SRI", Icon.Document, pages.SriIssuancePending);
             }
             if (session.Can("sales.customers.read"))
             {

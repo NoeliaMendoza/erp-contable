@@ -42,7 +42,7 @@ public sealed record AssistantOptions(bool Enabled, string BaseUrl, string Model
     /// <summary>Groq: gratuito, sin tarjeta, compatible con OpenAI y con uso de herramientas.</summary>
     public const string DefaultBaseUrl = "https://api.groq.com/openai/v1";
 
-    public const string DefaultModel = "llama-3.3-70b-versatile";
+    public const string DefaultModel = "openai/gpt-oss-120b";
 
     public static AssistantOptions From(IConfiguration configuration)
     {

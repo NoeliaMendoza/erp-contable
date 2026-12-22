@@ -9,7 +9,7 @@ namespace ERP.Frontend.Modules.Inventory.ViewModels;
 
 public sealed record PriceTierDraft(Guid ProductId, string Sku, string Name, string UnitCode, decimal MinQuantity, decimal UnitPrice)
 {
-    public string Display => $"{Sku} — {Name} · desde {MinQuantity:0.####} {UnitCode}: USD {UnitPrice:0.00##}";
+    public string Display => $"{Name} ({Sku}), desde {MinQuantity:0.####} {UnitCode}: USD {UnitPrice:0.00##}";
 }
 
 /// <summary>Administración de listas de precios con vigencia y escalas por cantidad (INV-07).</summary>
@@ -444,8 +444,8 @@ public sealed partial class PriceListsViewModel : ViewModelBase
 
         var result = await _api.GetSuggestedPriceAsync(SimProduct.Id, qty, SimPriceList?.Id, date);
         SimResultLabel = result.AppliedPriceListCode is { } code
-            ? $"Precio sugerido: USD {result.SuggestedUnitPrice:0.00##} · Lista {code} (escala desde {result.AppliedMinQuantity:0.####})"
-            : $"Precio sugerido: USD {result.SuggestedUnitPrice:0.00##} · Precio base de ficha (USD {result.BaseProductPrice:0.00##})";
+            ? $"Precio sugerido: USD {result.SuggestedUnitPrice:0.00##}, lista {code} (escala desde {result.AppliedMinQuantity:0.####})"
+            : $"Precio sugerido: USD {result.SuggestedUnitPrice:0.00##}, precio base de la ficha (USD {result.BaseProductPrice:0.00##})";
     });
 
     private static bool TryParseOptionalDate(string? raw, out DateOnly? parsed)

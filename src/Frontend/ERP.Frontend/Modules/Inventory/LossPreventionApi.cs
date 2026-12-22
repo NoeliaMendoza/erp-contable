@@ -160,11 +160,19 @@ public sealed record PromotionPreviewItem(
     bool IsValid,
     string? Problem)
 {
-    public string PriceLabel => $"{Money.Usd(RegularPrice)} → {Money.Usd(OfferPrice)} (−{DiscountPercent:0.##} %)";
+    public string PriceLabel => $"{Money.Usd(RegularPrice)} a {Money.Usd(OfferPrice)} ({DiscountPercent:0.##} % de descuento)";
+
+    public string RegularPriceLabel => Money.Usd(RegularPrice);
+
+    public string OfferPriceLabel => Money.Usd(OfferPrice);
+
+    public string DiscountLabel => $"{DiscountPercent:0.##} % de descuento";
 
     public string PeriodLabel => $"Del {Money.Date(ValidFrom)} al {Money.Date(ValidTo)}";
 
     public string MarginLabel => $"Margen por unidad {Money.Usd(MarginPerUnit)}";
+
+    public string MarginValueLabel => Money.Usd(MarginPerUnit);
 
     public CreatePromotion ToRequest() => new(ProductId, DiscountPercent, ValidTo, ValidFrom, Name, Reason, LotId);
 }
@@ -185,7 +193,7 @@ public sealed record PromotionRow(
     bool IsEffectiveToday,
     DateTimeOffset CreatedAtUtc)
 {
-    public string PriceLabel => $"{Money.Usd(UnitPrice)} (−{DiscountPercent:0.##} %)";
+    public string PriceLabel => $"{Money.Usd(UnitPrice)} ({DiscountPercent:0.##} % menos)";
 
     public string PeriodLabel => $"{Money.Date(ValidFrom)} al {Money.Date(ValidTo)}";
 

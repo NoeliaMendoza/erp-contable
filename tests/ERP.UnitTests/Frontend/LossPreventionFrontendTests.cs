@@ -76,7 +76,7 @@ public sealed class LossPreventionFrontendTests
                       "validFrom": "2026-12-21", "validTo": "2026-12-29", "isActive": true, "isEffectiveToday": true, "createdAtUtc": "2026-12-21T15:00:00Z" }
                     """),
                 "/api/v1/assistant/status" => Json(HttpStatusCode.OK,
-                    $$"""{ "enabled": {{(AssistantEnabled ? "true" : "false")}}, "model": "llama-3.3-70b-versatile", "message": "{{(AssistantEnabled ? "Listo" : "Orvi no está configurado")}}" }"""),
+                    $$"""{ "enabled": {{(AssistantEnabled ? "true" : "false")}}, "model": "openai/gpt-oss-120b", "message": "{{(AssistantEnabled ? "Listo" : "Orvi no está configurado")}}" }"""),
                 "/api/v1/assistant/chat" => Json(HttpStatusCode.OK, $$"""
                     { "reply": "La vacuna antirrábica vence en 9 días y no alcanza a venderse. Te propongo 30 % hasta el 28/12/2026.",
                       "proposals": [ {{Preview(30m, "2026-12-28")}} ], "toolsUsed": ["ver_riesgos_de_perdida", "proponer_oferta"] }
