@@ -956,7 +956,8 @@ public sealed class SalesApiTests(PostgresFixture db)
         {
             for (var attempt = 0; attempt < 100; attempt++)
             {
-                var candidate = new DateOnly(Random.Shared.Next(2050, 2100), Random.Shared.Next(1, 13), 1);
+                // Años 2068-2073: ninguna prueba crea períodos en ellos, así la fecha sigue sin período.
+                var candidate = new DateOnly(Random.Shared.Next(2068, 2074), Random.Shared.Next(1, 13), 1);
                 var exists = await accounting.AccountingPeriods.AnyAsync(period =>
                     period.StartDate <= candidate && period.EndDate >= candidate, token);
                 if (!exists)

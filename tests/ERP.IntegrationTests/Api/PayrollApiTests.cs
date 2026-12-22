@@ -277,7 +277,8 @@ public sealed class PayrollApiTests(PostgresFixture db) : IAsyncLifetime
         var payable = await CreateAccountAsync(admin);
         var withholding = await CreateAccountAsync(admin);
         await ConfigureBaseSalaryAsync(admin, expense.Code, payable.Code);
-        var year = Random.Shared.Next(2087, 2099);
+        // Años 2075-2083: ninguna prueba los usa con fecha fija, así no se comparte un período por azar.
+        var year = Random.Shared.Next(2075, 2084);
         const int month = 8;
         var from = new DateOnly(year, 1, 1);
         var employee = await CreateEmployeeAsync(admin, year, "Empleado con horas extra");
@@ -395,7 +396,8 @@ public sealed class PayrollApiTests(PostgresFixture db) : IAsyncLifetime
     {
         for (var attempt = 0; attempt < 50; attempt++)
         {
-            var year = Random.Shared.Next(2050, 2101);
+            // Años 2052-2062: libres de las fechas fijas de otras pruebas (por ejemplo, junio de 2089 en Inventario).
+            var year = Random.Shared.Next(2052, 2063);
             using var response = await client.PostAsJsonAsync("/api/v1/accounting/periods", new { year, month }, Ct);
             if (response.StatusCode == HttpStatusCode.Created)
             {
